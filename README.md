@@ -4,7 +4,9 @@
 
 Versão atual: **`0.1.0`** · Plataforma: **Windows 10/11 (x64)** · Stack: **Tauri 2 (Rust 2024) + React + TypeScript + Vite + Intel PresentMon 2.6.0**
 
-![Ícone Oficial VONRYX — Obsidian Monolith #04 (Roxo & Laranja)](docs/design-lab/icones/04-roxo-laranja/studio.jpg)
+<p align="center">
+  <img src="docs/design-lab/icones/04-roxo-laranja/master-1024.png" alt="Ícone Oficial VONRYX — Obsidian Monolith #04 (Roxo & Laranja)" width="180" />
+</p>
 
 ---
 

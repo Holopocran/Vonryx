@@ -11,7 +11,7 @@ Todos os comparadores interativos e ativos visuais criados durante a definição
 
 ## Ícone Final Escolhido (Monolith #04 · Roxo `#a855f7` & Laranja `#ff7a18`)
 
-![Monolith Final Roxo e Laranja](icones/04-roxo-laranja/studio.jpg)
+<img src="icones/04-roxo-laranja/master-1024.png" alt="Monolith Final Roxo e Laranja" width="200" />
 
 - **Transparente 1024×1024px:** `icones/04-roxo-laranja/master-1024.png` (também instalado em `src-tauri/icons/vonryx-master.png`)
 
