@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="t" x1="60" y1="4" x2="60" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1e1733"/>
+      <stop offset="45%" stop-color="#0f0b1a"/>
+      <stop offset="100%" stop-color="#07050c"/>
+    </linearGradient>
+    <linearGradient id="r" x1="60" y1="4" x2="60" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#63518f"/>
+      <stop offset="45%" stop-color="#2e2447"/>
+      <stop offset="100%" stop-color="#181226"/>
+    </linearGradient>
+    <linearGradient id="ml" x1="18" y1="24" x2="56" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#423959"/>
+      <stop offset="100%" stop-color="#0f0c17"/>
+    </linearGradient>
+    <linearGradient id="mr" x1="102" y1="24" x2="64" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#46323e"/>
+      <stop offset="100%" stop-color="#0e0b16"/>
+    </linearGradient>
+    <linearGradient id="tr" x1="102" y1="24" x2="79" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#df8947"/>
+      <stop offset="100%" stop-color="#2f2742"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="112" height="112" rx="26" fill="url(#t)" stroke="url(#r)" stroke-width="2.5"/>
+  <polygon points="18,24 31,32 56,92 53,99" fill="url(#ml)"/>
+  <polygon points="18,24 41,24 36,32 31,32" fill="#6b5e8a"/>
+  <polygon points="41,24 60,65 60,83 36,32" fill="#1d1430"/>
+  <polygon points="102,24 89,32 64,92 67,99" fill="url(#mr)"/>
+  <polygon points="79,24 102,24 89,32 84,32" fill="url(#tr)"/>
+  <polygon points="79,24 84,32 60,83 60,65" fill="#1d1430"/>
+  <polygon points="53,99 67,99 64,92 60,83 56,92" fill="#1a142b"/>
+  <path d="M79 24 L102 24 L84 64" stroke="#ff9842" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" opacity="0.88"/>
+  <path d="M60 83 L36 32 M60 83 L84 32" stroke="#a855f7" stroke-width="5.5" stroke-linecap="round" opacity="0.72"/>
+  <path d="M60 83 L36 32 M60 83 L84 32" stroke="#c084fc" stroke-width="3" stroke-linecap="round"/>
+</svg>

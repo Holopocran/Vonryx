@@ -1,0 +1,2052 @@
+import { CSSProperties, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { api, fmt, CaptureStatus, Check, Config, Diagnosis, Game, GameOptimizationPlan, Metrics, OverlayConfig, OverlayPosition, OverlayStyle, Session, TweakBackup } from "./api";
+import { MonolithLoader, MonolithMark, SplashScreen } from "./MonolithMark";
+import "./App.css";
+
+type Page = "painel" | "diagnostico" | "jogos" | "sessoes" | "config";
+
+const Icons: Record<Page, ReactNode> = {
+  painel: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
+      <rect x="2.5" y="2.5" width="6" height="6" rx="1.4" />
+      <rect x="11.5" y="2.5" width="6" height="6" rx="1.4" />
+      <rect x="2.5" y="11.5" width="6" height="6" rx="1.4" />
+      <rect x="11.5" y="11.5" width="6" height="6" rx="1.4" />
+    </svg>
+  ),
+  diagnostico: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2.5 10h3l2-5.5 3.5 11 2.2-5.5H17.5" />
+    </svg>
+  ),
+  jogos: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
+      <path d="M5.5 4.2L15.8 10 5.5 15.8V4.2z" />
+    </svg>
+  ),
+  sessoes: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+      <path d="M3.5 15.5V10.5M8 15.5V6.5M12.5 15.5V9M17 15.5V4.5" />
+    </svg>
+  ),
+  config: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+      <path d="M3 5.5h14M3 10h14M3 14.5h14" />
+      <circle cx="7" cy="5.5" r="1.8" fill="var(--bg-carbon)" />
+      <circle cx="13" cy="10" r="1.8" fill="var(--bg-carbon)" />
+      <circle cx="8.5" cy="14.5" r="1.8" fill="var(--bg-carbon)" />
+    </svg>
+  ),
+};
+
+const NAV: { id: Page; label: string }[] = [
+  { id: "jogos", label: "Jogos" },
+  { id: "painel", label: "Painel" },
+  { id: "diagnostico", label: "Diagnóstico" },
+  { id: "sessoes", label: "Sessões" },
+  { id: "config", label: "Ajustes" },
+];
+
+const scoreColor = (s: number) => (s >= 85 ? "var(--grn)" : s >= 65 ? "var(--yel)" : "var(--red)");
+const scoreTag = (s: number) => (s >= 85 ? "Otimizado" : s >= 65 ? "Pode melhorar" : "Atenção");
+const stagger = (i: number): CSSProperties => ({ "--i": Math.min(i, 10) } as CSSProperties);
+const vtId = (id: string) => `vgame_${id.replace(/[^a-zA-Z0-9]/g, "_")}`;
+const isGpuOnly = (m: Metrics) => m.avg_fps <= 0 && m.gpu_busy_pct != null;
+
+function formatSavedSession(s: Session): string {
+  const m = s.metrics;
+  if (isGpuOnly(m)) {
+    const parts = [
+      m.gpu_busy_pct != null ? `GPU ${fmt(m.gpu_busy_pct, 1)}%` : null,
+      m.cpu_avg_pct != null ? `CPU ${fmt(m.cpu_avg_pct, 1)}%` : null,
+      m.vram_max_gb != null ? `VRAM ${fmt(m.vram_max_gb, 2)} GB` : null,
+    ].filter(Boolean);
+    return `Sessão salva (anti-cheat): ${s.game_name} — ${parts.join(" · ")}`;
+  }
+  return `Sessão salva: ${s.game_name} — ${fmt(m.avg_fps, 1)} FPS médio · 1% low ${fmt(m.low1_fps, 1)}`;
+}
+
+type DocWithVT = Document & {
+  startViewTransition?: (cb: () => void) => { finished: Promise<void> };
+};
+
+const DEFAULT_OVERLAY: OverlayConfig = {
+  enabled: true,
+  style: "02",
+  position: "top-left",
+  opacity: 92,
+};
+
+const OVERLAY_STYLES: { id: OverlayStyle; name: string; tag: string; desc: string }[] = [
+  { id: "01", name: "Laser Pill", tag: "Ultra-slim", desc: "Pílula fina de 1 linha no canto com FPS, 1% Low, frametime e GPU." },
+  { id: "02", name: "Telemetry Strip", tag: "Equilibrado", desc: "Barra compacta com FPS, 1% Low, gargalo e mini-gráfico de frametime." },
+  { id: "03", name: "Cockpit Card", tag: "Entusiasta", desc: "HUD vertical completo: 1%/0,1% Low, gráfico, barra GPU e stutters." },
+  { id: "04", name: "Stealth Floating", tag: "Zero caixa", desc: "Sem fundo nem borda — só números nítidos flutuando sobre o jogo." },
+  { id: "05", name: "Dynamic Pulse Dock", tag: "Inteligente", desc: "Discreto no dia a dia e expande alerta na hora de um stutter." },
+];
+
+const OVERLAY_POSITIONS: { id: OverlayPosition; label: string }[] = [
+  { id: "top-left", label: "↖ Topo Esq" },
+  { id: "top-right", label: "↗ Topo Dir" },
+  { id: "bottom-left", label: "↙ Base Esq" },
+  { id: "bottom-right", label: "↘ Base Dir" },
+];
+
+export default function App() {
+  const [page, setPage] = useState<Page>("jogos");
+  const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
+  const [diag, setDiag] = useState<Diagnosis | null>(null);
+  const [diagBusy, setDiagBusy] = useState(false);
+  const [appliedTweaks, setAppliedTweaks] = useState<TweakBackup[]>([]);
+  const [tweakBusy, setTweakBusy] = useState<string | null>(null);
+  const [optimizedGames, setOptimizedGames] = useState<string[]>([]);
+  const [games, setGames] = useState<Game[]>([]);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [cap, setCap] = useState<CaptureStatus | null>(null);
+  const [cfg, setCfg] = useState<Config>({ auto_monitor: true, user_name: "", animations: true, overlay: DEFAULT_OVERLAY });
+  const [toast, setToast] = useState<{ msg: string; err?: boolean } | null>(null);
+  const [splash, setSplash] = useState<"in" | "out" | "gone">("in");
+
+  const mainRef = useRef<HTMLElement>(null);
+  const gamesScrollRef = useRef(0);
+  const restoreGamesScrollRef = useRef(false);
+  const navStateRef = useRef<{ page: Page; gameId: string | null }>({ page: "jogos", gameId: null });
+  navStateRef.current = { page, gameId: selectedGameId };
+
+  const animations = cfg.animations ?? true;
+
+  const navigate = useCallback((nextPage: Page, nextGameId: string | null = null) => {
+    const cur = navStateRef.current;
+    if (cur.page === nextPage && cur.gameId === nextGameId) return;
+    if (cur.page === "jogos" && !cur.gameId && mainRef.current) {
+      gamesScrollRef.current = mainRef.current.scrollTop;
+    }
+    restoreGamesScrollRef.current = cur.page === "jogos" && !!cur.gameId && nextPage === "jogos" && !nextGameId;
+    setPage(nextPage);
+    setSelectedGameId(nextGameId);
+    window.history.pushState({ page: nextPage, gameId: nextGameId }, "");
+  }, []);
+
+  // Scroll ao topo ao abrir qualquer jogo ou aba (e restaura posição ao voltar para Jogos)
+  useEffect(() => {
+    const el = mainRef.current;
+    if (!el) return;
+    if (page === "jogos" && !selectedGameId && restoreGamesScrollRef.current) {
+      restoreGamesScrollRef.current = false;
+      requestAnimationFrame(() => {
+        if (mainRef.current) mainRef.current.scrollTop = gamesScrollRef.current;
+      });
+    } else {
+      el.scrollTop = 0;
+    }
+  }, [page, selectedGameId]);
+
+  // Suporte nativo ao botão Voltar/Avançar do mouse (XBUTTON1/2) e Alt+Setas sem disparo duplo
+  useEffect(() => {
+    window.history.replaceState({ page: "jogos", gameId: null }, "");
+    let popSeq = 0;
+    const onPop = (e: PopStateEvent) => {
+      popSeq++;
+      const st = (e.state as { page?: Page; gameId?: string | null } | null) ?? { page: "jogos", gameId: null };
+      const nextPage = st.page ?? "jogos";
+      const nextGame = st.gameId ?? null;
+      const cur = navStateRef.current;
+      restoreGamesScrollRef.current = cur.page === "jogos" && !!cur.gameId && nextPage === "jogos" && !nextGame;
+      setPage(nextPage);
+      setSelectedGameId(nextGame);
+    };
+    const ensureNav = (dir: "back" | "forward") => {
+      const before = popSeq;
+      setTimeout(() => {
+        if (popSeq === before) {
+          if (dir === "back") window.history.back();
+          else window.history.forward();
+        }
+      }, 30);
+    };
+    const onMouseUp = (e: MouseEvent) => {
+      if (e.button === 3) {
+        e.preventDefault();
+        ensureNav("back");
+      } else if (e.button === 4) {
+        e.preventDefault();
+        ensureNav("forward");
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "BrowserBack" || (e.altKey && e.key === "ArrowLeft")) {
+        e.preventDefault();
+        ensureNav("back");
+      } else if (e.key === "BrowserForward" || (e.altKey && e.key === "ArrowRight")) {
+        e.preventDefault();
+        ensureNav("forward");
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    window.addEventListener("mouseup", onMouseUp);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("mouseup", onMouseUp);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
+
+  const notify = (msg: string, err = false) => {
+    setToast({ msg, err });
+    setTimeout(() => setToast(null), 5000);
+  };
+
+  const saveConfig = async (next: Config) => {
+    setCfg(next);
+    try {
+      await api.setConfig(next);
+    } catch (e) {
+      notify(String(e), true);
+    }
+  };
+
+  const runDiag = async () => {
+    setDiagBusy(true);
+    try {
+      const [d, applied] = await Promise.all([api.runDiagnosis(), api.listAppliedTweaks()]);
+      setDiag(d);
+      setAppliedTweaks(applied);
+    } catch (e) {
+      notify(String(e), true);
+    } finally {
+      setDiagBusy(false);
+    }
+  };
+
+  const applyTweak = async (id: string) => {
+    setTweakBusy(id);
+    try {
+      const res = await api.applyTweak(id);
+      setDiag(res.diagnosis);
+      setAppliedTweaks(res.applied);
+      notify(res.message);
+    } catch (e) {
+      notify(String(e), true);
+    } finally {
+      setTweakBusy(null);
+    }
+  };
+
+  const applyAllTweaks = async () => {
+    setTweakBusy("all");
+    try {
+      const res = await api.applyAllSafeTweaks();
+      setDiag(res.diagnosis);
+      setAppliedTweaks(res.applied);
+      notify(res.message);
+    } catch (e) {
+      notify(String(e), true);
+    } finally {
+      setTweakBusy(null);
+    }
+  };
+
+  const revertTweak = async (id: string) => {
+    setTweakBusy(`revert:${id}`);
+    try {
+      const res = await api.revertTweak(id);
+      setDiag(res.diagnosis);
+      setAppliedTweaks(res.applied);
+      notify(res.message);
+    } catch (e) {
+      notify(String(e), true);
+    } finally {
+      setTweakBusy(null);
+    }
+  };
+
+  const revertAllTweaks = async () => {
+    setTweakBusy("revert-all");
+    try {
+      const res = await api.revertAllTweaks();
+      setDiag(res.diagnosis);
+      setAppliedTweaks(res.applied);
+      notify(res.message);
+    } catch (e) {
+      notify(String(e), true);
+    } finally {
+      setTweakBusy(null);
+    }
+  };
+
+  const refreshSessions = () => api.listSessions().then(setSessions);
+  const refreshOptimizedGames = () => api.listOptimizedGames().then(setOptimizedGames).catch(() => {});
+
+  useEffect(() => {
+    api.getConfig().then((c) => {
+      const anim = c.animations ?? true;
+      setCfg({ ...c, animations: anim, overlay: { ...DEFAULT_OVERLAY, ...c.overlay } });
+      if (!anim) setSplash("gone");
+    });
+    const tOut = setTimeout(() => setSplash((s) => (s === "in" ? "out" : s)), 1900);
+    const tGone = setTimeout(() => setSplash("gone"), 2380);
+    api.getDiagnosis().then((d) => d && setDiag(d));
+    api.listAppliedTweaks().then(setAppliedTweaks);
+    refreshOptimizedGames();
+    runDiag();
+    api.listGames().then(setGames);
+    refreshSessions();
+    api.captureStatus().then(setCap);
+    const un = [
+      listen<CaptureStatus>("capture-status", (e) => setCap(e.payload)),
+      listen<Game[]>("games-updated", (e) => setGames(e.payload)),
+      listen<Config>("config-updated", (e) => {
+        const c = e.payload;
+        setCfg({ ...c, animations: c.animations ?? true, overlay: { ...DEFAULT_OVERLAY, ...c.overlay } });
+      }),
+      listen<Session>("session-saved", (e) => {
+        refreshSessions();
+        notify(formatSavedSession(e.payload));
+      }),
+      listen<string>("session-error", (e) => notify(e.payload, true)),
+    ];
+    const t = setInterval(() => !document.hidden && api.captureStatus().then(setCap), 2000);
+    return () => {
+      clearTimeout(tOut);
+      clearTimeout(tGone);
+      un.forEach((p) => p.then((f) => f()));
+      clearInterval(t);
+    };
+  }, []);
+
+  const report = async () => {
+    try {
+      await api.generateReport(true);
+      notify("Página personalizada gerada e aberta no navegador");
+    } catch (e) {
+      notify(String(e), true);
+    }
+  };
+
+  return (
+    <div className="window" data-motion={animations ? "on" : "off"}>
+      <div className="laser-bar" />
+      <Titlebar cap={cap} busy={diagBusy} />
+      {splash !== "gone" && animations && (
+        <SplashScreen fading={splash === "out"} onSkip={() => setSplash("gone")} />
+      )}
+      <div className="shell">
+        <aside>
+          <div className="nav-label">Menu</div>
+          <nav>
+            {NAV.map((n) => (
+              <button
+                key={n.id}
+                className={page === n.id ? "on" : ""}
+                onClick={() => navigate(n.id, null)}
+              >
+                <span className="nav-ic">{Icons[n.id]}</span>
+                <span>{n.label}</span>
+                {n.id === "jogos" && games.length > 0 && <em className="nav-cnt">{games.length}</em>}
+                {n.id === "sessoes" && sessions.length > 0 && <em className="nav-cnt">{sessions.length}</em>}
+              </button>
+            ))}
+          </nav>
+          <div className="aside-foot">
+            <CaptureBadge cap={cap} />
+            <button className="btn primary full" onClick={report}>
+              <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M11 3h6v6M17 3l-8 8M15 11.5V16a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 013 16V7A1.5 1.5 0 014.5 5.5H9" />
+              </svg>
+              Gerar minha página
+            </button>
+          </div>
+        </aside>
+        <main ref={mainRef}>
+          <div key={page === "jogos" && selectedGameId ? `game:${selectedGameId}` : page} className="content page-stage">
+            {page === "painel" && (
+              <Painel
+                diag={diag}
+                busy={diagBusy}
+                appliedTweaks={appliedTweaks}
+                tweakBusy={tweakBusy}
+                onApplyTweak={applyTweak}
+                onRevertTweak={revertTweak}
+                games={games}
+                sessions={sessions}
+                cap={cap}
+                go={(p) => navigate(p, null)}
+              />
+            )}
+            {page === "diagnostico" && (
+              <Diagnostico
+                diag={diag}
+                busy={diagBusy}
+                run={runDiag}
+                appliedTweaks={appliedTweaks}
+                tweakBusy={tweakBusy}
+                onApply={applyTweak}
+                onApplyAll={applyAllTweaks}
+                onRevert={revertTweak}
+                onRevertAll={revertAllTweaks}
+              />
+            )}
+            {page === "jogos" && !selectedGameId && (
+              <Jogos
+                games={games}
+                setGames={setGames}
+                sessions={sessions}
+                optimizedGames={optimizedGames}
+                cap={cap}
+                setCap={setCap}
+                animations={animations}
+                notify={notify}
+                onStop={refreshSessions}
+                onOpen={(id) => navigate("jogos", id)}
+              />
+            )}
+            {page === "jogos" && selectedGameId && (
+              <GameDetail
+                game={games.find((g) => g.id === selectedGameId) ?? null}
+                sessions={sessions.filter((s) => s.game_id === selectedGameId)}
+                cap={cap}
+                setCap={setCap}
+                notify={notify}
+                refreshSessions={refreshSessions}
+                refreshOptimizedGames={refreshOptimizedGames}
+                onBack={() => window.history.back()}
+              />
+            )}
+            {page === "sessoes" && <Sessoes sessions={sessions} refresh={refreshSessions} />}
+            {page === "config" && <Ajustes cfg={cfg} setCfg={setCfg} save={saveConfig} notify={notify} />}
+          </div>
+        </main>
+      </div>
+      {toast && <div className={`toast ${toast.err ? "err" : ""}`}>{toast.msg}</div>}
+    </div>
+  );
+}
+
+function Titlebar({ cap, busy }: { cap: CaptureStatus | null; busy: boolean }) {
+  const win = useMemo(() => getCurrentWindow(), []);
+  const [maxed, setMaxed] = useState(false);
+
+  useEffect(() => {
+    const sync = () => win.isMaximized().then(setMaxed).catch(() => {});
+    sync();
+    window.addEventListener("resize", sync);
+    return () => window.removeEventListener("resize", sync);
+  }, [win]);
+
+  const toggleMax = () => win.toggleMaximize().then(() => win.isMaximized().then(setMaxed));
+  const markMode = cap?.active || busy ? "pulse" : "hover";
+
+  return (
+    <header className="titlebar" data-tauri-drag-region onDoubleClick={toggleMax}>
+      <div className="tb-brand hover-trigger" data-tauri-drag-region>
+        <MonolithMark size={22} mode={markMode} className="tb-mark" />
+        <span className="tb-name" data-tauri-drag-region>VON<b>RYX</b></span>
+        <span className="tb-ver" data-tauri-drag-region>v0.1</span>
+      </div>
+
+      <div className="tb-drag" data-tauri-drag-region />
+
+      {cap && (
+        <div className={`tb-pill ${cap.active ? "live" : cap.elevated ? "ok" : "warn"}`} data-tauri-drag-region>
+          <i />
+          <span>
+            {cap.active
+              ? `Gravando ${cap.game_name} · ${Math.floor(cap.elapsed_s / 60)}:${String(cap.elapsed_s % 60).padStart(2, "0")}${cap.fallback_active ? " · anti-cheat" : ""}`
+              : cap.elevated
+                ? "Monitor ativo"
+                : "Modo manual"}
+          </span>
+        </div>
+      )}
+
+      <div className="tb-controls">
+        <button className="tb-btn" title="Minimizar" onClick={() => win.minimize()}>
+          <svg viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" strokeWidth="1.2" /></svg>
+        </button>
+        <button className="tb-btn" title={maxed ? "Restaurar" : "Maximizar"} onClick={toggleMax}>
+          {maxed ? (
+            <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.15">
+              <rect x="2" y="3.8" width="6.2" height="6.2" rx="0.6" />
+              <path d="M3.8 3.8V2.5a.5.5 0 01.5-.5H9.5a.5.5 0 01.5.5v5.2a.5.5 0 01-.5.5H8.2" />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.15">
+              <rect x="2.2" y="2.2" width="7.6" height="7.6" rx="0.8" />
+            </svg>
+          )}
+        </button>
+        <button className="tb-btn close" title="Esconder na bandeja" onClick={() => win.close()}>
+          <svg viewBox="0 0 12 12" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round">
+            <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
+          </svg>
+        </button>
+      </div>
+    </header>
+  );
+}
+
+function CaptureBadge({ cap }: { cap: CaptureStatus | null }) {
+  if (!cap) return null;
+  if (cap.active)
+    return (
+      <div className="badge live">
+        <div className="badge-row">
+          <i />
+          <span>Gravando {cap.game_name}</span>
+        </div>
+        <small>
+          {Math.floor(cap.elapsed_s / 60)}:{String(cap.elapsed_s % 60).padStart(2, "0")} ·{" "}
+          {cap.fallback_active ? "anti-cheat (GPU/CPU/VRAM)" : "telemetria ativa"}
+        </small>
+      </div>
+    );
+  return (
+    <div className="badge">
+      <div className="badge-row">
+        <i className={cap.elevated ? "ok" : "warn"} />
+        <span>{cap.elevated ? "Monitorando jogos" : "Monitor manual"}</span>
+      </div>
+      <small>
+        {cap.elevated
+          ? "Captura automática ao abrir jogos"
+          : "Execute como admin para auto-captura"}
+      </small>
+    </div>
+  );
+}
+
+function ScoreRing({ score, size = 148 }: { score: number; size?: number }) {
+  const r = size / 2 - 12, C = 2 * Math.PI * r;
+  const [shown, setShown] = useState(0);
+  const col = scoreColor(score);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setShown(score));
+    return () => cancelAnimationFrame(id);
+  }, [score]);
+  return (
+    <div className="ring" style={{ width: size, height: size }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ overflow: "visible" }}>
+        <defs>
+          <filter id="ringGlow" x="-45%" y="-45%" width="190%" height="190%">
+            <feGaussianBlur stdDeviation="5.5" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+        <circle cx={size / 2} cy={size / 2} r={r} stroke="#261e3c" strokeWidth="10" fill="none" />
+        <circle
+          cx={size / 2} cy={size / 2} r={r}
+          stroke={col} strokeWidth="10" fill="none" strokeLinecap="round"
+          strokeDasharray={C} strokeDashoffset={C * (1 - shown / 100)}
+          className="arc" filter="url(#ringGlow)"
+        />
+      </svg>
+      <div className="val">
+        <b>{score}</b>
+        <span>nota do PC</span>
+      </div>
+    </div>
+  );
+}
+
+function Painel({
+  diag, busy, appliedTweaks, tweakBusy, onApplyTweak, onRevertTweak, games, sessions, cap, go,
+}: {
+  diag: Diagnosis | null; busy: boolean; appliedTweaks: TweakBackup[]; tweakBusy: string | null;
+  onApplyTweak: (id: string) => void; onRevertTweak: (id: string) => void;
+  games: Game[]; sessions: Session[]; cap: CaptureStatus | null; go: (p: Page) => void;
+}) {
+  const problems = diag?.checks.filter((c) => c.status === "problema") ?? [];
+  const backupMap = useMemo(() => new Map(appliedTweaks.map((b) => [b.id, b])), [appliedTweaks]);
+  const hw = diag?.hardware, gpu = hw?.gpus[0];
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <div className="kicker">Painel</div>
+          <h1>{busy && !diag ? "Analisando seu PC…" : problems.length ? `${problems.length} ${problems.length > 1 ? "pontos" : "ponto"} para melhorar` : "Seu PC está em dia"}</h1>
+          <p className="page-sub">
+            {hw ? `${hw.motherboard} · ${hw.os}` : "Coletando hardware e verificações do sistema…"}
+          </p>
+        </div>
+        <button className="btn ghost" onClick={() => go("diagnostico")}>Ver diagnóstico →</button>
+      </div>
+
+      <div className="hero-grid">
+        <div className="card score-card stagger" style={stagger(0)}>
+          {diag && !busy ? (
+            <>
+              <ScoreRing score={diag.score} />
+              <span className="score-pill" style={{ color: scoreColor(diag.score), borderColor: scoreColor(diag.score) }}>
+                {scoreTag(diag.score)}
+              </span>
+            </>
+          ) : (
+            <MonolithLoader size={120} label="Analisando seu PC…" />
+          )}
+        </div>
+
+        <div className="grid g2 hw-grid">
+          <Kpi
+            idx={1}
+            k="Processador"
+            v={hw?.cpu.name}
+            sub={hw ? `${hw.cpu.cores} núcleos · ${hw.cpu.threads} threads` : undefined}
+          />
+          <Kpi
+            idx={2}
+            k="Placa de vídeo"
+            v={gpu?.name}
+            sub={gpu ? `${gpu.vram_mb ? `${fmt(gpu.vram_mb / 1024)} GB VRAM` : gpu.vendor} · driver ${gpu.driver_date}` : undefined}
+          />
+          <Kpi
+            idx={3}
+            k="Memória"
+            v={hw ? `${fmt(hw.ram.total_gb)} GB ${hw.ram.kind}` : undefined}
+            sub={hw ? `${hw.ram.configured_mts} MT/s · ${hw.ram.sticks.length} pente(s)` : undefined}
+          />
+          <Kpi
+            idx={4}
+            k="Monitor"
+            v={gpu ? `${gpu.refresh_hz} Hz` : undefined}
+            sub={gpu ? `${gpu.resolution}${gpu.max_refresh_hz > gpu.refresh_hz ? ` (máx. ${gpu.max_refresh_hz} Hz)` : " · nativa"}` : undefined}
+          />
+        </div>
+      </div>
+
+      {problems.length > 0 && (
+        <section className="sec">
+          <div className="sec-head">
+            <h3>Maiores ganhos agora</h3>
+            <button className="btn link" onClick={() => go("diagnostico")}>Ver todos →</button>
+          </div>
+          <div className="grid">
+            {problems.sort((a, b) => b.penalty - a.penalty).slice(0, 3).map((c, idx) => (
+              <CheckCard
+                key={c.id}
+                c={c}
+                idx={idx + 5}
+                compact
+                backup={backupMap.get(c.id)}
+                tweakBusy={tweakBusy}
+                onApply={onApplyTweak}
+                onRevert={onRevertTweak}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section className="sec">
+        <h3>Resumo</h3>
+        <div className="grid g3 summary-grid">
+          <button className="card stat-card clickable stagger" style={stagger(5)} onClick={() => go("jogos")}>
+            <small>Jogos detectados</small>
+            <b>{games.length}</b>
+            <span>Steam, Ubisoft, EA, GOG, Rockstar e Xbox</span>
+          </button>
+          <button className="card stat-card clickable stagger" style={stagger(6)} onClick={() => go("sessoes")}>
+            <small>Sessões medidas</small>
+            <b>{sessions.length}</b>
+            <span>{sessions.length ? "Última medição salva" : "Abra um jogo para começar"}</span>
+          </button>
+          <div className="card stat-card stagger" style={stagger(7)}>
+            <small>Monitoramento</small>
+            <b className={cap?.active ? "c-red" : cap?.elevated ? "c-grn" : "c-cyan"}>
+              {cap?.active ? "Gravando" : cap?.elevated ? "Ativo" : "Manual"}
+            </b>
+            <span>{cap?.active ? cap.game_name : cap?.elevated ? "Pronto em segundo plano" : "Clique em Medir no jogo"}</span>
+          </div>
+        </div>
+      </section>
+    </>
+  );
+}
+
+function Kpi({ k, v, sub, idx = 0 }: { k: string; v?: string; sub?: string; idx?: number }) {
+  return (
+    <div className="card kpi stagger" style={stagger(idx)}>
+      <small>{k}</small>
+      <b title={v}>{v ?? <span className="skeleton line" />}</b>
+      <span className="kpi-sub">{sub ?? "\u00A0"}</span>
+    </div>
+  );
+}
+
+function CheckCard({
+  c, compact, idx = 0, backup, tweakBusy, onApply, onRevert,
+}: {
+  c: Check; compact?: boolean; idx?: number;
+  backup?: TweakBackup; tweakBusy?: string | null;
+  onApply?: (id: string) => void; onRevert?: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(!compact && c.status === "problema");
+  const icon = { problema: "!", ok: "✓", info: "i" }[c.status];
+  const canApply = c.status === "problema" && !!c.fixable && !!onApply;
+  const canRevert = !!backup && !!onRevert;
+  const busyHere = tweakBusy === c.id || tweakBusy === `revert:${c.id}` || tweakBusy === "all" || tweakBusy === "revert-all";
+
+  return (
+    <div
+      className={`card chk st-${c.status} stagger ${c.how_to.length ? "expandable" : ""}`}
+      style={stagger(idx)}
+      onClick={() => c.how_to.length && setOpen(!open)}
+    >
+      <div className="dot">{icon}</div>
+      <div className="grow">
+        <div className="chk-top">
+          <b>{c.title}</b>
+          <span className="tag">{c.category}</span>
+          {c.status === "problema" && <span className="tag hot">impacto {c.impact}</span>}
+          {canApply && <span className="tag auto">{c.requires_reboot ? "1 clique · reinício" : "1 clique"}</span>}
+          {backup && <span className="tag applied">aplicado · antes: {backup.previous_summary}</span>}
+        </div>
+        <div className="mut sm">{c.detail}</div>
+        {open && c.how_to.length > 0 && <ol className="steps-in">{c.how_to.map((h, i) => <li key={i}>{h}</li>)}</ol>}
+      </div>
+      {(canApply || canRevert) && (
+        <div className="chk-actions" onClick={(e) => e.stopPropagation()}>
+          {canApply && (
+            <button
+              className="btn primary sm"
+              disabled={!!tweakBusy}
+              onClick={() => onApply(c.id)}
+              title={c.requires_reboot ? "Aplica com backup automático (requer reiniciar o PC)" : "Aplica com backup automático"}
+            >
+              {tweakBusy === c.id ? "Aplicando…" : "Aplicar"}
+            </button>
+          )}
+          {canRevert && (
+            <button
+              className="btn ghost sm"
+              disabled={!!tweakBusy}
+              onClick={() => onRevert(c.id)}
+              title={`Restaurar valor original: ${backup.previous_summary}`}
+            >
+              {busyHere && tweakBusy === `revert:${c.id}` ? "Revertendo…" : "Reverter"}
+            </button>
+          )}
+        </div>
+      )}
+      {c.how_to.length > 0 && <span className={`chev ${open ? "open" : ""}`}>▾</span>}
+    </div>
+  );
+}
+
+function Diagnostico({
+  diag, busy, run, appliedTweaks, tweakBusy, onApply, onApplyAll, onRevert, onRevertAll,
+}: {
+  diag: Diagnosis | null; busy: boolean; run: () => void;
+  appliedTweaks: TweakBackup[]; tweakBusy: string | null;
+  onApply: (id: string) => void; onApplyAll: () => void;
+  onRevert: (id: string) => void; onRevertAll: () => void;
+}) {
+  const order = { problema: 0, info: 1, ok: 2 };
+  const checks = useMemo(() => [...(diag?.checks ?? [])].sort((a, b) => order[a.status] - order[b.status] || b.penalty - a.penalty), [diag]);
+  const backupMap = useMemo(() => new Map(appliedTweaks.map((b) => [b.id, b])), [appliedTweaks]);
+  const hw = diag?.hardware;
+  const okCount = checks.filter((c) => c.status === "ok").length;
+  const probCount = checks.filter((c) => c.status === "problema").length;
+  const fixableProblems = checks.filter((c) => c.status === "problema" && c.fixable);
+  const fixableTotal = checks.filter((c) => c.fixable).length;
+  const hasRebootPending = appliedTweaks.some((b) => b.requires_reboot);
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <div className="kicker">Diagnóstico</div>
+          <h1>Raio-X do PC</h1>
+          {diag && (
+            <p className="page-sub">
+              Nota {diag.score}/100 · {okCount} itens em dia{probCount ? ` · ${probCount} para ajustar` : ""} · {new Date(diag.generated_at).toLocaleString("pt-BR")}
+            </p>
+          )}
+        </div>
+        <div className="row" style={{ gap: 8 }}>
+          {fixableProblems.length > 0 && (
+            <button className="btn primary" onClick={onApplyAll} disabled={busy || !!tweakBusy}>
+              {tweakBusy === "all" ? "Otimizando…" : `Otimizar Windows (${fixableProblems.length})`}
+            </button>
+          )}
+          <button className="btn" onClick={run} disabled={busy || !!tweakBusy}>{busy ? "Analisando…" : "Analisar novamente"}</button>
+        </div>
+      </div>
+
+      {diag && appliedTweaks.length > 0 && (
+        <div className="card tweak-backup-box stagger" style={stagger(0)}>
+          <div className="row between" style={{ gap: 12, marginBottom: 8 }}>
+            <div>
+              <div className="kicker" style={{ fontSize: 10 }}>Backup ativo · Reversível</div>
+              <b style={{ fontSize: 14 }}>
+                {appliedTweaks.length} {appliedTweaks.length === 1 ? "ajuste aplicado" : "ajustes aplicados"} pelo VONRYX
+              </b>
+              {hasRebootPending && (
+                <span className="tag hot" style={{ marginLeft: 8 }}>Reinício pendente (HAGS)</span>
+              )}
+            </div>
+            <button className="btn ghost sm" onClick={onRevertAll} disabled={!!tweakBusy}>
+              {tweakBusy === "revert-all" ? "Revertendo…" : "Reverter tudo"}
+            </button>
+          </div>
+          <div className="tweak-backup-list">
+            {appliedTweaks.map((b) => (
+              <div key={b.id} className="tweak-backup-row">
+                <div className="grow">
+                  <b>{b.title}</b>
+                  <span className="mut sm"> · {b.previous_summary} → <em className="c-cyan">{b.applied_summary}</em></span>
+                </div>
+                <button className="btn ghost sm" onClick={() => onRevert(b.id)} disabled={!!tweakBusy}>
+                  {tweakBusy === `revert:${b.id}` ? "Revertendo…" : "Reverter"}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {diag && appliedTweaks.length === 0 && (
+        <div className="card tweak-strip stagger" style={stagger(0)}>
+          <span className="tweak-strip-ic">⚡</span>
+          <div className="grow sm">
+            {fixableProblems.length > 0 ? (
+              <>
+                <b>{fixableProblems.length} {fixableProblems.length === 1 ? "ajuste seguro do Windows pode" : "ajustes seguros do Windows podem"} ser aplicados com 1 clique</b>{" "}
+                — o VONRYX salva o estado original automaticamente para você reverter quando quiser. Itens de BIOS e VBS continuam apenas guiados por segurança.
+              </>
+            ) : (
+              <>
+                <b>Otimização 1-clique pronta:</b> os {fixableTotal || 5} ajustes seguros do Windows (Energia, Modo de Jogo, Game DVR, HAGS e Hz do monitor) já estão em dia neste PC. Quando houver algo fora do ideal, o botão <b>Aplicar</b> aparece com backup e reversão automática.
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {busy && !diag ? (
+        <div className="card diag-loading stagger" style={stagger(0)}>
+          <MonolithLoader size={126} label="Executando Raio-X do PC…" />
+        </div>
+      ) : (
+        <div className="grid">
+          {checks.map((c, idx) => (
+            <CheckCard
+              key={c.id}
+              c={c}
+              idx={idx + 1}
+              backup={backupMap.get(c.id)}
+              tweakBusy={tweakBusy}
+              onApply={onApply}
+              onRevert={onRevert}
+            />
+          ))}
+        </div>
+      )}
+
+      {hw && (
+        <section className="sec stagger" style={stagger(8)}>
+          <h3>Hardware detectado</h3>
+          <table className="tbl">
+            <tbody>
+              <tr><td>Processador</td><td>{hw.cpu.name} · {hw.cpu.cores}C/{hw.cpu.threads}T</td></tr>
+              {hw.gpus.map((g, i) => (
+                <tr key={i}>
+                  <td>Placa de vídeo</td>
+                  <td>
+                    {g.name} · {fmt(g.vram_mb / 1024)} GB
+                    {g.rebar_mb ? (g.rebar_mb >= 1024 ? ` · ReBAR ${fmt(g.rebar_mb / 1024)} GB` : ` · ReBAR off (${g.rebar_mb} MB)`) : ""}
+                    {" · "}driver {g.driver_version} ({g.driver_date})
+                  </td>
+                </tr>
+              ))}
+              <tr><td>Memória</td><td>{hw.ram.total_gb} GB {hw.ram.kind} · {hw.ram.configured_mts} MT/s · {hw.ram.sticks.map((s) => `${s.slot}: ${s.capacity_gb} GB ${s.part_number}`).join(" | ")}</td></tr>
+              <tr><td>Placa-mãe</td><td>{hw.motherboard} · BIOS {hw.bios}</td></tr>
+              <tr><td>Sistema</td><td>{hw.os}</td></tr>
+              {hw.disks.map((d, i) => <tr key={i}><td>Disco</td><td>{d.name} · {d.kind} · {fmt(d.size_gb)} GB</td></tr>)}
+            </tbody>
+          </table>
+        </section>
+      )}
+    </>
+  );
+}
+
+function gameMetaLine(g: Game): string {
+  const parts: string[] = [];
+  if (g.genres && g.genres.length > 0) parts.push(g.genres.slice(0, 2).join(" · "));
+  if (g.developer) parts.push(g.developer);
+  return parts.join(" · ");
+}
+
+function Jogos({ games, setGames, sessions, optimizedGames, cap, setCap, animations, notify, onStop, onOpen }: {
+  games: Game[]; setGames: (g: Game[]) => void; sessions: Session[]; optimizedGames: string[]; cap: CaptureStatus | null;
+  setCap: (c: CaptureStatus) => void; animations: boolean; notify: (m: string, e?: boolean) => void; onStop: () => void; onOpen: (id: string) => void;
+}) {
+  const optSet = useMemo(() => new Set(optimizedGames), [optimizedGames]);
+  const [busy, setBusy] = useState(false);
+  const [q, setQ] = useState("");
+  const [view, setView] = useState<"grid" | "list">(() => (localStorage.getItem("vonryx-games-view") === "list" ? "list" : "grid"));
+  const [morphed, setMorphed] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newPath, setNewPath] = useState("");
+  const [saveBusy, setSaveBusy] = useState(false);
+
+  const byGame = useMemo(() => {
+    const map: Record<string, Session[]> = {};
+    for (const s of sessions) (map[s.game_id] ||= []).push(s);
+    return map;
+  }, [sessions]);
+  const list = games.filter((g) => g.name.toLowerCase().includes(q.toLowerCase()));
+
+  useEffect(() => {
+    if (!adding) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !saveBusy && setAdding(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [adding, saveBusy]);
+
+  const switchView = (next: "grid" | "list") => {
+    if (next === view) return;
+    localStorage.setItem("vonryx-games-view", next);
+    const doc = document as DocWithVT;
+    if (animations && typeof doc.startViewTransition === "function") {
+      doc.startViewTransition(() => {
+        flushSync(() => {
+          setMorphed(true);
+          setView(next);
+        });
+      });
+    } else {
+      setMorphed(false);
+      setView(next);
+    }
+  };
+
+  const rescan = async () => {
+    setBusy(true);
+    const prevCount = games.length;
+    try {
+      const [updated] = await Promise.all([
+        api.listGames(true),
+        Promise.resolve(onStop()),
+        new Promise((r) => setTimeout(r, 420)),
+      ]);
+      setGames(updated);
+      const diff = updated.length - prevCount;
+      notify(
+        diff > 0
+          ? `+${diff} novo(s) jogo(s) encontrado(s) · ${updated.length} na biblioteca`
+          : `Biblioteca atualizada · ${updated.length} jogos`
+      );
+    } catch (e) {
+      notify(String(e), true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pickExe = async () => {
+    try {
+      const picked = await api.pickGameExe();
+      if (!picked) return;
+      setNewPath(picked);
+      if (!newName.trim()) {
+        const parts = picked.split(/[\\/]/).filter(Boolean);
+        const file = (parts[parts.length - 1] || "").replace(/\.exe$/i, "");
+        const folder = parts.length >= 2 ? parts[parts.length - 2] : "";
+        const generic = /^(bin|bin64|x64|x86|win64|win32|binaries|shipping|game|retail|release)$/i.test(folder);
+        setNewName(!generic && folder.length > 2 ? folder : file);
+      }
+    } catch (e) {
+      notify(String(e), true);
+    }
+  };
+
+  const saveCustom = async () => {
+    setSaveBusy(true);
+    try {
+      const updated = await api.addCustomGame(newName, newPath);
+      setGames(updated);
+      setAdding(false);
+      setNewName("");
+      setNewPath("");
+      notify("Jogo adicionado à biblioteca");
+    } catch (e) {
+      notify(String(e), true);
+    } finally {
+      setSaveBusy(false);
+    }
+  };
+
+  const removeCustom = async (g: Game) => {
+    if (!confirm(`Remover "${g.name}" da lista?`)) return;
+    try {
+      setGames(await api.removeCustomGame(g.id));
+      notify(`${g.name} removido`);
+    } catch (e) {
+      notify(String(e), true);
+    }
+  };
+
+  const start = async (g: Game) => {
+    try {
+      setCap(await api.startCapture(g.id));
+      notify(`Gravando ${g.name} — jogue normalmente`);
+    } catch (e) {
+      notify(String(e), true);
+    }
+  };
+  const stop = async () => {
+    try {
+      const s = await api.stopCapture();
+      setCap(await api.captureStatus());
+      if (s) notify(formatSavedSession(s));
+      onStop();
+    } catch (e) {
+      notify(String(e), true);
+      setCap(await api.captureStatus());
+    }
+  };
+
+  const itemStyle = (g: Game, idx: number): CSSProperties => ({
+    ...(morphed ? {} : stagger(idx)),
+    ...(animations && idx < 24 ? ({ viewTransitionName: vtId(g.id) } as CSSProperties) : {}),
+  });
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <div className="kicker">Biblioteca</div>
+          <h1>{games.length} jogos encontrados</h1>
+          <p className="page-sub">
+            {cap?.elevated
+              ? "A medição começa sozinha quando você abre um jogo, ou clique em Medir."
+              : "Abra o jogo e clique em Medir para iniciar a captura de FPS."}
+          </p>
+        </div>
+        <div className="row">
+          <input className="search" placeholder="Buscar jogo…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className={`seg ${view === "list" ? "is-list" : ""}`} role="group" aria-label="Modo de exibição">
+            <span className="seg-slider" />
+            <button className={view === "grid" ? "on" : ""} title="Visualizar em grade" onClick={() => switchView("grid")}>
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <rect x="2" y="2" width="4.8" height="4.8" rx="1" />
+                <rect x="9.2" y="2" width="4.8" height="4.8" rx="1" />
+                <rect x="2" y="9.2" width="4.8" height="4.8" rx="1" />
+                <rect x="9.2" y="9.2" width="4.8" height="4.8" rx="1" />
+              </svg>
+            </button>
+            <button className={view === "list" ? "on" : ""} title="Visualizar em lista" onClick={() => switchView("list")}>
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />
+              </svg>
+            </button>
+          </div>
+          <button className="btn accent" onClick={() => setAdding(true)}>+ Adicionar</button>
+          <button className="btn ghost" title="Procurar jogos instalados e atualizar sessões" onClick={rescan} disabled={busy}>
+            <svg className={busy ? "spin" : ""} width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M16.5 10a6.5 6.5 0 11-1.9-4.6L16.5 7.3M16.5 3.5v3.8h-3.8" />
+            </svg>
+            {busy ? "Atualizando…" : "Atualizar"}
+          </button>
+        </div>
+      </div>
+
+      {view === "grid" ? (
+        <div className="games">
+          {list.map((g, idx) => {
+            const live = cap?.active && cap.game_name === g.name;
+            const meta = gameMetaLine(g);
+            const gSess = byGame[g.id] || [];
+            const last = gSess[0]?.metrics;
+            const pillText = last
+              ? isGpuOnly(last)
+                ? `${fmt(last.gpu_busy_pct!, 0)}% GPU`
+                : `${fmt(last.avg_fps, 0)} FPS`
+              : null;
+            return (
+              <div
+                key={g.id}
+                className={`gcard clickable ${morphed ? "" : "stagger"} ${live ? "live" : ""}`}
+                style={itemStyle(g, idx)}
+                onClick={() => onOpen(g.id)}
+              >
+                <div className={`cover ${g.cover_url ? "" : "fallback"}`} style={g.cover_url ? { backgroundImage: `url(${g.cover_url})` } : undefined}>
+                  <span className="cover-badge">{g.launcher}</span>
+                  {optSet.has(g.id) && <span className="cover-opt">⚡ Otimizado</span>}
+                  {pillText ? (
+                    <span className="cover-fps">{pillText}</span>
+                  ) : (
+                    g.release_year && !g.custom && <span className="cover-year">{g.release_year}</span>
+                  )}
+                  {g.custom && (
+                    <button className="cover-del" title="Remover jogo manual" onClick={(e) => { e.stopPropagation(); removeCustom(g); }}>✕</button>
+                  )}
+                  {!g.cover_url && <span className="cover-title">{g.name}</span>}
+                </div>
+                <div className="ginfo">
+                  <b title={g.name}>{g.name}</b>
+                  <span className="gmeta" title={meta || g.launcher}>
+                    {meta || (g.release_year ? `${g.launcher} · ${g.release_year}` : g.launcher)}
+                  </span>
+                  <small>{gSess.length ? `${gSess.length} sessão(ões) · ver métricas →` : "Nenhuma medição"}</small>
+                  {live ? (
+                    <button className="btn danger sm full" onClick={(e) => { e.stopPropagation(); stop(); }}>Parar e salvar</button>
+                  ) : (
+                    <button className="btn sm full" disabled={!!cap?.active} onClick={(e) => { e.stopPropagation(); start(g); }}>Medir</button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="games-list">
+          {list.map((g, idx) => {
+            const live = cap?.active && cap.game_name === g.name;
+            const meta = gameMetaLine(g);
+            const gSess = byGame[g.id] || [];
+            const last = gSess[0]?.metrics;
+            const mainStat = last
+              ? isGpuOnly(last)
+                ? `${fmt(last.gpu_busy_pct!, 1)}% GPU`
+                : `${fmt(last.avg_fps, 1)} FPS`
+              : null;
+            return (
+              <div
+                key={g.id}
+                className={`card grow-row clickable ${morphed ? "" : "stagger"} ${live ? "live" : ""}`}
+                style={itemStyle(g, idx)}
+                onClick={() => onOpen(g.id)}
+              >
+                <div className={`thumb ${g.cover_url ? "" : "fallback"}`} style={g.cover_url ? { backgroundImage: `url(${g.cover_url})` } : undefined}>
+                  {!g.cover_url && <span>{g.name.slice(0, 2).toUpperCase()}</span>}
+                </div>
+                <div className="grow">
+                  <div className="row" style={{ gap: 8 }}>
+                    <b className="grow-name">{g.name}</b>
+                    <span className="tag">{g.launcher}</span>
+                    {optSet.has(g.id) && <span className="tag applied">⚡ Otimizado</span>}
+                    {g.release_year && <span className="tag year">{g.release_year}</span>}
+                  </div>
+                  <div className="mut sm grow-path" title={g.exe_path || g.install_dir}>
+                    {meta || g.exe_path || g.install_dir}
+                  </div>
+                </div>
+                <div className="grow-metric">
+                  {mainStat ? (
+                    <>
+                      <b className="c-cyan">{mainStat}</b>
+                      <small>{gSess.length} sessão(ões)</small>
+                    </>
+                  ) : (
+                    <span className="grow-sess">Sem medições</span>
+                  )}
+                </div>
+                <div className="row">
+                  {g.custom && (
+                    <button className="btn ghost icon-btn" title="Remover jogo manual" onClick={(e) => { e.stopPropagation(); removeCustom(g); }}>✕</button>
+                  )}
+                  {live ? (
+                    <button className="btn danger sm" style={{ minWidth: 118 }} onClick={(e) => { e.stopPropagation(); stop(); }}>Parar e salvar</button>
+                  ) : (
+                    <button className="btn sm" style={{ minWidth: 118 }} disabled={!!cap?.active} onClick={(e) => { e.stopPropagation(); start(g); }}>Medir</button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {adding && (
+        <div className="modal-bg" onClick={() => !saveBusy && setAdding(false)}>
+          <div className="card modal" onClick={(e) => e.stopPropagation()}>
+            <div className="row between" style={{ marginBottom: 4 }}>
+              <div>
+                <div className="kicker">Biblioteca</div>
+                <h2>Adicionar jogo</h2>
+              </div>
+              <button className="btn ghost icon-btn" onClick={() => setAdding(false)}>✕</button>
+            </div>
+            <p className="mut sm">Escolha o arquivo executável (.exe) do jogo ou cole o caminho da pasta de instalação.</p>
+
+            <div className="field">
+              <label htmlFor="gpath">Executável (.exe) ou pasta do jogo</label>
+              <div className="row">
+                <input
+                  id="gpath"
+                  className="grow"
+                  placeholder="Ex.: C:\Games\GTA V\GTA5.exe"
+                  value={newPath}
+                  onChange={(e) => setNewPath(e.target.value)}
+                />
+                <button className="btn" type="button" onClick={pickExe}>Selecionar .exe</button>
+              </div>
+            </div>
+
+            <div className="field">
+              <label htmlFor="gname">Nome do jogo</label>
+              <input
+                id="gname"
+                placeholder="Ex.: Grand Theft Auto V"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && !saveBusy && saveCustom()}
+              />
+            </div>
+
+            <div className="row" style={{ justifyContent: "flex-end", marginTop: 6 }}>
+              <button className="btn ghost" disabled={saveBusy} onClick={() => setAdding(false)}>Cancelar</button>
+              <button className="btn primary" style={{ height: 36 }} disabled={saveBusy || !newPath.trim()} onClick={saveCustom}>
+                {saveBusy ? "Salvando…" : "Adicionar jogo"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function pctDelta(cur: number, base: number): number | null {
+  if (!base || base <= 0) return null;
+  return ((cur - base) / base) * 100;
+}
+
+function TelemetryChart({ primary, baseline }: { primary: Session; baseline: Session | null }) {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const pData = primary.metrics.timeline;
+  const bData = baseline && baseline.id !== primary.id ? baseline.metrics.timeline : [];
+  if (pData.length < 2) return null;
+
+  const gpuMode = isGpuOnly(primary.metrics);
+  const unit = gpuMode ? "% GPU" : "FPS";
+  const W = 900, H = 210, PX = 14, PY = 18;
+  const all = [...pData, ...bData];
+  const maxV = gpuMode ? Math.min(100, Math.max(...all, 80) * 1.1) : Math.max(...all) * 1.12;
+  const minV = gpuMode ? 0 : Math.max(0, Math.min(...all) * 0.78);
+  const span = Math.max(10, maxV - minV);
+
+  const toPts = (arr: number[]) =>
+    arr.map((v, i) => ({
+      x: PX + (i / Math.max(1, arr.length - 1)) * (W - PX * 2),
+      y: H - PY - ((v - minV) / span) * (H - PY * 2),
+      v,
+    }));
+
+  const pPts = toPts(pData);
+  const bPts = bData.length >= 2 ? toPts(bData) : [];
+  const line = (pts: { x: number; y: number }[]) =>
+    pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join("");
+
+  const pLine = line(pPts);
+  const pArea = `${pLine} L${pPts[pPts.length - 1].x.toFixed(1)},${H - PY} L${pPts[0].x.toFixed(1)},${H - PY} Z`;
+  const hPt = hoverIdx !== null ? pPts[Math.min(hoverIdx, pPts.length - 1)] : null;
+  const hSec = hoverIdx !== null && primary.metrics.duration_s > 0
+    ? Math.round((hoverIdx / Math.max(1, pData.length - 1)) * primary.metrics.duration_s)
+    : null;
+
+  return (
+    <div className="card gdetail-chart stagger" style={stagger(4)}>
+      <div className="row between" style={{ marginBottom: 12 }}>
+        <div className="row" style={{ gap: 12 }}>
+          <h3 style={{ margin: 0 }}>{gpuMode ? "Telemetria de Uso de GPU (%)" : "Telemetria de FPS"}</h3>
+          <span className="legend-pill primary">
+            <i /> {primary.label || "Última sessão"}
+          </span>
+          {bPts.length > 0 && baseline && (
+            <span className="legend-pill base">
+              <i /> {baseline.label || "1ª sessão (Antes)"}
+            </span>
+          )}
+        </div>
+        <div className="chart-readout">
+          {hPt ? (
+            <>
+              {hSec !== null && <span className="mut">{Math.floor(hSec / 60)}:{String(hSec % 60).padStart(2, "0")} · </span>}
+              <b className="c-cyan">{fmt(hPt.v, 1)} {unit}</b>
+            </>
+          ) : (
+            <span className="mut">Passe o mouse para inspecionar</span>
+          )}
+        </div>
+      </div>
+
+      <svg
+        className="tchart"
+        viewBox={`0 0 ${W} ${H}`}
+        onMouseMove={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+          setHoverIdx(Math.round(ratio * (pData.length - 1)));
+        }}
+        onMouseLeave={() => setHoverIdx(null)}
+      >
+        <defs>
+          <linearGradient id="tgArea" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--cyan)" stopOpacity="0.28" />
+            <stop offset="100%" stopColor="var(--cyan)" stopOpacity="0.01" />
+          </linearGradient>
+        </defs>
+
+        {[0, 0.5, 1].map((f, idx) => {
+          const y = PY + f * (H - PY * 2);
+          const val = maxV - f * span;
+          return (
+            <g key={idx}>
+              <line x1={PX} x2={W - PX} y1={y} y2={y} stroke="#292140" strokeDasharray="4 4" />
+              <text x={PX + 4} y={y - 5} fill="#887da6" fontSize="11" fontFamily="JetBrains Mono, monospace">
+                {Math.round(val)} {unit}
+              </text>
+            </g>
+          );
+        })}
+
+        {bPts.length > 0 && (
+          <path d={line(bPts)} fill="none" stroke="#857aa3" strokeWidth="1.7" strokeDasharray="5 4" vectorEffect="non-scaling-stroke" />
+        )}
+        <path d={pArea} fill="url(#tgArea)" />
+        <path d={pLine} fill="none" stroke="var(--cyan)" strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
+
+        {hPt && (
+          <g>
+            <line x1={hPt.x} x2={hPt.x} y1={PY} y2={H - PY} stroke="rgba(255,122,24,0.45)" strokeDasharray="3 3" />
+            <circle cx={hPt.x} cy={hPt.y} r="5" fill="var(--cyan)" stroke="#07050c" strokeWidth="2" />
+          </g>
+        )}
+      </svg>
+    </div>
+  );
+}
+
+const OPT_PRESETS: { id: "quality" | "recommended" | "fps"; label: string }[] = [
+  { id: "quality", label: "Qualidade" },
+  { id: "recommended", label: "Recomendado ★" },
+  { id: "fps", label: "Máximo FPS" },
+];
+
+const presetName = (p: string | null | undefined) =>
+  p === "fps" ? "Máximo FPS" : p === "quality" ? "Qualidade" : "Recomendado";
+
+function GameOptimizerCard({
+  game, notify, refreshOptimizedGames,
+}: {
+  game: Game; notify: (m: string, e?: boolean) => void; refreshOptimizedGames: () => void;
+}) {
+  const [preset, setPreset] = useState<"quality" | "recommended" | "fps">("recommended");
+  const [plan, setPlan] = useState<GameOptimizationPlan | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<"apply" | "revert" | null>(null);
+  const [showOk, setShowOk] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    api.getGameOptimization(game.id, preset)
+      .then((p) => { if (alive) setPlan(p); })
+      .catch((e) => { if (alive) notify(String(e), true); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [game.id, preset]);
+
+  const apply = async () => {
+    setBusy("apply");
+    try {
+      const res = await api.applyGameOptimization(game.id, preset);
+      setPlan(res.plan);
+      refreshOptimizedGames();
+      notify(res.message);
+    } catch (e) {
+      notify(String(e), true);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const revert = async () => {
+    setBusy("revert");
+    try {
+      const res = await api.revertGameOptimization(game.id, preset);
+      setPlan(res.plan);
+      refreshOptimizedGames();
+      notify(res.message);
+    } catch (e) {
+      notify(String(e), true);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (loading && !plan) {
+    return (
+      <div className="card opt-card stagger" style={stagger(1)}>
+        <div className="mut sm">Analisando arquivo de configuração de {game.name}…</div>
+      </div>
+    );
+  }
+  if (!plan) return null;
+
+  const pending = plan.changes.filter((c) => c.changed);
+  const okItems = plan.changes.filter((c) => !c.changed);
+  const fileLabel = plan.config_path ? plan.config_path.split(/[\\/]/).pop() : null;
+
+  return (
+    <div className="card opt-card stagger" style={stagger(1)}>
+      <div className="opt-head">
+        <div className="grow">
+          <div className="row" style={{ gap: 8, marginBottom: 4 }}>
+            <span className="kicker" style={{ fontSize: 10 }}>
+              {plan.supported ? "⚡ Otimização do jogo · 1 clique" : "💡 Recomendações por telemetria"}
+            </span>
+            {fileLabel && <span className="tag" title={plan.config_path ?? undefined}>{fileLabel}</span>}
+            {plan.has_backup && (
+              <span className="tag applied">
+                Backup salvo · {presetName(plan.applied_preset)}
+              </span>
+            )}
+          </div>
+          <h3 className="opt-title">{plan.profile_name}</h3>
+          <p className="opt-summary">{plan.summary}</p>
+        </div>
+
+        {plan.supported && (
+          <div className="opt-presets" role="group" aria-label="Perfil gráfico">
+            {OPT_PRESETS.map((p) => (
+              <button
+                key={p.id}
+                className={`opt-preset-btn ${preset === p.id ? "on" : ""}`}
+                disabled={!!busy}
+                onClick={() => setPreset(p.id)}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {plan.supported && (
+        <div className="opt-actions-bar">
+          {!plan.config_found ? (
+            <div className="mut sm">
+              Abra <b>{game.name}</b> uma vez para criar o arquivo de configuração inicial e liberar o botão de aplicar.
+            </div>
+          ) : (
+            <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+              {pending.length > 0 ? (
+                <button className="btn primary" disabled={!!busy} onClick={apply}>
+                  {busy === "apply"
+                    ? "Aplicando otimização…"
+                    : `⚡ Aplicar otimização (${pending.length} ${pending.length === 1 ? "ajuste" : "ajustes"})`}
+                </button>
+              ) : (
+                <span className="opt-done-pill">✓ Já otimizado neste perfil</span>
+              )}
+              {plan.has_backup && (
+                <button className="btn ghost" disabled={!!busy} onClick={revert}>
+                  {busy === "revert" ? "Restaurando…" : "Reverter original"}
+                </button>
+              )}
+            </div>
+          )}
+          <span className="mut sm" style={{ fontSize: 11.5 }}>
+            Backup automático do original · feche o jogo antes de aplicar
+          </span>
+        </div>
+      )}
+
+      {plan.supported && plan.config_found && pending.length > 0 && (
+        <div className="opt-diff-list">
+          {pending.map((c) => (
+            <div key={c.key} className="opt-diff-row">
+              <div className="grow">
+                <b>{c.label}</b>
+                <div className="mut sm">{c.reason}</div>
+              </div>
+              <div className="opt-vals">
+                <span className="opt-cur">{c.current}</span>
+                <span className="opt-arrow">→</span>
+                <span className="opt-tgt">{c.target}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {plan.supported && plan.config_found && okItems.length > 0 && (
+        <div className="opt-ok-wrap">
+          <button className="btn link sm" onClick={() => setShowOk(!showOk)}>
+            {showOk
+              ? `Ocultar ${okItems.length} ${okItems.length === 1 ? "item já em dia" : "itens já em dia"} ▴`
+              : `Ver ${okItems.length} ${okItems.length === 1 ? "item já em dia" : "itens já em dia"} neste perfil ▾`}
+          </button>
+          {showOk && (
+            <div className="opt-diff-list ok-list">
+              {okItems.map((c) => (
+                <div key={c.key} className="opt-diff-row is-ok">
+                  <div className="grow">
+                    <b>{c.label}</b>
+                    <span className="mut sm"> · {c.reason}</span>
+                  </div>
+                  <span className="tag applied">✓ {c.target}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {plan.telemetry_tips.length > 0 && (
+        <div className="opt-tips">
+          {plan.telemetry_tips.map((tip, i) => (
+            <div key={i} className="opt-tip-item">
+              <span className="opt-tip-dot" />
+              <span>{tip}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function GameDetail({ game, sessions, cap, setCap, notify, refreshSessions, refreshOptimizedGames, onBack }: {
+  game: Game | null; sessions: Session[]; cap: CaptureStatus | null; setCap: (c: CaptureStatus) => void;
+  notify: (m: string, e?: boolean) => void; refreshSessions: () => void; refreshOptimizedGames: () => void; onBack: () => void;
+}) {
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  if (!game) {
+    return (
+      <div className="empty">
+        Jogo não encontrado. <button className="btn link" onClick={onBack}>Voltar</button>
+      </div>
+    );
+  }
+  const ordered = [...sessions].sort((a, b) => b.started_at.localeCompare(a.started_at));
+  const active = ordered.find((s) => s.id === pickedId) ?? ordered[0] ?? null;
+  const baseline = ordered.length >= 2 ? ordered[ordered.length - 1] : null;
+  const compare = active && baseline && active.id !== baseline.id ? baseline : null;
+  const live = cap?.active && cap.game_name === game.name;
+  const meta = gameMetaLine(game);
+
+  const gpuOnly = active ? isGpuOnly(active.metrics) : false;
+  const dAvg = active && compare
+    ? (gpuOnly
+      ? pctDelta(active.metrics.gpu_busy_pct ?? 0, compare.metrics.gpu_busy_pct ?? 0)
+      : pctDelta(active.metrics.avg_fps, compare.metrics.avg_fps))
+    : null;
+  const dLow1 = active && compare && !gpuOnly ? pctDelta(active.metrics.low1_fps, compare.metrics.low1_fps) : null;
+  const dCpu = active && compare && gpuOnly && active.metrics.cpu_avg_pct != null && compare.metrics.cpu_avg_pct != null
+    ? pctDelta(active.metrics.cpu_avg_pct, compare.metrics.cpu_avg_pct)
+    : null;
+
+  const start = async () => {
+    try {
+      setCap(await api.startCapture(game.id));
+      notify(`Gravando ${game.name} — jogue normalmente`);
+    } catch (e) {
+      notify(String(e), true);
+    }
+  };
+  const stop = async () => {
+    try {
+      const s = await api.stopCapture();
+      setCap(await api.captureStatus());
+      if (s) notify(formatSavedSession(s));
+      refreshSessions();
+    } catch (e) {
+      notify(String(e), true);
+      setCap(await api.captureStatus());
+    }
+  };
+
+  return (
+    <>
+      <div className="row between" style={{ marginBottom: 16 }}>
+        <button className="btn ghost sm" onClick={onBack}>← Voltar para Jogos</button>
+        <button className="btn ghost sm" onClick={() => api.openGameFolder(game.id).catch((e) => notify(String(e), true))}>
+          Abrir pasta do jogo
+        </button>
+      </div>
+
+      <div
+        className="card gdetail-hero stagger"
+        style={{
+          ...stagger(0),
+          backgroundImage: game.hero_url || game.cover_url
+            ? `linear-gradient(105deg, rgba(7,5,12,0.95) 26%, rgba(14,11,22,0.82) 65%, rgba(7,5,12,0.92)), url(${game.hero_url || game.cover_url})`
+            : undefined,
+        }}
+      >
+        <div
+          className={`gdetail-cover ${game.cover_url ? "" : "fallback"}`}
+          style={game.cover_url ? { backgroundImage: `url(${game.cover_url})` } : undefined}
+        >
+          {!game.cover_url && <span>{game.name.slice(0, 2).toUpperCase()}</span>}
+        </div>
+        <div className="grow">
+          <div className="row" style={{ gap: 8, marginBottom: 6 }}>
+            <span className="tag">{game.launcher}</span>
+            {game.release_year && <span className="tag year">{game.release_year}</span>}
+            {ordered.length > 0 && <span className="tag">{ordered.length} sessão(ões)</span>}
+          </div>
+          <h1 style={{ margin: 0 }}>{game.name}</h1>
+          {meta && <div className="gdetail-meta">{meta}</div>}
+          <div className="mut sm grow-path" style={{ marginTop: 6 }} title={game.exe_path || game.install_dir}>
+            {game.exe_path || game.install_dir}
+          </div>
+        </div>
+        <div className="gdetail-cta">
+          {live ? (
+            <button className="btn danger" onClick={stop}>Parar e salvar</button>
+          ) : (
+            <button className="btn primary" style={{ height: 40 }} disabled={!!cap?.active} onClick={start}>
+              Medir agora
+            </button>
+          )}
+        </div>
+      </div>
+
+      <GameOptimizerCard game={game} notify={notify} refreshOptimizedGames={refreshOptimizedGames} />
+
+      {!active ? (
+        <div className="empty stagger" style={{ ...stagger(1), marginTop: 18 }}>
+          Nenhuma sessão medida para <b>{game.name}</b> ainda. Abra o jogo e clique em <b>Medir agora</b> (ou deixe o monitoramento automático ativo).
+        </div>
+      ) : (
+        <>
+          {compare && (
+            <div className="compare-bar stagger" style={stagger(1)}>
+              <span className="mut sm">
+                Comparando <b>{compare.label || "1ª sessão"}</b> → <b className="c-cyan">{active.label || "Sessão selecionada"}</b>
+              </span>
+              <div className="row" style={{ gap: 8 }}>
+                {dAvg !== null && (
+                  <span className={`delta-pill ${dAvg < 0 ? "neg" : ""}`}>
+                    {gpuOnly ? "Uso de GPU" : "FPS médio"} {dAvg >= 0 ? "+" : ""}{fmt(dAvg, 1)}%
+                  </span>
+                )}
+                {dLow1 !== null && (
+                  <span className={`delta-pill ${dLow1 < 0 ? "neg" : ""}`}>
+                    1% Low {dLow1 >= 0 ? "+" : ""}{fmt(dLow1, 1)}%
+                  </span>
+                )}
+                {dCpu !== null && (
+                  <span className={`delta-pill ${dCpu > 0 ? "neg" : ""}`}>
+                    Uso de CPU {dCpu >= 0 ? "+" : ""}{fmt(dCpu, 1)}%
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {gpuOnly ? (
+            <div className="grid gdetail-kpis">
+              <div className="card gkpi stagger" style={stagger(1)}>
+                <small>Uso de GPU</small>
+                <b className="c-cyan">{fmt(active.metrics.gpu_busy_pct ?? 0, 1)}%</b>
+                <span>{dAvg !== null ? `${dAvg >= 0 ? "+" : ""}${fmt(dAvg, 1)}% vs. base` : "Aproveitamento da placa"}</span>
+              </div>
+              <div className="card gkpi stagger" style={stagger(2)}>
+                <small>Uso de CPU</small>
+                <b>{active.metrics.cpu_avg_pct != null ? `${fmt(active.metrics.cpu_avg_pct, 1)}%` : "—"}</b>
+                <span>{dCpu !== null ? `${dCpu >= 0 ? "+" : ""}${fmt(dCpu, 1)}% vs. base` : "Carga total do processador"}</span>
+              </div>
+              <div className="card gkpi stagger" style={stagger(3)}>
+                <small>VRAM máx.</small>
+                <b>{active.metrics.vram_max_gb != null ? `${fmt(active.metrics.vram_max_gb, 2)} GB` : "—"}</b>
+                <span>Pico de memória de vídeo</span>
+              </div>
+              <div className="card gkpi stagger" style={stagger(4)}>
+                <small>Gargalo</small>
+                <b>{active.metrics.bottleneck}</b>
+                <span>Diagnóstico da sessão</span>
+              </div>
+              <div className="card gkpi stagger" style={stagger(5)}>
+                <small>Duração</small>
+                <b>{fmt(active.metrics.duration_s / 60, 1)} min</b>
+                <span>{fmt(active.metrics.frames)} amostras coletadas</span>
+              </div>
+              <div className="card gkpi stagger" style={stagger(6)}>
+                <small>Modo</small>
+                <b>Sistema</b>
+                <span>Monitoramento seguro anti-cheat</span>
+              </div>
+            </div>
+          ) : (
+            <div className="grid gdetail-kpis">
+              <div className="card gkpi stagger" style={stagger(1)}>
+                <small>FPS médio</small>
+                <b className="c-cyan">{fmt(active.metrics.avg_fps, 1)}</b>
+                <span>{dAvg !== null ? `${dAvg >= 0 ? "+" : ""}${fmt(dAvg, 1)}% vs. base` : `${fmt(active.metrics.frames)} frames`}</span>
+              </div>
+              <div className="card gkpi stagger" style={stagger(2)}>
+                <small>1% Low</small>
+                <b>{fmt(active.metrics.low1_fps, 1)}</b>
+                <span>{dLow1 !== null ? `${dLow1 >= 0 ? "+" : ""}${fmt(dLow1, 1)}% vs. base` : "Fluidez mínima"}</span>
+              </div>
+              <div className="card gkpi stagger" style={stagger(3)}>
+                <small>0,1% Low</small>
+                <b>{fmt(active.metrics.low01_fps, 1)}</b>
+                <span>Quedas pontuais</span>
+              </div>
+              <div className="card gkpi stagger" style={stagger(4)}>
+                <small>Frametime</small>
+                <b>{fmt(active.metrics.avg_frametime_ms, 2)} ms</b>
+                <span>P99: {fmt(active.metrics.p99_frametime_ms, 2)} ms</span>
+              </div>
+              <div className="card gkpi stagger" style={stagger(5)}>
+                <small>Stutters</small>
+                <b className={active.metrics.stutters > 30 ? "c-red" : "c-grn"}>{fmt(active.metrics.stutters)}</b>
+                <span>{fmt(active.metrics.duration_s / 60, 1)} min de sessão</span>
+              </div>
+              <div className="card gkpi stagger" style={stagger(6)}>
+                <small>Gargalo</small>
+                <b>{active.metrics.bottleneck}</b>
+                <span>
+                  {[
+                    active.metrics.gpu_busy_pct != null ? `GPU ${fmt(active.metrics.gpu_busy_pct, 0)}%` : null,
+                    active.metrics.cpu_avg_pct != null ? `CPU ${fmt(active.metrics.cpu_avg_pct, 0)}%` : null,
+                    active.metrics.vram_max_gb != null ? `VRAM ${fmt(active.metrics.vram_max_gb, 1)} GB` : null,
+                  ].filter(Boolean).join(" · ") || "Análise de frame"}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <TelemetryChart primary={active} baseline={compare} />
+
+          <section className="sec">
+            <h3>Histórico de sessões ({ordered.length})</h3>
+            <div className="grid">
+              {ordered.map((s, idx) => (
+                <div
+                  key={s.id}
+                  className={`card sess-item clickable stagger ${s.id === active.id ? "selected" : ""}`}
+                  style={stagger(idx + 5)}
+                  onClick={() => setPickedId(s.id)}
+                >
+                  <div className="grow">
+                    <div className="row" style={{ gap: 8 }}>
+                      <b>{s.label || "Sessão medida"}</b>
+                      <span className="mut sm">· {new Date(s.started_at).toLocaleString("pt-BR")} · {fmt(s.metrics.duration_s / 60, 1)} min</span>
+                    </div>
+                    <div className="mut sm" style={{ marginTop: 3 }}>
+                      {isGpuOnly(s.metrics) ? (
+                        <>
+                          <b className="c-cyan">GPU {fmt(s.metrics.gpu_busy_pct ?? 0, 1)}%</b>
+                          {s.metrics.cpu_avg_pct != null && <> · CPU <b>{fmt(s.metrics.cpu_avg_pct, 1)}%</b></>}
+                          {s.metrics.vram_max_gb != null && <> · VRAM <b>{fmt(s.metrics.vram_max_gb, 2)} GB</b></>}
+                          {" · "}gargalo {s.metrics.bottleneck}
+                        </>
+                      ) : (
+                        <>
+                          <b className="c-cyan">{fmt(s.metrics.avg_fps, 1)} FPS</b> · 1% low <b>{fmt(s.metrics.low1_fps, 1)}</b> · {s.metrics.stutters} stutters · gargalo {s.metrics.bottleneck}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <div className="row" onClick={(e) => e.stopPropagation()}>
+                    <input
+                      className="label"
+                      defaultValue={s.label}
+                      placeholder="Rótulo (ex.: Pós-fix)"
+                      onBlur={(e) => e.target.value !== s.label && api.labelSession(s.id, e.target.value).then(refreshSessions)}
+                    />
+                    <button
+                      className="btn ghost icon-btn"
+                      title="Apagar sessão"
+                      onClick={() => confirm("Apagar esta sessão?") && api.deleteSession(s.id).then(refreshSessions)}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
+    </>
+  );
+}
+
+function Spark({ data, color = "var(--cyan)" }: { data: number[]; color?: string }) {
+  if (data.length < 2) return null;
+  const W = 600, H = 76, P = 4, max = Math.max(...data) * 1.1;
+  const pts = data.map((v, i) => [((i / (data.length - 1)) * W).toFixed(1), (H - P - (v / max) * (H - 2 * P)).toFixed(1)]);
+  const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x},${y}`).join("");
+  const area = `${line} L${W},${H} L0,${H} Z`;
+  return (
+    <svg className="spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="sg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity="0.28" />
+          <stop offset="100%" stopColor={color} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={area} fill="url(#sg)" />
+      <path d={line} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+function Sessoes({ sessions, refresh }: { sessions: Session[]; refresh: () => void }) {
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <div className="kicker">Sessões</div>
+          <h1>{sessions.length ? "Resultados medidos" : "Nenhuma sessão ainda"}</h1>
+          <p className="page-sub">
+            {sessions.length
+              ? "Adicione rótulos (ex.: Antes / Depois) para comparar evoluções na sua página."
+              : "Abra um jogo com o VONRYX rodando e jogue alguns minutos. Os resultados aparecem aqui."}
+          </p>
+        </div>
+      </div>
+
+      {!sessions.length ? (
+        <div className="empty stagger" style={stagger(0)}>Nenhuma captura registrada até o momento.</div>
+      ) : (
+        <div className="grid">
+          {sessions.map((s, idx) => (
+            <div key={s.id} className="card sess stagger" style={stagger(idx)}>
+              <div className="row between">
+                <div>
+                  <b className="sess-name">{s.game_name}</b>
+                  <span className="mut sm"> · {new Date(s.started_at).toLocaleString("pt-BR")} · {fmt(s.metrics.duration_s / 60, 1)} min</span>
+                </div>
+                <div className="row">
+                  <input
+                    className="label"
+                    defaultValue={s.label}
+                    placeholder="Rótulo (ex.: Antes)"
+                    onBlur={(e) => e.target.value !== s.label && api.labelSession(s.id, e.target.value).then(refresh)}
+                  />
+                  <button className="btn ghost icon-btn" title="Apagar sessão" onClick={() => confirm("Apagar esta sessão?") && api.deleteSession(s.id).then(refresh)}>✕</button>
+                </div>
+              </div>
+              {isGpuOnly(s.metrics) ? (
+                <div className="stats">
+                  <div><small>Uso de GPU</small><b>{fmt(s.metrics.gpu_busy_pct ?? 0, 1)}%</b></div>
+                  <div><small>Uso de CPU</small><b>{s.metrics.cpu_avg_pct != null ? `${fmt(s.metrics.cpu_avg_pct, 1)}%` : "—"}</b></div>
+                  <div><small>VRAM máx.</small><b>{s.metrics.vram_max_gb != null ? `${fmt(s.metrics.vram_max_gb, 2)} GB` : "—"}</b></div>
+                  <div><small>Amostras</small><b>{fmt(s.metrics.frames)}</b></div>
+                  <div><small>Gargalo</small><b>{s.metrics.bottleneck}</b></div>
+                </div>
+              ) : (
+                <div className="stats">
+                  <div><small>FPS médio</small><b>{fmt(s.metrics.avg_fps, 1)}</b></div>
+                  <div><small>1% low</small><b>{fmt(s.metrics.low1_fps, 1)}</b></div>
+                  <div><small>0,1% low</small><b>{fmt(s.metrics.low01_fps, 1)}</b></div>
+                  <div><small>Stutters</small><b>{s.metrics.stutters}</b></div>
+                  <div><small>Gargalo</small><b>{s.metrics.bottleneck}</b></div>
+                </div>
+              )}
+              <Spark data={s.metrics.timeline} />
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+function Ajustes({ cfg, setCfg, save, notify }: { cfg: Config; setCfg: (c: Config) => void; save: (c: Config) => Promise<void>; notify: (m: string, e?: boolean) => void }) {
+  const [autostart, setAutostart] = useState(false);
+  const [autoBusy, setAutoBusy] = useState(false);
+  const [ovPreview, setOvPreview] = useState(false);
+  const ov: OverlayConfig = { ...DEFAULT_OVERLAY, ...cfg.overlay };
+
+  useEffect(() => {
+    api.getAutostart().then(setAutostart);
+    api.overlayRuntime().then((r) => setOvPreview(r.preview));
+    const un = listen<{ preview: boolean }>("overlay-config", (e) => setOvPreview(e.payload.preview));
+    return () => {
+      un.then((f) => f());
+    };
+  }, []);
+
+  const updateOverlay = (patch: Partial<OverlayConfig>) => {
+    const next: Config = { ...cfg, overlay: { ...ov, ...patch } };
+    save(next);
+  };
+
+  const togglePreview = async () => {
+    try {
+      const r = await api.setOverlayPreview(!ovPreview);
+      setOvPreview(r.preview);
+    } catch (e) {
+      notify(String(e), true);
+    }
+  };
+
+  const toggleAutostart = async (enabled: boolean) => {
+    setAutoBusy(true);
+    try {
+      setAutostart(await api.setAutostart(enabled));
+      notify(enabled ? "VONRYX vai iniciar com o Windows (em segundo plano)" : "Inicialização automática desativada");
+    } catch (e) {
+      notify(String(e), true);
+    } finally {
+      setAutoBusy(false);
+    }
+  };
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <div className="kicker">Ajustes</div>
+          <h1>Preferências</h1>
+          <p className="page-sub">Personalize o overlay em jogo, sua página, animações e comportamento em segundo plano.</p>
+        </div>
+      </div>
+
+      <div className="card form ov-settings stagger" style={stagger(0)}>
+        <div className="row between">
+          <div>
+            <div className="kicker" style={{ marginBottom: 4 }}>Overlay em jogo · 100% anti-cheat safe</div>
+            <h2 className="ov-sec-title">Telemetria na tela</h2>
+          </div>
+          <div className="row">
+            {ovPreview && (
+              <button className="btn accent sm" onClick={() => api.triggerOverlayStutter()}>
+                ⚡ Simular Stutter
+              </button>
+            )}
+            <button className={`btn sm ${ovPreview ? "danger" : "primary"}`} style={{ height: 32 }} onClick={togglePreview}>
+              {ovPreview ? "Fechar prévia" : "Testar na tela"}
+            </button>
+          </div>
+        </div>
+
+        <label className="switch-row">
+          <div>
+            <b>Mostrar overlay automaticamente ao medir jogos</b>
+            <small>
+              Atalhos globais em jogo: <kbd>Alt+Shift+O</kbd> esconder/mostrar · <kbd>Alt+Shift+P</kbd> trocar estilo.
+            </small>
+          </div>
+          <input
+            className="switch"
+            type="checkbox"
+            checked={ov.enabled}
+            onChange={(e) => updateOverlay({ enabled: e.target.checked })}
+          />
+        </label>
+
+        <div className="field">
+          <label>Estilo do overlay</label>
+          <div className="ov-style-grid">
+            {OVERLAY_STYLES.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className={`ov-style-card ${ov.style === s.id ? "on" : ""}`}
+                onClick={() => updateOverlay({ style: s.id })}
+              >
+                <div className="ov-sc-top">
+                  <span>{s.id}</span>
+                  <em>{s.tag}</em>
+                </div>
+                <b>{s.name}</b>
+                <small>{s.desc}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="ov-controls-row">
+          <div className="field grow">
+            <label>Posição na tela</label>
+            <div className="ov-pos-row">
+              {OVERLAY_POSITIONS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`btn sm ${ov.position === p.id ? "accent" : "ghost"}`}
+                  onClick={() => updateOverlay({ position: p.id })}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="field ov-opacity-field">
+            <label htmlFor="ov-op">Opacidade ({ov.opacity}%)</label>
+            <input
+              id="ov-op"
+              type="range"
+              min={45}
+              max={100}
+              value={ov.opacity}
+              onChange={(e) => updateOverlay({ opacity: Number(e.target.value) })}
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="card form stagger" style={{ ...stagger(1), marginTop: 16 }}>
+        <div className="field">
+          <label htmlFor="uname">Seu nome na página personalizada</label>
+          <input
+            id="uname"
+            placeholder="Ex.: Weverton"
+            value={cfg.user_name}
+            onChange={(e) => setCfg({ ...cfg, user_name: e.target.value })}
+            onBlur={() => save(cfg)}
+          />
+        </div>
+
+        <div className="sep" />
+
+        <label className="switch-row">
+          <div>
+            <b>Animações da interface</b>
+            <small>Transições suaves entre abas, lista/cards e janelas. Desative para modo instantâneo.</small>
+          </div>
+          <input
+            className="switch"
+            type="checkbox"
+            checked={cfg.animations ?? true}
+            onChange={(e) => save({ ...cfg, animations: e.target.checked })}
+          />
+        </label>
+
+        <label className="switch-row">
+          <div>
+            <b>Iniciar com o Windows</b>
+            <small>Abre direto na bandeja do sistema já com permissão, sem pedir confirmação de novo.</small>
+          </div>
+          <input className="switch" type="checkbox" checked={autostart} disabled={autoBusy} onChange={(e) => toggleAutostart(e.target.checked)} />
+        </label>
+
+        <label className="switch-row">
+          <div>
+            <b>Medir jogos automaticamente</b>
+            <small>Detecta quando um jogo abre e grava os frames em segundo plano sem pesar na jogatina.</small>
+          </div>
+          <input className="switch" type="checkbox" checked={cfg.auto_monitor} onChange={(e) => save({ ...cfg, auto_monitor: e.target.checked })} />
+        </label>
+
+        <div className="sep" />
+
+        <div className="row between">
+          <p className="mut sm">Fechar a janela mantém o VONRYX na bandeja. Para encerrar, clique direito no ícone → Sair.</p>
+          <button className="btn ghost" onClick={() => api.openDataFolder()}>Abrir pasta de dados</button>
+        </div>
+      </div>
+    </>
+  );
+}

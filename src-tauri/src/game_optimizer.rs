@@ -1,0 +1,1640 @@
+//! Otimizador por jogo com 1 clique: lê os arquivos reais de configuração do jogo,
+//! calcula o preset ideal para o hardware do PC (GPU, VRAM, CPU, Hz), mostra o diff
+//! exato antes de mexer, salva backup byte-a-byte e permite reverter ao estado original.
+
+use crate::diagnostics::{Diagnosis, Hardware};
+use crate::games::Game;
+use crate::store::{self, Session};
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+use winreg::enums::*;
+use winreg::RegKey;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Preset {
+    Recommended,
+    Fps,
+    Quality,
+}
+
+impl Preset {
+    pub fn parse(s: &str) -> Self {
+        match s.to_lowercase().as_str() {
+            "fps" | "competitive" | "max_fps" => Self::Fps,
+            "quality" | "ultra" | "qualidade" => Self::Quality,
+            _ => Self::Recommended,
+        }
+    }
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Recommended => "recommended",
+            Self::Fps => "fps",
+            Self::Quality => "quality",
+        }
+    }
+    pub fn label_pt(&self) -> &'static str {
+        match self {
+            Self::Recommended => "Recomendado",
+            Self::Fps => "Máximo FPS",
+            Self::Quality => "Qualidade",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SettingDiff {
+    pub key: String,
+    pub label: String,
+    pub current: String,
+    pub target: String,
+    pub reason: String,
+    pub changed: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GameOptimizationPlan {
+    pub game_id: String,
+    pub preset: String,
+    pub supported: bool,
+    pub config_found: bool,
+    pub config_path: Option<String>,
+    pub profile_name: String,
+    pub summary: String,
+    pub changes: Vec<SettingDiff>,
+    pub pending_changes: usize,
+    pub has_backup: bool,
+    pub applied_preset: Option<String>,
+    pub applied_at: Option<String>,
+    pub telemetry_tips: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GameOptimizeOutcome {
+    pub plan: GameOptimizationPlan,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GameBackupMeta {
+    pub game_id: String,
+    pub game_name: String,
+    pub applied_preset: String,
+    pub applied_at: String,
+    pub files: Vec<FileBackupEntry>,
+    pub reg_entries: Vec<RegBackupEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FileBackupEntry {
+    pub original_path: String,
+    pub backup_filename: String,
+    pub existed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegBackupEntry {
+    pub path: String,
+    pub name: String,
+    pub previous: Option<u32>,
+}
+
+#[derive(Debug, Clone)]
+struct HwProfile {
+    vendor: String,
+    gpu_name: String,
+    vram_gb: f64,
+    threads: u64,
+    refresh_hz: u32,
+}
+
+impl HwProfile {
+    fn from_diag(diag: Option<&Diagnosis>) -> Self {
+        let Some(hw) = diag.map(|d| &d.hardware) else {
+            return Self {
+                vendor: "AMD".into(),
+                gpu_name: "GPU".into(),
+                vram_gb: 8.0,
+                threads: 12,
+                refresh_hz: 144,
+            };
+        };
+        Self::from_hw(hw)
+    }
+
+    fn from_hw(hw: &Hardware) -> Self {
+        let g = hw.gpus.first();
+        let refresh = g
+            .map(|g| g.max_refresh_hz.max(g.refresh_hz))
+            .filter(|&hz| hz >= 60 && hz <= 540)
+            .unwrap_or(144) as u32;
+        Self {
+            vendor: g.map(|g| g.vendor.clone()).unwrap_or_else(|| "AMD".into()),
+            gpu_name: g.map(|g| g.name.clone()).unwrap_or_else(|| "GPU".into()),
+            vram_gb: g.map(|g| g.vram_mb as f64 / 1024.0).unwrap_or(8.0),
+            threads: hw.cpu.threads.max(hw.cpu.cores).max(4),
+            refresh_hz: refresh,
+        }
+    }
+
+    fn is_amd(&self) -> bool {
+        self.vendor.eq_ignore_ascii_case("AMD")
+    }
+    fn is_nvidia(&self) -> bool {
+        self.vendor.eq_ignore_ascii_case("NVIDIA")
+    }
+    fn high_vram(&self) -> bool {
+        self.vram_gb >= 11.5
+    }
+    fn frostbite_threads(&self) -> u64 {
+        // Sweet-spot comprovado em Frostbite (ex.: 8C/16T -> 12 threads, evita saturação de 100% na CPU)
+        if self.threads >= 16 {
+            (self.threads * 3 / 4).clamp(8, 16)
+        } else if self.threads >= 8 {
+            self.threads.saturating_sub(2).max(6)
+        } else {
+            self.threads.max(4)
+        }
+    }
+}
+
+// ---------- Formatos de configuração ----------
+
+#[derive(Debug, Clone)]
+enum TargetFormat {
+    IniSection,
+    XmlValueAttr,
+    XmlCrimsonDesert,
+    SpaceKv,
+    QuotedSpaceKv,
+    LuaTableCfg,
+    RegistryHkcu(String),
+}
+
+#[derive(Debug, Clone)]
+struct Rule {
+    section: &'static str,
+    key: &'static str,
+    label: &'static str,
+    target_raw: String,
+    target_display: String,
+    reason: &'static str,
+    /// Mapeia valor bruto do arquivo para texto amigável
+    display_kind: DisplayKind,
+    /// Arquivo secundário opcional (ex.: user.cfg do BF6)
+    secondary_file: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum DisplayKind {
+    Raw,
+    Hz,
+    OnOff01,
+    OnOffBool,
+    OnOffText,
+    Tier04,
+    Tier05,
+    Tier03,
+    FloatPct,
+    GtaUpscaler,
+    GtaFrameGen,
+    GtaFsrQual,
+    BfUpscaleQual,
+    W3Fsr2,
+    W3HairWorks,
+    D4Fsr,
+    CdUpscaleScale,
+    CdPreset,
+    AcMirageUpscale,
+}
+
+fn format_raw(raw: Option<&str>, kind: DisplayKind) -> String {
+    let Some(v) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return "Padrão".into();
+    };
+    let vl = v.to_lowercase();
+    match kind {
+        DisplayKind::Raw => v.to_string(),
+        DisplayKind::Hz => {
+            if let Ok(f) = v.parse::<f64>() {
+                format!("{} Hz", f.round() as i64)
+            } else {
+                format!("{v} Hz")
+            }
+        }
+        DisplayKind::OnOff01 => match v {
+            "0" => "Desligado".into(),
+            "1" => "Ligado".into(),
+            "2" => "Ligado (Boost)".into(),
+            _ => v.to_string(),
+        },
+        DisplayKind::OnOffBool => match vl.as_str() {
+            "true" | "1" => "Ligado".into(),
+            "false" | "0" => "Desligado".into(),
+            _ => v.to_string(),
+        },
+        DisplayKind::OnOffText => match vl.as_str() {
+            "off" | "false" | "0" => "Desligado".into(),
+            "on" | "true" | "1" => "Ligado".into(),
+            _ => v.to_string(),
+        },
+        DisplayKind::Tier03 => match v {
+            "0" => "Baixo".into(),
+            "1" => "Médio".into(),
+            "2" => "Alto".into(),
+            "3" => "Ultra".into(),
+            _ => v.to_string(),
+        },
+        DisplayKind::Tier04 => match v {
+            "0" => "Desligado / Mínimo".into(),
+            "1" => "Baixo".into(),
+            "2" => "Médio".into(),
+            "3" => "Alto".into(),
+            "4" => "Ultra".into(),
+            _ => v.to_string(),
+        },
+        DisplayKind::Tier05 => match v {
+            "0" => "Baixo".into(),
+            "1" => "Baixo".into(),
+            "2" => "Médio".into(),
+            "3" => "Alto".into(),
+            "4" => "Muito Alto".into(),
+            "5" => "Ultra".into(),
+            _ => v.to_string(),
+        },
+        DisplayKind::FloatPct => v
+            .parse::<f64>()
+            .map(|f| if f <= 0.01 { "Desligado".into() } else { format!("{:.0}%", if f <= 1.0 { f * 100.0 } else { f }) })
+            .unwrap_or_else(|_| v.to_string()),
+        DisplayKind::GtaUpscaler => match v {
+            "0" => "Nativo".into(),
+            "1" => "FSR 1".into(),
+            "2" => "DLSS".into(),
+            "3" => "FSR 3".into(),
+            _ => v.to_string(),
+        },
+        DisplayKind::GtaFrameGen => match v {
+            "0" => "Desligado".into(),
+            "1" => "DLSS FG".into(),
+            "2" => "FSR 3 FG".into(),
+            _ => v.to_string(),
+        },
+        DisplayKind::GtaFsrQual => match v {
+            "0" => "Desempenho Ultra".into(),
+            "1" => "Desempenho".into(),
+            "2" => "Equilibrado".into(),
+            "3" => "Qualidade".into(),
+            "4" => "Nativo AA".into(),
+            _ => v.to_string(),
+        },
+        DisplayKind::BfUpscaleQual => match v {
+            "0" => "Nativo AA".into(),
+            "1" => "Qualidade".into(),
+            "2" => "Equilibrado".into(),
+            "3" => "Desempenho".into(),
+            _ => v.to_string(),
+        },
+        DisplayKind::W3Fsr2 => match v {
+            "0" => "Desligado".into(),
+            "1" => "Qualidade".into(),
+            "2" => "Equilibrado".into(),
+            "3" => "Desempenho".into(),
+            _ => v.to_string(),
+        },
+        DisplayKind::W3HairWorks => match v {
+            "0" => "Desligado".into(),
+            "1" => "Só Geralt".into(),
+            "2" => "Tudo".into(),
+            _ => v.to_string(),
+        },
+        DisplayKind::D4Fsr => match v {
+            "0" => "Desligado".into(),
+            "1" => "Desempenho Ultra".into(),
+            "2" => "Qualidade".into(),
+            "3" => "Equilibrado".into(),
+            "4" => "Nativo AA".into(),
+            _ => v.to_string(),
+        },
+        DisplayKind::CdUpscaleScale => match v {
+            "AA" => "Nativo AA".into(),
+            "Quality" => "Qualidade".into(),
+            "Balanced" => "Equilibrado".into(),
+            "Performance" => "Desempenho".into(),
+            _ => v.to_string(),
+        },
+        DisplayKind::CdPreset => {
+            if v.contains("Cinematic") {
+                "Cinematic".into()
+            } else if v.contains("VeryHigh") {
+                "Muito Alto".into()
+            } else if v.contains("High") {
+                "Alto".into()
+            } else if v.contains("Medium") {
+                "Médio".into()
+            } else {
+                v.to_string()
+            }
+        }
+        DisplayKind::AcMirageUpscale => match v {
+            "0" => "Nativo".into(),
+            "1" => "DLSS".into(),
+            "2" => "FSR 2".into(),
+            "3" => "XeSS".into(),
+            _ => v.to_string(),
+        },
+    }
+}
+
+fn values_equal(cur: Option<&str>, target: &str) -> bool {
+    let Some(c) = cur.map(str::trim) else {
+        return false;
+    };
+    if c.eq_ignore_ascii_case(target.trim()) {
+        return true;
+    }
+    if let (Ok(a), Ok(b)) = (c.parse::<f64>(), target.trim().parse::<f64>()) {
+        return (a - b).abs() < 0.001;
+    }
+    false
+}
+
+// ---------- Leitura e Patching por formato ----------
+
+fn read_ini_key(text: &str, section: &str, key: &str) -> Option<String> {
+    let mut cur_sec = String::new();
+    for line in text.lines() {
+        let t = line.trim();
+        if t.starts_with('[') && t.ends_with(']') {
+            cur_sec = t[1..t.len() - 1].trim().to_string();
+            continue;
+        }
+        if !section.is_empty() && !cur_sec.eq_ignore_ascii_case(section) {
+            continue;
+        }
+        if let Some((k, v)) = t.split_once('=') {
+            if k.trim().eq_ignore_ascii_case(key) {
+                return Some(v.trim().to_string());
+            }
+        }
+    }
+    None
+}
+
+fn patch_ini_key(text: &str, section: &str, key: &str, value: &str) -> String {
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut lines: Vec<String> = text.lines().map(String::from).collect();
+    let mut sec_end: Option<usize> = None;
+    let mut in_target = section.is_empty();
+
+    for (idx, line) in lines.iter_mut().enumerate() {
+        let t = line.trim();
+        if t.starts_with('[') && t.ends_with(']') {
+            if in_target && !section.is_empty() && sec_end.is_none() {
+                sec_end = Some(idx);
+            }
+            let cur_sec = t[1..t.len() - 1].trim();
+            in_target = cur_sec.eq_ignore_ascii_case(section);
+            continue;
+        }
+        if in_target {
+            if let Some((k, _)) = t.split_once('=') {
+                if k.trim().eq_ignore_ascii_case(key) {
+                    let orig_key = k.trim();
+                    *line = format!("{orig_key}={value}");
+                    return lines.join(eol) + eol;
+                }
+            }
+        }
+    }
+    if let Some(pos) = sec_end {
+        lines.insert(pos, format!("{key}={value}"));
+    } else if in_target {
+        lines.push(format!("{key}={value}"));
+    } else {
+        lines.push(format!("[{section}]"));
+        lines.push(format!("{key}={value}"));
+    }
+    lines.join(eol) + eol
+}
+
+fn read_xml_value_attr(text: &str, tag: &str) -> Option<String> {
+    let needle = format!("<{tag} ");
+    for line in text.lines() {
+        if let Some(pos) = line.find(&needle) {
+            let rest = &line[pos + needle.len()..];
+            if let Some(vpos) = rest.find("value=\"") {
+                let after = &rest[vpos + 7..];
+                if let Some(end) = after.find('"') {
+                    return Some(after[..end].to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+fn patch_xml_value_attr(text: &str, tag: &str, value: &str) -> String {
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let needle = format!("<{tag} ");
+    let mut replaced = false;
+    let mut lines: Vec<String> = text
+        .lines()
+        .map(|line| {
+            if !replaced {
+                if let Some(pos) = line.find(&needle) {
+                    let rest = &line[pos + needle.len()..];
+                    if let Some(vpos) = rest.find("value=\"") {
+                        let start = pos + needle.len() + vpos + 7;
+                        if let Some(end_rel) = line[start..].find('"') {
+                            replaced = true;
+                            return format!("{}{value}{}", &line[..start], &line[start + end_rel..]);
+                        }
+                    }
+                }
+            }
+            line.to_string()
+        })
+        .collect();
+    if !replaced {
+        // Insere antes de </graphics> se existir
+        if let Some(idx) = lines.iter().position(|l| l.contains("</graphics>")) {
+            lines.insert(idx, format!("    <{tag} value=\"{value}\" />"));
+        }
+    }
+    lines.join(eol) + eol
+}
+
+fn read_crimson_xml(text: &str, name_key: &str, attr_name: &str) -> Option<String> {
+    let name_needle = format!("Name=\"{name_key}\"");
+    let attr_needle = format!("{attr_name}=\"");
+    for line in text.lines() {
+        if line.contains(&name_needle) {
+            if let Some(apos) = line.find(&attr_needle) {
+                let start = apos + attr_needle.len();
+                if let Some(end) = line[start..].find('"') {
+                    return Some(line[start..start + end].to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+fn patch_crimson_xml(text: &str, name_key: &str, attr_name: &str, value: &str) -> String {
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let name_needle = format!("Name=\"{name_key}\"");
+    let attr_needle = format!("{attr_name}=\"");
+    let lines: Vec<String> = text
+        .lines()
+        .map(|line| {
+            if line.contains(&name_needle) {
+                if let Some(apos) = line.find(&attr_needle) {
+                    let start = apos + attr_needle.len();
+                    if let Some(end_rel) = line[start..].find('"') {
+                        return format!("{}{value}{}", &line[..start], &line[start + end_rel..]);
+                    }
+                }
+            }
+            line.to_string()
+        })
+        .collect();
+    lines.join(eol) + eol
+}
+
+fn read_space_kv(text: &str, key: &str) -> Option<String> {
+    for line in text.lines() {
+        let mut parts = line.split_whitespace();
+        if let (Some(k), Some(v)) = (parts.next(), parts.next()) {
+            if k.eq_ignore_ascii_case(key) {
+                return Some(v.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn patch_space_kv(text: &str, key: &str, value: &str) -> String {
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut found = false;
+    let mut lines: Vec<String> = text
+        .lines()
+        .map(|line| {
+            let mut parts = line.split_whitespace();
+            if let Some(k) = parts.next() {
+                if k.eq_ignore_ascii_case(key) {
+                    found = true;
+                    return format!("{k} {value}");
+                }
+            }
+            line.to_string()
+        })
+        .collect();
+    if !found {
+        lines.push(format!("{key} {value}"));
+    }
+    lines.join(eol) + eol
+}
+
+fn read_quoted_space_kv(text: &str, key: &str) -> Option<String> {
+    for line in text.lines() {
+        let t = line.trim();
+        if let Some((k, rest)) = t.split_once(char::is_whitespace) {
+            if k.eq_ignore_ascii_case(key) {
+                return Some(rest.trim().trim_matches('"').to_string());
+            }
+        }
+    }
+    None
+}
+
+fn patch_quoted_space_kv(text: &str, key: &str, value: &str) -> String {
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut found = false;
+    let mut lines: Vec<String> = text
+        .lines()
+        .map(|line| {
+            let t = line.trim();
+            if let Some((k, _)) = t.split_once(char::is_whitespace) {
+                if k.eq_ignore_ascii_case(key) {
+                    found = true;
+                    return format!("{k} \"{value}\"");
+                }
+            }
+            line.to_string()
+        })
+        .collect();
+    if !found {
+        lines.push(format!("{key} \"{value}\""));
+    }
+    lines.join(eol) + eol
+}
+
+fn read_lua_cfg(text: &str, key: &str) -> Option<String> {
+    let bracketed = format!("[\"{key}\"]");
+    for line in text.lines() {
+        let t = line.trim();
+        if let Some((lhs, rhs)) = t.split_once('=') {
+            let l = lhs.trim();
+            if l.eq_ignore_ascii_case(key) || l.eq_ignore_ascii_case(&bracketed) {
+                return Some(rhs.trim().trim_end_matches(',').trim().to_string());
+            }
+        }
+    }
+    None
+}
+
+fn patch_lua_cfg(text: &str, key: &str, value: &str) -> String {
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let bracketed = format!("[\"{key}\"]");
+    let mut found = false;
+    let mut lines: Vec<String> = text
+        .lines()
+        .map(|line| {
+            let indent: String = line.chars().take_while(|c| c.is_whitespace()).collect();
+            let t = line.trim();
+            if let Some((lhs, _)) = t.split_once('=') {
+                let l = lhs.trim();
+                if l.eq_ignore_ascii_case(key) || l.eq_ignore_ascii_case(&bracketed) {
+                    found = true;
+                    return format!("{indent}{l} = {value},");
+                }
+            }
+            line.to_string()
+        })
+        .collect();
+    if !found {
+        let key_repr = if key.contains(' ') { bracketed } else { key.to_string() };
+        if let Some(pos) = lines.iter().rposition(|l| l.trim() == "}") {
+            lines.insert(pos, format!("\t{key_repr} = {value},"));
+        }
+    }
+    lines.join(eol) + eol
+}
+
+fn read_hkcu_dword(path: &str, name: &str) -> Option<String> {
+    RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(path)
+        .ok()?
+        .get_value::<u32, _>(name)
+        .ok()
+        .map(|v| v.to_string())
+}
+
+fn write_hkcu_dword(path: &str, name: &str, val: Option<u32>) -> Result<(), String> {
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    match val {
+        Some(v) => {
+            let (k, _) = hkcu.create_subkey(path).map_err(|e| format!("Falha ao abrir {path}: {e}"))?;
+            k.set_value(name, &v).map_err(|e| format!("Falha ao gravar {name}: {e}"))
+        }
+        None => {
+            if let Ok(k) = hkcu.open_subkey_with_flags(path, KEY_SET_VALUE) {
+                let _ = k.delete_value(name);
+            }
+            Ok(())
+        }
+    }
+}
+
+// ---------- Definição dos perfis por jogo ----------
+
+struct GameSpec {
+    primary_path: Option<PathBuf>,
+    secondary_path: Option<PathBuf>,
+    format: TargetFormat,
+    summary: String,
+    rules: Vec<Rule>,
+}
+
+fn docs_dir() -> PathBuf {
+    std::env::var("USERPROFILE")
+        .map(|u| PathBuf::from(u).join("Documents"))
+        .unwrap_or_default()
+}
+
+fn local_dir() -> PathBuf {
+    std::env::var("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default()
+}
+
+fn first_existing(paths: &[PathBuf]) -> Option<PathBuf> {
+    paths.iter().find(|p| p.exists()).cloned()
+}
+
+fn rule(
+    section: &'static str,
+    key: &'static str,
+    label: &'static str,
+    target: impl Into<String>,
+    kind: DisplayKind,
+    reason: &'static str,
+) -> Rule {
+    let target_raw = target.into();
+    let target_display = format_raw(Some(&target_raw), kind);
+    Rule {
+        section,
+        key,
+        label,
+        target_raw,
+        target_display,
+        reason,
+        display_kind: kind,
+        secondary_file: false,
+    }
+}
+
+fn secondary_rule(
+    key: &'static str,
+    label: &'static str,
+    target: impl Into<String>,
+    reason: &'static str,
+) -> Rule {
+    let target_raw = target.into();
+    Rule {
+        section: "",
+        key,
+        label,
+        target_display: target_raw.clone(),
+        target_raw,
+        reason,
+        display_kind: DisplayKind::Raw,
+        secondary_file: true,
+    }
+}
+
+fn build_spec(game: &Game, preset: Preset, hw: &HwProfile) -> Option<GameSpec> {
+    let n = game.name.to_lowercase();
+    let docs = docs_dir();
+    let local = local_dir();
+    let hz = hw.refresh_hz;
+
+    // 1. Grand Theft Auto V / Enhanced
+    if n.contains("grand theft auto v") || n.contains("gta v") {
+        let enhanced = docs.join("Rockstar Games").join("GTAV Enhanced").join("settings.xml");
+        let legacy = docs.join("Rockstar Games").join("GTA V").join("settings.xml");
+        let p = first_existing(&[enhanced.clone(), legacy]).or(Some(enhanced));
+        let (upscaler, fg, fsr_q, shadow_q, grass_q, rt_q, mblur) = match preset {
+            Preset::Fps => (
+                if hw.is_nvidia() { "2" } else { "3" },
+                if hw.is_nvidia() { "1" } else { "2" },
+                "2", "2", "1", "1", "0.000000",
+            ),
+            Preset::Quality => (
+                if hw.is_nvidia() { "2" } else { "3" },
+                if hw.is_nvidia() { "1" } else { "2" },
+                "3", "3", "3", "3", "0.000000",
+            ),
+            Preset::Recommended => (
+                if hw.is_nvidia() { "2" } else { "3" },
+                if hw.is_nvidia() { "1" } else { "2" },
+                "3",
+                if hw.high_vram() { "3" } else { "2" },
+                "2",
+                if hw.high_vram() { "2" } else { "1" },
+                "0.000000",
+            ),
+        };
+        let mut rules = vec![
+            rule("", "ResScalingType", "Upscaling", upscaler, DisplayKind::GtaUpscaler, "Ativa upscaling nativo ideal para sua GPU com ganho imediato de FPS"),
+            rule("", "FrameGenType", "Gerador de Quadros", fg, DisplayKind::GtaFrameGen, "Dobra a fluidez em direção à taxa máxima do monitor"),
+            rule("", if hw.is_nvidia() { "dlssQuality" } else { "fsr3Quality" }, "Qualidade do Upscaling", fsr_q, DisplayKind::GtaFsrQual, "Equilíbrio entre nitidez e alto desempenho"),
+            rule("", "ShadowQuality", "Qualidade das Sombras", shadow_q, DisplayKind::Tier03, "Reduz carga pesada de sombreamento em áreas urbanas"),
+            rule("", "GrassQuality", "Qualidade da Grama", grass_q, DisplayKind::Tier03, "A grama no Ultra derruba o 1% Low em áreas rurais sem grande ganho visual"),
+            rule("", "MotionBlurStrength", "Motion Blur", mblur, DisplayKind::FloatPct, "Remove borrão de movimento para imagem mais limpa"),
+        ];
+        if p.as_ref().is_some_and(|x| x.to_string_lossy().contains("Enhanced")) {
+            rules.push(rule("", "RTShadows_Quality", "Sombras Ray Tracing", rt_q, DisplayKind::Tier03, "Equilibra o peso do Ray Tracing mantendo os reflexos e iluminação global"));
+        }
+        return Some(GameSpec {
+            primary_path: p,
+            secondary_path: None,
+            format: TargetFormat::XmlValueAttr,
+            summary: "Ativa upscaling + Frame Gen ideais para sua GPU e ajusta grama/sombras para 1% Low estável.".into(),
+            rules,
+        });
+    }
+
+    // 2. Battlefield 6
+    if n.contains("battlefield") && n.contains("6") {
+        let p = first_existing(&[
+            docs.join("Battlefield 6").join("settings").join("PROFSAVE_profile"),
+            docs.join("Battlefield 6").join("settings").join("steam").join("PROFSAVE_profile"),
+        ])
+        .or_else(|| Some(docs.join("Battlefield 6").join("settings").join("PROFSAVE_profile")));
+        let user_cfg = (!game.install_dir.is_empty()).then(|| PathBuf::from(&game.install_dir).join("user.cfg"));
+        let threads = hw.frostbite_threads().to_string();
+        let (shadow, vol, mesh, upsc_q) = match preset {
+            Preset::Fps => ("0", "0", "1", "2"),
+            Preset::Quality => ("2", "2", "2", "0"),
+            Preset::Recommended => ("1", "0", "2", "1"),
+        };
+        let mut rules = vec![
+            rule("", "GstRender.FullscreenRefreshRate", "Taxa de atualização", format!("{hz}.000000"), DisplayKind::Hz, "Sincroniza o jogo com a taxa máxima do monitor"),
+            rule("", "GstRender.VSyncMode", "V-Sync", "0", DisplayKind::OnOff01, "Elimina input lag no multiplayer competitivo"),
+            rule("", if hw.is_nvidia() { "GstRender.NvidiaLowLatency" } else { "GstRender.AMDLowLatency" }, if hw.is_nvidia() { "NVIDIA Reflex" } else { "AMD Anti-Lag" }, if hw.is_nvidia() { "2" } else { "1" }, DisplayKind::OnOff01, "Reduz latência entre comando e quadro exibido"),
+            rule("", "GstRender.AMDNvidiaUpscalingQuality", "Qualidade do Upscaling", upsc_q, DisplayKind::BfUpscaleQual, "Mantém nitidez com folga de GPU em mapas 64/128 jogadores"),
+            rule("", "GstRender.ShadowQuality", "Sombras", shadow, DisplayKind::Tier03, "Alivia o custo de CPU e GPU em combates intensos"),
+            rule("", "GstRender.VolumetricQuality", "Qualidade Volumétrica", vol, DisplayKind::Tier03, "Fumaça e névoa volumétrica custam até 15% de FPS"),
+            rule("", "GstRender.MeshQuality", "Qualidade de Malha", mesh, DisplayKind::Tier03, "Mantém visibilidade de inimigos à distância"),
+            rule("", "GstRender.FilmGrain", "Granulação de Filme", "0", DisplayKind::OnOff01, "Melhora clareza visual"),
+            rule("", "GstRender.ChromaticAberration", "Aberração Cromática", "0", DisplayKind::OnOff01, "Remove distorção nas bordas da tela"),
+            rule("", "GstRender.LensDistortion", "Distorção de Lente", "0", DisplayKind::OnOff01, "Imagem mais limpa para mira"),
+        ];
+        if user_cfg.is_some() {
+            rules.push(secondary_rule("Thread.ProcessorCount", "Threads CPU (user.cfg)", threads.clone(), "Evita gargalo de CPU em Frostbite deixando folga para o sistema"));
+            rules.push(secondary_rule("Thread.MaxProcessorCount", "Máx. Threads CPU (user.cfg)", threads, "Limita threads de render ao ponto ótimo do seu processador"));
+            rules.push(secondary_rule("Thread.MinFreeProcessorCount", "Reserva de CPU (user.cfg)", "0", "Impede engasgos ao alternar cargas no Frostbite"));
+        }
+        return Some(GameSpec {
+            primary_path: p,
+            secondary_path: user_cfg,
+            format: TargetFormat::SpaceKv,
+            summary: format!("Ajusta latência baixa, visibilidade competitiva, {hz} Hz e threads da CPU em user.cfg."),
+            rules,
+        });
+    }
+
+    // 3. Battlefield 4
+    if n.contains("battlefield 4") || n.contains("battlefield™ 4") {
+        let p = Some(docs.join("Battlefield 4").join("settings").join("PROFSAVE_profile"));
+        let (shadow, post, effects) = match preset {
+            Preset::Fps => ("1", "1", "1"),
+            Preset::Quality => ("3", "3", "3"),
+            Preset::Recommended => ("2", "2", "2"),
+        };
+        return Some(GameSpec {
+            primary_path: p,
+            secondary_path: None,
+            format: TargetFormat::SpaceKv,
+            summary: format!("Destrava a taxa de atualização para {hz} Hz e limpa Motion Blur/V-Sync para latência mínima."),
+            rules: vec![
+                rule("", "GstRender.FullscreenRefreshRate", "Taxa de atualização", format!("{hz}.000000"), DisplayKind::Hz, "Estava limitado a 60 Hz — libera a fluidez total do monitor"),
+                rule("", "GstRender.VSyncEnabled", "V-Sync", "0", DisplayKind::OnOff01, "Remove atraso de resposta"),
+                rule("", "GstRender.MotionBlurEnabled", "Motion Blur", "0", DisplayKind::OnOff01, "Clareza máxima em giros rápidos"),
+                rule("", "GstRender.MotionBlur", "Intensidade Motion Blur", "0.000000", DisplayKind::FloatPct, "Zera o borrão de movimento"),
+                rule("", "GstRender.ShadowQuality", "Sombras", shadow, DisplayKind::Tier03, "Estabiliza o 1% Low em explosões"),
+                rule("", "GstRender.PostProcessQuality", "Pós-processamento", post, DisplayKind::Tier03, "Reduz sobrecarga sem perder nitidez"),
+                rule("", "GstRender.EffectsQuality", "Efeitos", effects, DisplayKind::Tier03, "Mantém FPS alto em fumaça e destruição"),
+            ],
+        });
+    }
+
+    // 4. Assassin's Creed Origins
+    if n.contains("assassin") && n.contains("origins") {
+        let p = Some(docs.join("Assassin's Creed Origins").join("ACO.ini"));
+        let (cloud, fog, shadow, clutter, aa) = match preset {
+            Preset::Fps => ("0", "1", "2", "2", "1"),
+            Preset::Quality => ("2", "2", "5", "4", "2"),
+            Preset::Recommended => ("1", "1", "3", "3", "1"),
+        };
+        return Some(GameSpec {
+            primary_path: p,
+            secondary_path: None,
+            format: TargetFormat::IniSection,
+            summary: "Alivia nuvens volumétricas, névoa e sombras (maiores drenos de FPS da engine AnvilNext 2.0).".into(),
+            rules: vec![
+                rule("Graphics", "RefreshRate", "Taxa de atualização", hz.to_string(), DisplayKind::Hz, "Usa a taxa nativa máxima do monitor"),
+                rule("Graphics", "VSyncMode", "V-Sync", "0", DisplayKind::OnOff01, "Evita travas artificiais de quadros"),
+                rule("Graphics", "Cloud", "Nuvens Volumétricas", cloud, DisplayKind::Tier03, "Nuvens no Ultra drenam até 15% de GPU"),
+                rule("Graphics", "Fog", "Névoa Volumétrica", fog, DisplayKind::Tier03, "Ganho consistente de FPS em Alexandria e desertos"),
+                rule("Graphics", "Shadow", "Sombras", shadow, DisplayKind::Tier05, "Alto oferece quase o mesmo visual do Ultra com muito mais 1% Low"),
+                rule("Graphics", "Clutter", "Detalhes do Terreno", clutter, DisplayKind::Tier05, "Reduz peso de CPU em cidades cheias"),
+                rule("Graphics", "Antialiasing", "Anti-Aliasing", aa, DisplayKind::Tier03, "Equilibra nitidez sem pesar a placa"),
+            ],
+        });
+    }
+
+    // 5. Assassin's Creed Mirage
+    if n.contains("assassin") && n.contains("mirage") {
+        let p = Some(docs.join("Assassin's Creed Mirage").join("ACMirage.ini"));
+        let upsc = if hw.is_nvidia() { "1" } else if hw.is_amd() { "2" } else { "3" };
+        let (cloud, shadow, ssao, mblur) = match preset {
+            Preset::Fps => ("1", "2", "1", "0"),
+            Preset::Quality => ("3", "4", "3", "0"),
+            Preset::Recommended => ("2", "3", "2", "0"),
+        };
+        return Some(GameSpec {
+            primary_path: p,
+            secondary_path: None,
+            format: TargetFormat::IniSection,
+            summary: "Ativa upscaling nativo para sua GPU e ajusta nuvens, sombras e SSAO em Bagdá.".into(),
+            rules: vec![
+                rule("Graphics", "RefreshRate", "Taxa de atualização", hz.to_string(), DisplayKind::Hz, "Sincroniza com a taxa máxima do monitor"),
+                rule("Graphics", "VSyncMode", "V-Sync", "0", DisplayKind::OnOff01, "Destrava o FPS com menor latência"),
+                rule("Graphics", "UpsampleType", "Upscaling", upsc, DisplayKind::AcMirageUpscale, "Ativa FSR/DLSS/XeSS ideal para sua GPU"),
+                rule("Graphics", "Cloud", "Nuvens Volumétricas", cloud, DisplayKind::Tier04, "Reduz custo pesado de céu volumétrico"),
+                rule("Graphics", "Shadow", "Sombras", shadow, DisplayKind::Tier05, "Melhora estabilidade em ruas densas"),
+                rule("Graphics", "SSAO", "Oclusão de Ambiente", ssao, DisplayKind::Tier04, "Ótimo equilíbrio entre profundidade e FPS"),
+                rule("Graphics", "MotionBlur", "Motion Blur", mblur, DisplayKind::OnOff01, "Deixa o parkour e combate mais nítidos"),
+            ],
+        });
+    }
+
+    // 6. Assassin's Creed Black Flag / Resynced
+    if n.contains("black flag") {
+        let p = first_existing(&[
+            docs.join("Assassin's Creed IV Black Flag").join("Assassin4.ini"),
+            docs.join("Assassin's Creed Black Flag Resynced").join("Assassin4.ini"),
+        ])
+        .or_else(|| Some(docs.join("Assassin's Creed IV Black Flag").join("Assassin4.ini")));
+        let (godrays, volfog, shadow) = match preset {
+            Preset::Fps => ("0", "0", "1"),
+            Preset::Quality => ("2", "1", "2"),
+            Preset::Recommended => ("1", "1", "2"),
+        };
+        return Some(GameSpec {
+            primary_path: p,
+            secondary_path: None,
+            format: TargetFormat::IniSection,
+            summary: format!("Destrava o RefreshRate (estava em 60 Hz → {hz} Hz), desativa PhysX Apex e remove Motion Blur."),
+            rules: vec![
+                rule("Graphics_DX11", "RefreshRate", "Taxa de atualização", hz.to_string(), DisplayKind::Hz, "Substitui o limite padrão de 60 Hz pela taxa real do monitor"),
+                rule("Graphics_DX11", "DisplayableRefreshRate", "Taxa exibida", hz.to_string(), DisplayKind::Hz, "Garante que a engine reconheça o Hz máximo"),
+                rule("Graphics_DX11", "VSync", "V-Sync", "0", DisplayKind::OnOff01, "Evita trava dupla em 30/60 FPS no Black Flag"),
+                rule("Graphics_DX11", "ApexParticles", "Partículas PhysX (Apex)", "0", DisplayKind::OnOff01, "PhysX em CPU causa quedas bruscas em batalhas navais"),
+                rule("Graphics_DX11", "MotionBlur", "Motion Blur", "0", DisplayKind::OnOff01, "Imagem mais nítida em movimento"),
+                rule("Graphics_DX11", "GodRays", "God Rays", godrays, DisplayKind::Tier03, "Alivia o custo em cenas de pôr do sol"),
+                rule("Graphics_DX11", "UseVolumetricFog", "Névoa Volumétrica", volfog, DisplayKind::OnOff01, "Equilibra atmosfera e FPS"),
+                rule("Graphics_DX11", "ShadowQuality", "Sombras", shadow, DisplayKind::Tier03, "Mantém alta fidelidade sem sobrecarregar DX11"),
+            ],
+        });
+    }
+
+    // 7. Diablo IV
+    if n.contains("diablo") && n.contains("iv") {
+        let p = Some(docs.join("Diablo IV").join("LocalPrefs.txt"));
+        let (shadow, fog, clutter, rt_shad, rt_refl, fsr_val) = match preset {
+            Preset::Fps => ("1", "1", "2", "0", "0", "3"),
+            Preset::Quality => ("3", "2", "4", "1", "2", "2"),
+            Preset::Recommended => ("2", "1", "3", "0", "0", "2"),
+        };
+        let mut rules = vec![
+            rule("", "LimitForegroundFPS", "Limitar FPS em 1º plano", "0", DisplayKind::OnOff01, "Destrava o FPS para aproveitar toda a taxa do monitor"),
+            rule("", "ShadowQuality", "Sombras", shadow, DisplayKind::Tier04, "Reduz quedas de 1% Low quando há dezenas de monstros na tela"),
+            rule("", "FogQuality", "Névoa", fog, DisplayKind::Tier03, "Ganha FPS em masmorras e marés infernais"),
+            rule("", "ClutterQuality", "Detalhes do Cenário", clutter, DisplayKind::Tier04, "Alivia CPU/GPU em cidades movimentadas"),
+            rule("", "RaytracedShadowsQuality", "Sombras Ray Tracing", rt_shad, DisplayKind::Tier04, "RT no Diablo IV consome muita VRAM e reduz o 1% Low"),
+            rule("", "RaytracedReflectionsQuality", "Reflexos Ray Tracing", rt_refl, DisplayKind::Tier04, "Desativar reflexos RT evita micro-stutters em combate"),
+        ];
+        if hw.is_nvidia() {
+            rules.push(rule("", "DLSS", "NVIDIA DLSS", fsr_val, DisplayKind::D4Fsr, "Upscaling nativo NVIDIA para alta fluidez"));
+            rules.push(rule("", "Reflex", "NVIDIA Reflex", "2", DisplayKind::OnOff01, "Menor latência de cliques e skills"));
+        } else {
+            rules.push(rule("", "FSR3", "AMD FSR 3", fsr_val, DisplayKind::D4Fsr, "Upscaling AMD ideal mantendo alta nitidez"));
+        }
+        return Some(GameSpec {
+            primary_path: p,
+            secondary_path: None,
+            format: TargetFormat::QuotedSpaceKv,
+            summary: "Remove travas de FPS e peso excessivo de RT/sombras para 1% Low liso em combates densos.".into(),
+            rules,
+        });
+    }
+
+    // 8. The Witcher 3: Wild Hunt
+    if n.contains("witcher 3") {
+        let dx12 = docs.join("The Witcher 3").join("dx12user.settings");
+        let dx11 = docs.join("The Witcher 3").join("user.settings");
+        let p = first_existing(&[dx12.clone(), dx11]).or(Some(dx12));
+        let (fsr_q, fg, hair, grass, shadow_q) = match preset {
+            Preset::Fps => ("2", "1", "0", "3000", "0"),
+            Preset::Quality => ("1", "1", "1", "6000", "2"),
+            Preset::Recommended => ("1", "1", "0", "4500", "1"),
+        };
+        let mut rules = vec![
+            rule("Viewport", "VSync", "V-Sync", "false", DisplayKind::OnOffBool, "Elimina latência extra"),
+            rule("Rendering", "LimitFPS", "Limite de FPS", "0", DisplayKind::Raw, "Destrava taxa máxima de quadros"),
+            rule("Rendering", "HairWorksLevel", "NVIDIA HairWorks", hair, DisplayKind::W3HairWorks, "HairWorks causa quedas bruscas em lobos e monstros sem ganho proporcional"),
+            rule("Rendering", "GrassDensity", "Densidade da Grama", grass, DisplayKind::Raw, "Equilibra vegetação exuberante com 1% Low alto em Velen e Toussaint"),
+            rule("Rendering", "CascadeShadowQuality", "Sombras em Cascata", shadow_q, DisplayKind::Tier03, "Reduz carga de CPU em Novigrad"),
+        ];
+        if hw.is_nvidia() {
+            rules.push(rule("Viewport", "ReflexMode", "NVIDIA Reflex", "2", DisplayKind::OnOff01, "Reduz latência em DX12"));
+            rules.push(rule("PostProcess", "DLSSQuality", "DLSS", fsr_q, DisplayKind::W3Fsr2, "Upscaling nativo NVIDIA"));
+            rules.push(rule("PostProcess", "DLSSGMode", "DLSS Frame Gen", fg, DisplayKind::OnOff01, "Geração de quadros DX12"));
+        } else {
+            rules.push(rule("Viewport", "AMDAntiLag", "AMD Anti-Lag", "1", DisplayKind::OnOff01, "Reduz latência em DX12"));
+            rules.push(rule("PostProcess", "FSR2Quality", "AMD FSR 2", fsr_q, DisplayKind::W3Fsr2, "Aumenta FPS mantendo nitidez das texturas"));
+            rules.push(rule("PostProcess", "FSRFramegen", "FSR Frame Gen", fg, DisplayKind::OnOff01, "Geração de quadros fluida para monitores de alta taxa"));
+        }
+        return Some(GameSpec {
+            primary_path: p,
+            secondary_path: None,
+            format: TargetFormat::IniSection,
+            summary: "Configura upscaling + Frame Gen para sua GPU e elimina o peso do HairWorks em DX12.".into(),
+            rules,
+        });
+    }
+
+    // 9. Ghost Recon Wildlands
+    if n.contains("wildlands") {
+        let p = Some(docs.join("My Games").join("Ghost Recon Wildlands").join("GRW.ini"));
+        let (shadow, grass, godrays, ao) = match preset {
+            Preset::Fps => ("1", "2", "1", "1"),
+            Preset::Quality => ("3", "3", "2", "2"),
+            Preset::Recommended => ("2", "3", "1", "2"),
+        };
+        return Some(GameSpec {
+            primary_path: p,
+            secondary_path: None,
+            format: TargetFormat::IniSection,
+            summary: "Remove Turf/LongRangeShadows e Motion Blur — os maiores responsáveis por quedas no Wildlands.".into(),
+            rules: vec![
+                rule("Display Settings", "RefreshRate", "Taxa de atualização", hz.to_string(), DisplayKind::Hz, "Sincroniza com a taxa máxima do monitor"),
+                rule("Display Settings", "VSync", "V-Sync", "0", DisplayKind::OnOff01, "Remove trava e input lag"),
+                rule("Quality And Performance", "EnhancedGrass", "Turf Effects (Grama NVIDIA)", "0", DisplayKind::OnOff01, "Turf Effects derruba até 25% do FPS mesmo em GPUs topo de linha"),
+                rule("Quality And Performance", "LongRangeShadows", "Sombras de Longa Distância", "0", DisplayKind::OnOff01, "Alto impacto em GPU e quase imperceptível em gameplay"),
+                rule("Quality And Performance", "ShadowQuality", "Sombras", shadow, DisplayKind::Tier03, "Mantém sombras definidas com ganho de 1% Low"),
+                rule("Quality And Performance", "GrassQuality", "Qualidade da Vegetação", grass, DisplayKind::Tier03, "Equilíbrio para biomas de selva"),
+                rule("Quality And Performance", "GodRays", "God Rays", godrays, DisplayKind::Tier03, "Reduz custo em florestas densas"),
+                rule("Quality And Performance", "AmbientOcclusion", "Oclusão de Ambiente", ao, DisplayKind::Tier03, "Visual rico sem o peso extremo de HBAO+"),
+                rule("Quality And Performance", "MotionBlur", "Motion Blur", "0", DisplayKind::OnOff01, "Mira mais limpa"),
+            ],
+        });
+    }
+
+    // 10. Ghost Recon Breakpoint
+    if n.contains("breakpoint") {
+        let p = Some(docs.join("My Games").join("Ghost Recon Breakpoint").join("GRB.ini"));
+        let (fog, shadow, ssr, ao) = match preset {
+            Preset::Fps => ("1", "2", "1", "2"),
+            Preset::Quality => ("3", "4", "3", "4"),
+            Preset::Recommended => ("2", "3", "2", "3"),
+        };
+        return Some(GameSpec {
+            primary_path: p,
+            secondary_path: None,
+            format: TargetFormat::IniSection,
+            summary: "Desativa V-Sync/Motion Blur e reduz névoa volumétrica e sombras do Ultra para Alto.".into(),
+            rules: vec![
+                rule("Display Settings", "RefreshRateNumerator", "Taxa de atualização", hz.to_string(), DisplayKind::Hz, "Usa a taxa nativa máxima do monitor"),
+                rule("Display Settings", "VSync", "V-Sync", "0", DisplayKind::OnOff01, "Estava ligado — reduz latência e destrava quadros"),
+                rule("Quality And Performance", "VolumetricFog", "Névoa Volumétrica", fog, DisplayKind::Tier04, "Névoa no Ultra custa até 20% de FPS no Breakpoint"),
+                rule("Quality And Performance", "ShadowQuality", "Sombras", shadow, DisplayKind::Tier04, "Alto oferece ganho sólido sem perder qualidade"),
+                rule("Quality And Performance", "ScreenSpaceReflections", "Reflexos SSR", ssr, DisplayKind::Tier03, "Reduz peso em chuva e lagos"),
+                rule("Quality And Performance", "AmbientOcclusion", "Oclusão de Ambiente", ao, DisplayKind::Tier04, "Mantém profundidade de cena com melhor 1% Low"),
+                rule("Quality And Performance", "LongRangeShadows", "Sombras de Longa Distância", "0", DisplayKind::OnOff01, "Ganha FPS em áreas abertas"),
+                rule("Quality And Performance", "MotionBlur", "Motion Blur", "0", DisplayKind::OnOff01, "Melhora clareza em combate"),
+            ],
+        });
+    }
+
+    // 11. The Division 2
+    if n.contains("division 2") {
+        let p = Some(docs.join("My Games").join("Tom Clancy's The Division 2").join("graphic settings.cfg"));
+        let (fog, shadow, ssr, ao) = match preset {
+            Preset::Fps => ("2", "2", "2", "2"),
+            Preset::Quality => ("4", "5", "4", "4"),
+            Preset::Recommended => ("3", "3", "3", "3"),
+        };
+        return Some(GameSpec {
+            primary_path: p,
+            secondary_path: None,
+            format: TargetFormat::LuaTableCfg,
+            summary: "Alivia névoa volumétrica e sombras na engine Snowdrop (+15–25% de FPS) e limpa pós-efeitos.".into(),
+            rules: vec![
+                rule("", "fog", "Névoa Volumétrica", fog, DisplayKind::Tier05, "Maior vilão de FPS no Division 2 (Ultra → Alto ganha até 18%)"),
+                rule("", "shadow quality2", "Sombras", shadow, DisplayKind::Tier05, "Melhora 1% Low em tiroteios com explosões"),
+                rule("", "ss reflection3", "Reflexos SSR", ssr, DisplayKind::Tier04, "Reduz peso em ruas molhadas"),
+                rule("", "ssao quality 2", "Oclusão de Ambiente", ao, DisplayKind::Tier04, "Equilíbrio entre visual e desempenho"),
+                rule("", "chromatic aberration", "Aberração Cromática", "false", DisplayKind::OnOffBool, "Remove distorção de cor nas bordas"),
+                rule("", "vignette", "Vinheta", "false", DisplayKind::OnOffBool, "Clareia cantos da tela para melhor visibilidade"),
+            ],
+        });
+    }
+
+    // 12. The Division 1
+    if n.contains("the division") {
+        let p = Some(docs.join("My Games").join("Tom Clancy's The Division").join("graphic settings.cfg"));
+        let (fog, ssr, ao) = match preset {
+            Preset::Fps => ("2", "2", "2"),
+            Preset::Quality => ("4", "4", "4"),
+            Preset::Recommended => ("3", "3", "3"),
+        };
+        return Some(GameSpec {
+            primary_path: p,
+            secondary_path: None,
+            format: TargetFormat::LuaTableCfg,
+            summary: "Ajusta névoa volumétrica e reflexos na engine Snowdrop e limpa aberração cromática.".into(),
+            rules: vec![
+                rule("", "volumetric fog4", "Névoa Volumétrica", fog, DisplayKind::Tier05, "Reduz peso em nevascas sem perder atmosfera"),
+                rule("", "ss reflection3", "Reflexos SSR", ssr, DisplayKind::Tier04, "Ganha FPS em ruas com neve/gelo"),
+                rule("", "ssao quality 2", "Oclusão de Ambiente", ao, DisplayKind::Tier04, "Mantém profundidade com mais fluidez"),
+                rule("", "chromatic aberration", "Aberração Cromática", "false", DisplayKind::OnOffBool, "Imagem mais nítida"),
+                rule("", "vignette", "Vinheta", "false", DisplayKind::OnOffBool, "Mais visibilidade periférica"),
+            ],
+        });
+    }
+
+    // 13. Crimson Desert
+    if n.contains("crimson desert") {
+        let p = Some(local.join("Pearl Abyss").join("CD").join("save").join("user_engine_option_save.xml"));
+        let (scale, gfx_tpl) = match preset {
+            Preset::Fps => ("Balanced", "/OS_M_Windows::High.engineoptiongraphics"),
+            Preset::Quality => ("AA", "/OS_M_Windows::Cinematic.engineoptiongraphics"),
+            Preset::Recommended => (
+                if hw.high_vram() { "Quality" } else { "Balanced" },
+                if hw.high_vram() {
+                    "/OS_M_Windows::VeryHigh.engineoptiongraphics"
+                } else {
+                    "/OS_M_Windows::High.engineoptiongraphics"
+                },
+            ),
+        };
+        return Some(GameSpec {
+            primary_path: p,
+            secondary_path: None,
+            format: TargetFormat::XmlCrimsonDesert,
+            summary: "Ativa Anti-Lag/Reflex + Frame Gen, desliga V-Sync e ajusta escala de upscaling/preset gráfico.".into(),
+            rules: vec![
+                rule("_value", "_enableVsync", "V-Sync", "Off", DisplayKind::OnOffText, "Evita trava artificial e reduz input lag"),
+                rule("_value", "_enableNvidiaReflex", "Baixa Latência (Anti-Lag / Reflex)", "True", DisplayKind::OnOffBool, "Diminui atraso de resposta com Frame Generation ativo"),
+                rule("_value", "_enableFrameGeneration", "Gerador de Quadros", "True", DisplayKind::OnOffBool, "Mantém fluidez elevada no mundo aberto"),
+                rule("_select", "_upscaleResolution", "Escala de Upscaling", scale, DisplayKind::CdUpscaleScale, "Trocar AA nativo por Qualidade aumenta bastante o FPS mantendo nitidez"),
+                rule("Template", "_graphicsOption", "Preset Gráfico Base", gfx_tpl, DisplayKind::CdPreset, "Equilibra fidelidade visual com 1% Low consistente"),
+            ],
+        });
+    }
+
+    // 14. Rise of the Tomb Raider (Registro HKCU)
+    if n.contains("rise of the tomb raider") {
+        let reg_path = "Software\\Crystal Dynamics\\Rise of the Tomb Raider\\Graphics".to_string();
+        let (shadow, soft_shadow, foliage, tressfx) = match preset {
+            Preset::Fps => ("1", "1", "1", "0"),
+            Preset::Quality => ("3", "2", "2", "1"),
+            Preset::Recommended => ("2", "2", "2", "1"),
+        };
+        return Some(GameSpec {
+            primary_path: None,
+            secondary_path: None,
+            format: TargetFormat::RegistryHkcu(reg_path),
+            summary: "Mantém DirectX 12 + Async Compute ativos, desliga Motion Blur/Film Grain e calibra sombras.".into(),
+            rules: vec![
+                rule("", "RefreshRate", "Taxa de atualização", hz.to_string(), DisplayKind::Hz, "Usa a taxa máxima nativa do monitor"),
+                rule("", "VSync", "V-Sync", "0", DisplayKind::OnOff01, "Evita latência e quedas para metade do Hz"),
+                rule("", "EnableDX12", "DirectX 12", "1", DisplayKind::OnOff01, "Reduz gargalo de CPU em áreas abertas (Vale Geotérmico)"),
+                rule("", "AsyncCompute", "Async Compute", "1", DisplayKind::OnOff01, "Aproveita filas assíncronas da GPU em DX12"),
+                rule("", "ShadowQuality", "Qualidade das Sombras", shadow, DisplayKind::Tier03, "Muito Alto entrega quase o mesmo visual do Ultra com mais FPS"),
+                rule("", "SoftShadowQuality", "Sombras Suaves", soft_shadow, DisplayKind::Tier03, "Equilíbrio ideal sem pesar a GPU"),
+                rule("", "DynamicFoliage", "Folhagem Dinâmica", foliage, DisplayKind::Tier03, "Evita quedas em florestas densas"),
+                rule("", "TressFX", "Cabelo PureHair", tressfx, DisplayKind::OnOff01, "Ajustado ao perfil escolhido"),
+                rule("", "MotionBlur", "Motion Blur", "0", DisplayKind::OnOff01, "Imagem mais limpa em movimento"),
+                rule("", "FilmGrain", "Granulação de Filme", "0", DisplayKind::OnOff01, "Remove ruído artificial"),
+            ],
+        });
+    }
+
+    // 15. Fallback genérico para qualquer jogo Unreal Engine (GameUserSettings.ini)
+    if let Some(ue_ini) = find_unreal_config(game, &local) {
+        let (sg_shadow, sg_effects, sg_foliage, sg_pp) = match preset {
+            Preset::Fps => ("1", "1", "1", "1"),
+            Preset::Quality => ("3", "3", "3", "3"),
+            Preset::Recommended => ("2", "2", "2", "2"),
+        };
+        return Some(GameSpec {
+            primary_path: Some(ue_ini),
+            secondary_path: None,
+            format: TargetFormat::IniSection,
+            summary: "Detectado GameUserSettings.ini (Unreal Engine): otimiza V-Sync, sombras, efeitos e folhagem.".into(),
+            rules: vec![
+                rule("/Script/Engine.GameUserSettings", "bUseVSync", "V-Sync", "False", DisplayKind::OnOffBool, "Reduz latência e destrava a taxa de quadros"),
+                rule("ScalabilityGroups", "sg.ShadowQuality", "Sombras", sg_shadow, DisplayKind::Tier03, "Alto impacto no FPS em jogos Unreal Engine"),
+                rule("ScalabilityGroups", "sg.EffectsQuality", "Efeitos", sg_effects, DisplayKind::Tier03, "Reduz quedas em explosões e partículas"),
+                rule("ScalabilityGroups", "sg.FoliageQuality", "Folhagem", sg_foliage, DisplayKind::Tier03, "Estabiliza o 1% Low em ambientes externos"),
+                rule("ScalabilityGroups", "sg.PostProcessQuality", "Pós-processamento", sg_pp, DisplayKind::Tier03, "Menos custo de pós-processamento mantendo nitidez"),
+            ],
+        });
+    }
+
+    None
+}
+
+fn find_unreal_config(game: &Game, local: &Path) -> Option<PathBuf> {
+    let clean: String = game.name.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    if clean.len() < 3 {
+        return None;
+    }
+    let clean_low = clean.to_lowercase();
+    let rd = fs::read_dir(local).ok()?;
+    for entry in rd.flatten() {
+        let dir_name = entry.file_name().to_string_lossy().to_string();
+        let dir_clean: String = dir_name.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+        if dir_clean.len() < 3 {
+            continue;
+        }
+        let d_low = dir_clean.to_lowercase();
+        if d_low == clean_low || (d_low.len() >= 5 && clean_low.contains(&d_low)) {
+            for sub in ["WindowsClient", "Windows", "WindowsNoEditor"] {
+                let cand = entry.path().join("Saved").join("Config").join(sub).join("GameUserSettings.ini");
+                if cand.exists() {
+                    return Some(cand);
+                }
+            }
+        }
+    }
+    None
+}
+
+// ---------- Dicas inteligentes baseadas na telemetria real ----------
+
+fn build_telemetry_tips(sessions: &[Session], hw: &HwProfile) -> Vec<String> {
+    let Some(latest) = sessions.iter().max_by(|a, b| a.started_at.cmp(&b.started_at)) else {
+        return vec![format!(
+            "Jogue uma sessão com o VONRYX aberto para receber diagnóstico personalizado de gargalo para sua {} ({} Hz).",
+            hw.gpu_name, hw.refresh_hz
+        )];
+    };
+    let m = &latest.metrics;
+    let mut tips = Vec::new();
+    let upscaler = if hw.is_nvidia() {
+        "DLSS Qualidade"
+    } else if hw.is_amd() {
+        "AMD FSR Qualidade"
+    } else {
+        "Intel XeSS Qualidade"
+    };
+
+    if m.bottleneck.eq_ignore_ascii_case("GPU") || m.gpu_busy_pct.unwrap_or(0.0) >= 88.0 {
+        tips.push(format!(
+            "Gargalo em GPU ({:.0}%): ativar {upscaler} e reduzir Sombras/Névoa Volumétrica de Ultra para Alto gera o maior ganho de FPS.",
+            m.gpu_busy_pct.unwrap_or(95.0)
+        ));
+    } else if m.bottleneck.eq_ignore_ascii_case("CPU") || (m.avg_fps > 0.0 && m.gpu_busy_pct.unwrap_or(100.0) < 75.0) {
+        tips.push("Gargalo em CPU: reduza Densidade de Multidões, Distância de Visão e Ray Tracing (que também pesa na CPU).".into());
+    } else {
+        tips.push("Equilíbrio saudável entre CPU e GPU na última sessão medida.".into());
+    }
+
+    if m.avg_fps > 0.0 && m.low1_fps > 0.0 && (m.low1_fps / m.avg_fps) < 0.62 {
+        tips.push(format!(
+            "1% Low distante da média ({:.1} vs {:.1} FPS): reduzir sombras/folhagem ou limitar o FPS logo abaixo de {} Hz suaviza o frametime.",
+            m.low1_fps, m.avg_fps, hw.refresh_hz
+        ));
+    }
+    if m.stutters >= 15 {
+        tips.push(format!(
+            "{} stutters detectados: mantenha o jogo no SSD NVMe e evite extrapolar os {:.0} GB de VRAM em texturas/RT.",
+            m.stutters, hw.vram_gb
+        ));
+    }
+    if let Some(vram) = m.vram_max_gb {
+        if hw.vram_gb > 0.0 && vram >= hw.vram_gb * 0.9 {
+            tips.push(format!(
+                "Pico de VRAM alto ({:.2} GB de {:.0} GB): reduza Texturas ou Ray Tracing em 1 nível para evitar engasgos.",
+                vram, hw.vram_gb
+            ));
+        }
+    }
+    tips
+}
+
+// ---------- Backup helpers ----------
+
+fn backup_dir_for(game_id: &str) -> PathBuf {
+    let safe: String = game_id
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .collect();
+    store::dir("game_backups").join(safe)
+}
+
+pub fn load_backup_meta(game_id: &str) -> Option<GameBackupMeta> {
+    let p = backup_dir_for(game_id).join("backup.json");
+    serde_json::from_str(&fs::read_to_string(p).ok()?).ok()
+}
+
+pub fn list_optimized_game_ids() -> Vec<String> {
+    let root = store::dir("game_backups");
+    let Ok(rd) = fs::read_dir(root) else {
+        return Vec::new();
+    };
+    rd.flatten()
+        .filter_map(|e| {
+            let meta_path = e.path().join("backup.json");
+            let meta: GameBackupMeta = serde_json::from_str(&fs::read_to_string(meta_path).ok()?).ok()?;
+            Some(meta.game_id)
+        })
+        .collect()
+}
+
+fn is_game_running(game: &Game) -> bool {
+    let Ok(mut sys) = System::new() else {
+        return false;
+    };
+    sys.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet),
+    );
+    let dir_low = game.install_dir.to_lowercase();
+    let dir_clean = dir_low.trim_end_matches('\\');
+    let exe_target = game.exe_path.as_ref().map(|e| e.to_lowercase());
+    for p in sys.processes().values() {
+        let Some(exe) = p.exe() else { continue };
+        let exe_low = exe.to_string_lossy().to_lowercase();
+        if let Some(ref target) = exe_target {
+            if &exe_low == target {
+                return true;
+            }
+        } else if dir_clean.len() > 3 && exe_low.starts_with(&format!("{dir_clean}\\")) {
+            let name = p.name().to_string_lossy().to_lowercase();
+            if !name.contains("launcher") && !name.contains("crash") && !name.contains("updater") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+// ---------- API Pública ----------
+
+fn evaluate_spec(game: &Game, spec: &GameSpec, preset: Preset, hw: &HwProfile, sessions: &[Session]) -> GameOptimizationPlan {
+    let backup = load_backup_meta(&game.id);
+    let telemetry_tips = build_telemetry_tips(sessions, hw);
+
+    let (config_found, config_path, primary_text, secondary_text) = match &spec.format {
+        TargetFormat::RegistryHkcu(reg_path) => {
+            let exists = RegKey::predef(HKEY_CURRENT_USER).open_subkey(reg_path).is_ok();
+            (exists, Some(format!("HKCU\\{reg_path}")), String::new(), String::new())
+        }
+        _ => {
+            let found = spec.primary_path.as_ref().is_some_and(|p| p.exists());
+            let p_txt = spec
+                .primary_path
+                .as_ref()
+                .and_then(|p| fs::read_to_string(p).ok())
+                .unwrap_or_default();
+            let s_txt = spec
+                .secondary_path
+                .as_ref()
+                .and_then(|p| fs::read_to_string(p).ok())
+                .unwrap_or_default();
+            (
+                found,
+                spec.primary_path.as_ref().map(|p| p.to_string_lossy().to_string()),
+                p_txt,
+                s_txt,
+            )
+        }
+    };
+
+    let mut changes = Vec::new();
+    for r in &spec.rules {
+        let cur_raw = if r.secondary_file {
+            read_space_kv(&secondary_text, r.key)
+        } else if !config_found {
+            None
+        } else {
+            match &spec.format {
+                TargetFormat::IniSection => read_ini_key(&primary_text, r.section, r.key),
+                TargetFormat::XmlValueAttr => read_xml_value_attr(&primary_text, r.key),
+                TargetFormat::XmlCrimsonDesert => read_crimson_xml(&primary_text, r.key, r.section),
+                TargetFormat::SpaceKv => read_space_kv(&primary_text, r.key),
+                TargetFormat::QuotedSpaceKv => read_quoted_space_kv(&primary_text, r.key),
+                TargetFormat::LuaTableCfg => read_lua_cfg(&primary_text, r.key),
+                TargetFormat::RegistryHkcu(reg_path) => read_hkcu_dword(reg_path, r.key),
+            }
+        };
+        let changed = !values_equal(cur_raw.as_deref(), &r.target_raw);
+        changes.push(SettingDiff {
+            key: r.key.to_string(),
+            label: r.label.to_string(),
+            current: format_raw(cur_raw.as_deref(), r.display_kind),
+            target: r.target_display.clone(),
+            reason: r.reason.to_string(),
+            changed,
+        });
+    }
+
+    let pending_changes = changes.iter().filter(|c| c.changed).count();
+    GameOptimizationPlan {
+        game_id: game.id.clone(),
+        preset: preset.as_str().into(),
+        supported: true,
+        config_found,
+        config_path,
+        profile_name: format!("{} · {} · {} Hz", preset.label_pt(), hw.gpu_name, hw.refresh_hz),
+        summary: spec.summary.clone(),
+        changes,
+        pending_changes,
+        has_backup: backup.is_some(),
+        applied_preset: backup.as_ref().map(|b| b.applied_preset.clone()),
+        applied_at: backup.as_ref().map(|b| b.applied_at.clone()),
+        telemetry_tips,
+    }
+}
+
+pub fn get_plan(game: &Game, preset_str: &str, sessions: &[Session]) -> GameOptimizationPlan {
+    let preset = Preset::parse(preset_str);
+    let diag = store::load_diagnosis();
+    let hw = HwProfile::from_diag(diag.as_ref());
+
+    if let Some(spec) = build_spec(game, preset, &hw) {
+        return evaluate_spec(game, &spec, preset, &hw, sessions);
+    }
+
+    let backup = load_backup_meta(&game.id);
+    GameOptimizationPlan {
+        game_id: game.id.clone(),
+        preset: preset.as_str().into(),
+        supported: false,
+        config_found: false,
+        config_path: None,
+        profile_name: format!("Recomendações por telemetria · {}", hw.gpu_name),
+        summary: "Este jogo ainda não possui arquivo de perfil mapeado para edição direta — use as dicas geradas a partir da sua telemetria real.".into(),
+        changes: Vec::new(),
+        pending_changes: 0,
+        has_backup: backup.is_some(),
+        applied_preset: backup.as_ref().map(|b| b.applied_preset.clone()),
+        applied_at: backup.as_ref().map(|b| b.applied_at.clone()),
+        telemetry_tips: build_telemetry_tips(sessions, &hw),
+    }
+}
+
+fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("Falha ao criar pasta {}: {e}", parent.display()))?;
+    }
+    let tmp = path.with_extension("vonryx.tmp");
+    fs::write(&tmp, content).map_err(|e| format!("Falha ao gravar {}: {e}", path.display()))?;
+    if fs::rename(&tmp, path).is_err() {
+        // Fallback se rename cruzar partição ou houver lock momentâneo
+        fs::write(path, content).map_err(|e| format!("Falha ao atualizar {}: {e}", path.display()))?;
+        let _ = fs::remove_file(&tmp);
+    }
+    Ok(())
+}
+
+pub fn apply_optimization(game: &Game, preset_str: &str, sessions: &[Session]) -> Result<GameOptimizeOutcome, String> {
+    if is_game_running(game) {
+        return Err(format!("Feche {} antes de aplicar a otimização para evitar que o jogo sobrescreva o arquivo.", game.name));
+    }
+    let preset = Preset::parse(preset_str);
+    let diag = store::load_diagnosis();
+    let hw = HwProfile::from_diag(diag.as_ref());
+    let spec = build_spec(game, preset, &hw)
+        .ok_or("Este jogo ainda não suporta aplicação automática em arquivo")?;
+
+    let bdir = backup_dir_for(&game.id);
+    fs::create_dir_all(&bdir).map_err(|e| e.to_string())?;
+    let existing_backup = load_backup_meta(&game.id);
+    let mut new_files: Vec<FileBackupEntry> = Vec::new();
+    let mut new_regs: Vec<RegBackupEntry> = Vec::new();
+
+    match &spec.format {
+        TargetFormat::RegistryHkcu(reg_path) => {
+            if RegKey::predef(HKEY_CURRENT_USER).open_subkey(reg_path).is_err() {
+                return Err("Abra o jogo ao menos uma vez para ele criar as configurações iniciais antes de otimizar.".into());
+            }
+            for r in &spec.rules {
+                let prev = RegKey::predef(HKEY_CURRENT_USER)
+                    .open_subkey(reg_path)
+                    .ok()
+                    .and_then(|k| k.get_value::<u32, _>(r.key).ok());
+                if existing_backup.is_none() {
+                    new_regs.push(RegBackupEntry {
+                        path: reg_path.clone(),
+                        name: r.key.into(),
+                        previous: prev,
+                    });
+                }
+                let val: u32 = r
+                    .target_raw
+                    .parse()
+                    .map_err(|_| format!("Valor inválido para {}", r.key))?;
+                write_hkcu_dword(reg_path, r.key, Some(val))?;
+            }
+        }
+        _ => {
+            let primary = spec
+                .primary_path
+                .as_ref()
+                .ok_or("Caminho de configuração do jogo não encontrado")?;
+            if !primary.exists() {
+                return Err(format!(
+                    "Arquivo de configuração ainda não existe ({}) — abra o jogo uma vez para criá-lo.",
+                    primary.display()
+                ));
+            }
+            let mut primary_text = fs::read_to_string(primary)
+                .map_err(|e| format!("Falha ao ler {}: {e}", primary.display()))?;
+
+            // Salva backup imutável do arquivo original antes da 1ª alteração
+            if existing_backup.is_none() {
+                fs::copy(primary, bdir.join("primary.bak"))
+                    .map_err(|e| format!("Falha ao criar backup original: {e}"))?;
+                new_files.push(FileBackupEntry {
+                    original_path: primary.to_string_lossy().to_string(),
+                    backup_filename: "primary.bak".into(),
+                    existed: true,
+                });
+            }
+
+            for r in spec.rules.iter().filter(|r| !r.secondary_file) {
+                primary_text = match &spec.format {
+                    TargetFormat::IniSection => patch_ini_key(&primary_text, r.section, r.key, &r.target_raw),
+                    TargetFormat::XmlValueAttr => patch_xml_value_attr(&primary_text, r.key, &r.target_raw),
+                    TargetFormat::XmlCrimsonDesert => patch_crimson_xml(&primary_text, r.key, r.section, &r.target_raw),
+                    TargetFormat::SpaceKv => patch_space_kv(&primary_text, r.key, &r.target_raw),
+                    TargetFormat::QuotedSpaceKv => patch_quoted_space_kv(&primary_text, r.key, &r.target_raw),
+                    TargetFormat::LuaTableCfg => patch_lua_cfg(&primary_text, r.key, &r.target_raw),
+                    TargetFormat::RegistryHkcu(_) => primary_text,
+                };
+            }
+            write_atomic(primary, &primary_text)?;
+
+            // Arquivo secundário opcional (ex.: user.cfg do BF6)
+            let sec_rules: Vec<&Rule> = spec.rules.iter().filter(|r| r.secondary_file).collect();
+            if !sec_rules.is_empty() {
+                if let Some(sec_path) = &spec.secondary_path {
+                    let existed = sec_path.exists();
+                    if existing_backup.is_none() {
+                        if existed {
+                            let _ = fs::copy(sec_path, bdir.join("secondary.bak"));
+                        }
+                        new_files.push(FileBackupEntry {
+                            original_path: sec_path.to_string_lossy().to_string(),
+                            backup_filename: "secondary.bak".into(),
+                            existed,
+                        });
+                    }
+                    let mut sec_text = if existed {
+                        fs::read_to_string(sec_path).unwrap_or_default()
+                    } else {
+                        String::new()
+                    };
+                    for r in sec_rules {
+                        sec_text = patch_space_kv(&sec_text, r.key, &r.target_raw);
+                    }
+                    write_atomic(sec_path, &sec_text)?;
+                }
+            }
+        }
+    }
+
+    let now = chrono::Local::now().to_rfc3339();
+    let meta = match existing_backup {
+        Some(mut prev) => {
+            prev.applied_preset = preset.as_str().into();
+            prev.applied_at = now;
+            prev
+        }
+        None => GameBackupMeta {
+            game_id: game.id.clone(),
+            game_name: game.name.clone(),
+            applied_preset: preset.as_str().into(),
+            applied_at: now,
+            files: new_files,
+            reg_entries: new_regs,
+        },
+    };
+    let meta_json = serde_json::to_string_pretty(&meta).map_err(|e| e.to_string())?;
+    write_atomic(&bdir.join("backup.json"), &meta_json)?;
+
+    let plan = get_plan(game, preset.as_str(), sessions);
+    Ok(GameOptimizeOutcome {
+        plan,
+        message: format!(
+            "Perfil '{}' aplicado em {} com backup do arquivo original salvo!",
+            preset.label_pt(),
+            game.name
+        ),
+    })
+}
+
+pub fn revert_optimization(game: &Game, preset_str: &str, sessions: &[Session]) -> Result<GameOptimizeOutcome, String> {
+    if is_game_running(game) {
+        return Err(format!("Feche {} antes de reverter a configuração.", game.name));
+    }
+    let bdir = backup_dir_for(&game.id);
+    let meta = load_backup_meta(&game.id)
+        .ok_or("Nenhum backup encontrado para este jogo")?;
+
+    for f in &meta.files {
+        let target = PathBuf::from(&f.original_path);
+        if f.existed {
+            let bak = bdir.join(&f.backup_filename);
+            if bak.exists() {
+                fs::copy(&bak, &target)
+                    .map_err(|e| format!("Falha ao restaurar {}: {e}", target.display()))?;
+            }
+        } else if target.exists() {
+            let _ = fs::remove_file(&target);
+        }
+    }
+    for r in &meta.reg_entries {
+        write_hkcu_dword(&r.path, &r.name, r.previous)?;
+    }
+
+    let _ = fs::remove_dir_all(&bdir);
+    let plan = get_plan(game, preset_str, sessions);
+    Ok(GameOptimizeOutcome {
+        plan,
+        message: format!("Configuração original de {} restaurada com sucesso!", game.name),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn patches_ini_xml_lua_space_and_quoted_cleanly() {
+        // INI
+        let ini = "[Graphics]\nRefreshRate=60\nVSyncMode=1\n";
+        let ini2 = patch_ini_key(ini, "Graphics", "RefreshRate", "200");
+        assert_eq!(read_ini_key(&ini2, "Graphics", "RefreshRate").as_deref(), Some("200"));
+        assert_eq!(read_ini_key(&ini2, "Graphics", "VSyncMode").as_deref(), Some("1"));
+
+        // XML value attr (GTA V)
+        let xml = "<Settings>\n  <graphics>\n    <ShadowQuality value=\"3\" />\n  </graphics>\n</Settings>\n";
+        let xml2 = patch_xml_value_attr(xml, "ShadowQuality", "2");
+        assert_eq!(read_xml_value_attr(&xml2, "ShadowQuality").as_deref(), Some("2"));
+
+        // Crimson Desert XML
+        let cd = "<OptionStringVector Name=\"_enableVsync\" _value=\"On\"/>\n<EnumSelectResolutionScale Name=\"_upscaleResolution\" _select=\"AA\"/>\n";
+        let cd2 = patch_crimson_xml(cd, "_enableVsync", "_value", "Off");
+        let cd3 = patch_crimson_xml(&cd2, "_upscaleResolution", "_select", "Quality");
+        assert_eq!(read_crimson_xml(&cd3, "_enableVsync", "_value").as_deref(), Some("Off"));
+        assert_eq!(read_crimson_xml(&cd3, "_upscaleResolution", "_select").as_deref(), Some("Quality"));
+
+        // Space KV (Frostbite)
+        let bf = "GstRender.FullscreenRefreshRate 60.000000\nGstRender.VSyncMode 1\n";
+        let bf2 = patch_space_kv(bf, "GstRender.FullscreenRefreshRate", "200.000000");
+        assert_eq!(read_space_kv(&bf2, "GstRender.FullscreenRefreshRate").as_deref(), Some("200.000000"));
+
+        // Quoted Space KV (Diablo IV)
+        let d4 = "LimitForegroundFPS \"1\"\nShadowQuality \"3\"\n";
+        let d4_2 = patch_quoted_space_kv(d4, "LimitForegroundFPS", "0");
+        assert_eq!(read_quoted_space_kv(&d4_2, "LimitForegroundFPS").as_deref(), Some("0"));
+
+        // Lua table (Division)
+        let div = "{\n\tfog = 5,\n\t[\"chromatic aberration\"] = true,\n}\n";
+        let div2 = patch_lua_cfg(div, "chromatic aberration", "false");
+        let div3 = patch_lua_cfg(&div2, "fog", "3");
+        assert_eq!(read_lua_cfg(&div3, "chromatic aberration").as_deref(), Some("false"));
+        assert_eq!(read_lua_cfg(&div3, "fog").as_deref(), Some("3"));
+    }
+
+    #[test]
+    fn reads_real_installed_games_plans_without_mutating() {
+        let games = crate::games::detect_all();
+        let sessions = store::load_sessions();
+        let mut supported_found = 0usize;
+        for g in &games {
+            let gs: Vec<Session> = sessions.iter().filter(|s| s.game_id == g.id).cloned().collect();
+            let plan = get_plan(g, "recommended", &gs);
+            if plan.supported && plan.config_found {
+                supported_found += 1;
+                println!(
+                    "[OK] {} -> {} ({}/{} ajustes pendentes)",
+                    g.name,
+                    plan.config_path.as_deref().unwrap_or(""),
+                    plan.pending_changes,
+                    plan.changes.len()
+                );
+            }
+        }
+        assert!(supported_found >= 1, "Deve detectar ao menos 1 jogo com perfil real instalado");
+    }
+}

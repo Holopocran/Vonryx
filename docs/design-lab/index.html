@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>VONRYX — Design Lab (Documentos de Comparação)</title>
+<style>
+  @font-face { font-family: "Chakra Petch"; font-weight: 700; src: url("../../public/fonts/ChakraPetch-700-latin.woff2") format("woff2"); }
+  @font-face { font-family: "JetBrains Mono"; font-weight: 700; src: url("../../public/fonts/JetBrainsMono-700-latin.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; font-weight: 500; src: url("../../public/fonts/Inter-500-latin.woff2") format("woff2"); }
+  :root {
+    --bg: #07050c; --panel: #141022; --panel2: #1c1630; --line: #2a2142; --line-hi: #44366b;
+    --txt: #f2effa; --mut: #9a91b3; --pri: #a855f7; --sec: #ff7a18;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--txt); font: 14px/1.5 Inter, "Segoe UI", sans-serif; min-height: 100vh; }
+  .laser { height: 2px; background: linear-gradient(90deg, var(--pri), var(--sec)); box-shadow: 0 0 14px rgba(168,85,247,0.65); }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 42px 24px 64px; }
+  .kicker { font: 700 11px/1 "JetBrains Mono", Consolas, monospace; letter-spacing: 0.24em; text-transform: uppercase; color: var(--pri); margin-bottom: 8px; }
+  h1 { font: 700 32px/1.1 "Chakra Petch", sans-serif; }
+  h1 b { color: var(--pri); }
+  .sub { color: var(--mut); margin-top: 6px; margin-bottom: 28px; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+  a.card {
+    text-decoration: none; color: inherit;
+    background: linear-gradient(180deg, rgba(28,22,48,0.9), rgba(14,11,22,0.96));
+    border: 1px solid var(--line); border-radius: 14px; padding: 20px;
+    display: flex; flex-direction: column; gap: 10px;
+    transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+  }
+  a.card:hover { border-color: var(--pri); transform: translateY(-2px); box-shadow: 0 14px 34px rgba(168,85,247,0.18); }
+  .num { font: 700 10px/1 "JetBrains Mono", monospace; letter-spacing: 0.16em; color: var(--sec); text-transform: uppercase; }
+  .card h2 { font: 700 19px/1.2 "Chakra Petch", sans-serif; }
+  .card p { font-size: 13px; color: var(--mut); flex: 1; }
+  .go { font: 700 11px/1 "JetBrains Mono", monospace; color: #d8b4fe; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="laser"></div>
+<div class="wrap">
+  <div class="kicker">Arquivo Permanente · Identidade Visual</div>
+  <h1>VON<b>RYX</b> — Design Lab</h1>
+  <p class="sub">Todos os comparadores interativos e referências visuais criados para ícones, animações e overlays do app.</p>
+  <div class="grid">
+    <a class="card" href="comparar-icones.html">
+      <span class="num">01 · Ícones</span>
+      <h2>Comparador Real de Ícones</h2>
+      <p>Todas as opções (00 atual, 01–05 originais + 04 final roxo/laranja) na barra de tarefas Win 11, bandeja 16px, desktop e tamanhos reais.</p>
+      <span class="go">Abrir comparador →</span>
+    </a>
+    <a class="card" href="preview-animacao-monolith.html">
+      <span class="num">02 · Animações</span>
+      <h2>Ignição &amp; Loader Monolith V</h2>
+      <p>Prévia da ignição lenta do splash, comparações 2A (contorno do V) vs 2B (Border-Beam + V pulsando) e barra de título.</p>
+      <span class="go">Abrir laboratório →</span>
+    </a>
+    <a class="card" href="comparar-overlays.html">
+      <span class="num">03 · Overlays</span>
+      <h2>Laboratório dos 5 Overlays</h2>
+      <p>Simulador ao vivo dos 5 estilos de overlay em cima de cenas escuras, claras e vibrantes, com posição, opacidade e stutter simulado.</p>
+      <span class="go">Abrir simulador →</span>
+    </a>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,156 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export type Check = {
+  id: string; category: string; title: string; detail: string;
+  status: "problema" | "ok" | "info"; impact: string; penalty: number; how_to: string[];
+  fixable?: boolean; requires_reboot?: boolean;
+};
+export type TweakBackup = {
+  id: string;
+  title: string;
+  applied_at: string;
+  previous_summary: string;
+  applied_summary: string;
+  requires_reboot: boolean;
+};
+export type TweakOutcome = {
+  diagnosis: Diagnosis;
+  applied: TweakBackup[];
+  message: string;
+  requires_reboot: boolean;
+};
+export type SettingDiff = {
+  key: string;
+  label: string;
+  current: string;
+  target: string;
+  reason: string;
+  changed: boolean;
+};
+export type GameOptimizationPlan = {
+  game_id: string;
+  preset: "recommended" | "fps" | "quality" | string;
+  supported: boolean;
+  config_found: boolean;
+  config_path: string | null;
+  profile_name: string;
+  summary: string;
+  changes: SettingDiff[];
+  pending_changes: number;
+  has_backup: boolean;
+  applied_preset: string | null;
+  applied_at: string | null;
+  telemetry_tips: string[];
+};
+export type GameOptimizeOutcome = {
+  plan: GameOptimizationPlan;
+  message: string;
+};
+export type Gpu = { name: string; vendor: string; vram_mb: number; driver_version: string; driver_date: string; resolution: string; refresh_hz: number; max_refresh_hz: number; rebar_mb?: number | null };
+export type Hardware = {
+  cpu: { name: string; cores: number; threads: number; max_mhz: number };
+  gpus: Gpu[];
+  ram: { total_gb: number; kind: string; configured_mts: number; rated_mts: number; sticks: { slot: string; capacity_gb: number; part_number: string }[] };
+  motherboard: string; bios: string; os: string;
+  disks: { name: string; kind: string; size_gb: number }[];
+  volumes: { letter: string; size_gb: number; free_gb: number }[];
+};
+export type Diagnosis = { generated_at: string; score: number; hardware: Hardware; checks: Check[] };
+export type Game = {
+  id: string;
+  name: string;
+  launcher: string;
+  install_dir: string;
+  cover_url: string | null;
+  hero_url?: string | null;
+  exe_path?: string | null;
+  custom?: boolean;
+  genres?: string[];
+  developer?: string | null;
+  release_year?: string | null;
+};
+export type Metrics = {
+  frames: number; duration_s: number; avg_fps: number; low1_fps: number; low01_fps: number;
+  avg_frametime_ms: number; p99_frametime_ms: number; stutters: number; bottleneck: string;
+  gpu_busy_pct: number | null; cpu_avg_pct?: number | null; vram_max_gb?: number | null; timeline: number[];
+};
+export type Session = { id: string; game_id: string; game_name: string; exe: string; started_at: string; ended_at: string; label: string; metrics: Metrics };
+export type CaptureStatus = { active: boolean; game_name: string; exe: string; pid: number; elapsed_s: number; elevated: boolean; last_error: string; fallback_active?: boolean };
+export type OverlayStyle = "01" | "02" | "03" | "04" | "05";
+export type OverlayPosition = "top-left" | "top-right" | "bottom-left" | "bottom-right";
+export type OverlayConfig = {
+  enabled: boolean;
+  style: OverlayStyle;
+  position: OverlayPosition;
+  opacity: number;
+};
+export type OverlayRuntime = {
+  config: OverlayConfig;
+  preview: boolean;
+  visible: boolean;
+};
+export type LiveTelemetry = {
+  active: boolean;
+  preview: boolean;
+  game_name: string;
+  elapsed_s: number;
+  total_frames?: number;
+  fps: number;
+  low1_fps: number;
+  low01_fps: number;
+  frametime_ms: number;
+  gpu_pct: number | null;
+  cpu_pct: number | null;
+  vram_gb: number | null;
+  bottleneck: string;
+  stutters: number;
+  stutter_ms: number | null;
+  fallback_mode: boolean;
+  history_ms: number[];
+};
+export type Config = {
+  auto_monitor: boolean;
+  user_name: string;
+  animations: boolean;
+  overlay?: OverlayConfig;
+};
+
+export const api = {
+  runDiagnosis: () => invoke<Diagnosis>("run_diagnosis"),
+  getDiagnosis: () => invoke<Diagnosis | null>("get_diagnosis"),
+  listAppliedTweaks: () => invoke<TweakBackup[]>("list_applied_tweaks"),
+  applyTweak: (id: string) => invoke<TweakOutcome>("apply_tweak", { id }),
+  applyAllSafeTweaks: () => invoke<TweakOutcome>("apply_all_safe_tweaks"),
+  revertTweak: (id: string) => invoke<TweakOutcome>("revert_tweak", { id }),
+  revertAllTweaks: () => invoke<TweakOutcome>("revert_all_tweaks"),
+  listOptimizedGames: () => invoke<string[]>("list_optimized_games"),
+  getGameOptimization: (gameId: string, preset: string) =>
+    invoke<GameOptimizationPlan>("get_game_optimization", { gameId, preset }),
+  applyGameOptimization: (gameId: string, preset: string) =>
+    invoke<GameOptimizeOutcome>("apply_game_optimization", { gameId, preset }),
+  revertGameOptimization: (gameId: string, preset: string) =>
+    invoke<GameOptimizeOutcome>("revert_game_optimization", { gameId, preset }),
+  listGames: (refresh = false) => invoke<Game[]>("list_games", { refresh }),
+  pickGameExe: () => invoke<string | null>("pick_game_exe"),
+  addCustomGame: (name: string, path: string) => invoke<Game[]>("add_custom_game", { name, path }),
+  removeCustomGame: (id: string) => invoke<Game[]>("remove_custom_game", { id }),
+  captureStatus: () => invoke<CaptureStatus>("capture_status"),
+  startCapture: (gameId: string) => invoke<CaptureStatus>("start_capture", { gameId }),
+  stopCapture: () => invoke<Session | null>("stop_capture"),
+  listSessions: () => invoke<Session[]>("list_sessions"),
+  deleteSession: (id: string) => invoke<void>("delete_session", { id }),
+  labelSession: (id: string, label: string) => invoke<void>("label_session", { id, label }),
+  getConfig: () => invoke<Config>("get_config"),
+  setConfig: (config: Config) => invoke<void>("set_config", { config }),
+  overlayRuntime: () => invoke<OverlayRuntime>("overlay_runtime"),
+  setOverlayPreview: (enabled: boolean) => invoke<OverlayRuntime>("set_overlay_preview", { enabled }),
+  triggerOverlayStutter: () => invoke<void>("trigger_overlay_stutter"),
+  generateReport: (open = true) => invoke<string>("generate_report", { open }),
+  openDataFolder: () => invoke<void>("open_data_folder"),
+  openGameFolder: (gameId: string) => invoke<void>("open_game_folder", { gameId }),
+  getAutostart: () => invoke<boolean>("get_autostart"),
+  setAutostart: (enabled: boolean) => invoke<boolean>("set_autostart", { enabled }),
+};
+
+export const fmt = (n: number, d = 0) =>
+  Number(n || 0).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });

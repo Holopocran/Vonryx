@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>VONRYX — Laboratório de Overlays (Design Lab)</title>
+<style>
+  @font-face { font-family: "Chakra Petch"; font-weight: 600; src: url("../../public/fonts/ChakraPetch-600-latin.woff2") format("woff2"); }
+  @font-face { font-family: "Chakra Petch"; font-weight: 700; src: url("../../public/fonts/ChakraPetch-700-latin.woff2") format("woff2"); }
+  @font-face { font-family: "JetBrains Mono"; font-weight: 500; src: url("../../public/fonts/JetBrainsMono-500-latin.woff2") format("woff2"); }
+  @font-face { font-family: "JetBrains Mono"; font-weight: 700; src: url("../../public/fonts/JetBrainsMono-700-latin.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; font-weight: 500; src: url("../../public/fonts/Inter-500-latin.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; font-weight: 700; src: url("../../public/fonts/Inter-700-latin.woff2") format("woff2"); }
+
+  :root {
+    --bg-void: #07050c; --bg-carbon: #0e0b16; --bg-panel: #141022; --bg-panel-2: #1c1630;
+    --line: #2a2142; --line-hi: #44366b; --txt: #f2effa; --mut: #9a91b3;
+    --pri: #a855f7; --sec: #ff7a18; --grn: #22c55e;
+    --font-display: "Chakra Petch", "Segoe UI", sans-serif;
+    --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg-void); color: var(--txt); font: 14px/1.5 var(--font-sans); min-height: 100vh; padding-bottom: 72px; }
+  .laser-bar { height: 2px; background: linear-gradient(90deg, var(--pri), var(--sec)); box-shadow: 0 0 14px rgba(168,85,247,0.65); position: sticky; top: 0; z-index: 50; }
+  .wrap { max-width: 1260px; margin: 0 auto; padding: 24px 24px 0; }
+  header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+  .kicker { font: 700 11px/1 var(--font-mono); letter-spacing: 0.24em; text-transform: uppercase; color: var(--pri); margin-bottom: 6px; }
+  h1 { font: 700 28px/1.1 var(--font-display); }
+  h1 b { color: var(--pri); }
+  .sub { color: var(--mut); font-size: 13px; margin-top: 4px; }
+  .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-radius: 12px; background: linear-gradient(180deg, rgba(28,22,48,0.9), rgba(16,12,28,0.96)); border: 1px solid var(--line); margin-bottom: 16px; }
+  .ctrl-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .ctrl-label { font: 700 10px/1 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mut); margin-right: 4px; }
+  .pill-btn { border: 1px solid var(--line-hi); background: var(--bg-panel); color: var(--mut); padding: 6px 11px; border-radius: 7px; font: 600 11.5px/1 var(--font-display); cursor: pointer; transition: 0.14s; text-decoration: none; }
+  .pill-btn:hover { color: var(--txt); border-color: #65519c; }
+  .pill-btn.active { background: rgba(168,85,247,0.2); border-color: var(--pri); color: #fff; }
+  .pill-btn.warn { background: linear-gradient(135deg, rgba(255,122,24,0.25), rgba(168,85,247,0.2)); border-color: var(--sec); color: #ffd7b5; }
+  input[type="range"] { accent-color: var(--pri); width: 86px; cursor: pointer; }
+
+  .game-stage { position: relative; width: 100%; height: 410px; border-radius: 14px; border: 1px solid var(--line-hi); overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,0.65); margin-bottom: 24px; }
+  .scene-dark { background: radial-gradient(ellipse 460px 260px at 72% 38%, rgba(168,85,247,0.26), transparent 65%), radial-gradient(ellipse 420px 240px at 26% 68%, rgba(255,122,24,0.20), transparent 65%), linear-gradient(180deg, #090b16 0%, #121528 48%, #0a0912 100%); }
+  .scene-bright { background: radial-gradient(ellipse 520px 220px at 30% 20%, rgba(255,255,255,0.92), transparent 65%), linear-gradient(180deg, #9cc4e8 0%, #dbeafe 46%, #cbd5e1 47%, #e2e8f0 100%); }
+  .scene-vivid { background: radial-gradient(ellipse 480px 280px at 64% 34%, rgba(251,146,60,0.72), transparent 62%), linear-gradient(180deg, #31153a 0%, #862e3c 44%, #1a241c 46%, #0c1410 100%); }
+  .game-grid-floor { position: absolute; inset: 48% 0 0 0; background: linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px) 0 0 / 54px 54px, linear-gradient(0deg, rgba(255,255,255,0.05) 1px, transparent 1px) 0 0 / 54px 54px; transform: perspective(360px) rotateX(62deg); transform-origin: top center; opacity: 0.45; pointer-events: none; }
+  .crosshair { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; transform: translate(-50%,-50%); pointer-events: none; opacity: 0.55; }
+  .crosshair::before, .crosshair::after { content: ""; position: absolute; background: rgba(255,255,255,0.85); box-shadow: 0 0 4px rgba(0,0,0,0.7); }
+  .crosshair::before { left: 8px; top: 0; width: 2px; height: 18px; }
+  .crosshair::after { top: 8px; left: 0; height: 2px; width: 18px; }
+  .scene-tag { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); font: 700 10px/1 var(--font-mono); letter-spacing: 0.16em; text-transform: uppercase; padding: 5px 11px; border-radius: 99px; background: rgba(7,5,12,0.55); border: 1px solid rgba(255,255,255,0.14); color: rgba(242,239,250,0.78); backdrop-filter: blur(6px); pointer-events: none; }
+
+  .overlay-anchor { position: absolute; transition: all 0.28s cubic-bezier(0.22,1,0.36,1); z-index: 10; }
+  .pos-tl { top: 18px; left: 18px; } .pos-tr { top: 18px; right: 18px; } .pos-bl { bottom: 18px; left: 18px; } .pos-br { bottom: 18px; right: 18px; }
+  .ov-pulse-v { flex: none; display: block; animation: vBreath 2.2s ease-in-out infinite; }
+  @keyframes vBreath { 0%,100% { filter: drop-shadow(0 0 3px rgba(168,85,247,0.45)); opacity: 0.85; } 50% { filter: drop-shadow(0 0 8px rgba(168,85,247,0.95)); opacity: 1; } }
+  .rec-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--pri); box-shadow: 0 0 8px var(--pri); animation: recPulse 1.3s ease-in-out infinite; flex: none; }
+  @keyframes recPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  .ov-01 { position: relative; display: inline-flex; align-items: center; gap: 10px; height: 34px; padding: 0 13px 0 10px; border-radius: 99px; background: rgba(9,7,16,0.84); border: 1px solid rgba(168,85,247,0.34); box-shadow: 0 10px 28px rgba(0,0,0,0.55); backdrop-filter: blur(12px); font-family: var(--font-mono); white-space: nowrap; }
+  .ov-01::before { content: ""; position: absolute; top: -1px; left: 18px; right: 18px; height: 1.5px; background: linear-gradient(90deg, transparent, var(--pri), var(--sec), transparent); }
+  .ov-01 .fps { font: 700 16px/1 var(--font-display); color: #fff; }
+  .ov-01 .fps em { font-style: normal; font-size: 10px; color: var(--sec); margin-left: 3px; font-family: var(--font-mono); }
+  .ov-01 .sep { width: 1px; height: 14px; background: rgba(255,255,255,0.14); }
+  .ov-01 .kv { font-size: 11px; color: var(--mut); }
+  .ov-01 .kv b { color: var(--txt); }
+  .ov-01 .rec { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; color: #d8b4fe; }
+
+  .ov-02 { width: 312px; border-radius: 12px; background: rgba(10,7,18,0.86); border: 1px solid rgba(68,54,107,0.72); box-shadow: 0 14px 34px rgba(0,0,0,0.58); backdrop-filter: blur(14px); overflow: hidden; }
+  .ov-02 .top-line { height: 2px; background: linear-gradient(90deg, var(--pri), var(--sec)); }
+  .ov-02 .body { padding: 9px 12px 8px; display: flex; flex-direction: column; gap: 7px; }
+  .ov-02 .row-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .ov-02 .fps-wrap { display: flex; align-items: baseline; gap: 6px; }
+  .ov-02 .fps-num { font: 700 24px/1 var(--font-display); color: #fff; }
+  .ov-02 .fps-unit { font: 700 10px/1 var(--font-mono); color: var(--sec); }
+  .ov-02 .mini-stats { display: flex; gap: 10px; font-family: var(--font-mono); }
+  .ov-02 .mini-stats div { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; }
+  .ov-02 .mini-stats small { font-size: 8.5px; color: var(--mut); }
+  .ov-02 .mini-stats b { font-size: 11.5px; color: var(--txt); }
+  .ov-02 .wave-row { display: flex; align-items: center; gap: 8px; }
+  .ov-02 .spark-svg { flex: 1; height: 24px; display: block; background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.06); border-radius: 5px; }
+  .ov-02 .chip { font: 700 9.5px/1 var(--font-mono); padding: 4px 7px; border-radius: 5px; border: 1px solid rgba(168,85,247,0.42); background: rgba(168,85,247,0.14); color: #e9d5ff; white-space: nowrap; }
+
+  .ov-03 { width: 212px; border-radius: 12px; background: rgba(9,7,16,0.88); border: 1px solid rgba(68,54,107,0.78); box-shadow: 0 16px 38px rgba(0,0,0,0.62); backdrop-filter: blur(14px); overflow: hidden; }
+  .ov-03 .top-line { height: 2px; background: linear-gradient(90deg, var(--pri), var(--sec)); }
+  .ov-03 .head { display: flex; align-items: center; justify-content: space-between; padding: 8px 11px 7px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+  .ov-03 .brand { display: flex; align-items: center; gap: 6px; font: 700 11px/1 var(--font-display); letter-spacing: 0.22em; }
+  .ov-03 .brand b { color: var(--pri); }
+  .ov-03 .timer { display: inline-flex; align-items: center; gap: 5px; font: 700 10px/1 var(--font-mono); color: #d8b4fe; }
+  .ov-03 .hero { padding: 9px 11px 8px; display: flex; align-items: baseline; justify-content: space-between; }
+  .ov-03 .hero b { font: 700 30px/1 var(--font-display); color: #fff; }
+  .ov-03 .hero span { font: 700 11px/1 var(--font-mono); color: var(--sec); }
+  .ov-03 .spark-pad { padding: 0 11px 9px; }
+  .ov-03 .spark-svg { width: 100%; height: 28px; display: block; background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; }
+  .ov-03 .rows { padding: 0 11px 10px; display: flex; flex-direction: column; gap: 6px; font-family: var(--font-mono); font-size: 11px; }
+  .ov-03 .r { display: flex; align-items: center; justify-content: space-between; color: var(--mut); }
+  .ov-03 .r b { color: var(--txt); }
+  .ov-03 .bar-track { height: 4px; border-radius: 99px; background: rgba(255,255,255,0.08); overflow: hidden; margin-top: -2px; }
+  .ov-03 .bar-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--pri), var(--sec)); }
+
+  .ov-04 { display: inline-flex; flex-direction: column; gap: 2px; padding: 2px 4px; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.95)) drop-shadow(0 0 6px rgba(0,0,0,0.75)); }
+  .ov-04 .line1 { display: flex; align-items: center; gap: 7px; }
+  .ov-04 .fps { font: 700 26px/1 var(--font-display); color: #fff; }
+  .ov-04 .fps small { font: 700 11px/1 var(--font-mono); color: var(--sec); margin-left: 3px; }
+  .ov-04 .ms { font: 700 12px/1 var(--font-mono); color: #e9d5ff; }
+  .ov-04 .line2 { display: flex; align-items: center; gap: 9px; font: 700 10.5px/1.2 var(--font-mono); color: rgba(242,239,250,0.88); padding-left: 25px; }
+  .ov-04 .line2 .tag-b { color: var(--sec); }
+
+  .ov-05 { display: inline-flex; flex-direction: column; gap: 6px; }
+  .ov-05 .dock-main { display: inline-flex; align-items: center; gap: 9px; height: 32px; padding: 0 12px 0 9px; border-radius: 10px; background: rgba(9,7,16,0.78); border: 1px solid rgba(68,54,107,0.65); backdrop-filter: blur(12px); font-family: var(--font-mono); }
+  .ov-05.alert .dock-main { background: rgba(24,11,34,0.92); border-color: var(--sec); box-shadow: 0 0 22px rgba(255,122,24,0.45); }
+  .ov-05 .fps { font: 700 16px/1 var(--font-display); color: #fff; }
+  .ov-05 .fps em { font-style: normal; font: 700 9.5px/1 var(--font-mono); color: var(--sec); margin-left: 3px; }
+  .ov-05 .ms { font-size: 11px; color: var(--mut); }
+  .ov-05 .alert-drawer { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 9px; background: linear-gradient(90deg, rgba(168,85,247,0.24), rgba(255,122,24,0.22)); border: 1px solid rgba(255,122,24,0.55); font: 700 10.5px/1.2 var(--font-mono); color: #fff; opacity: 0; transform: translateY(-6px); transition: 0.22s; }
+  .ov-05.alert .alert-drawer { opacity: 1; transform: none; }
+  .ov-05 .alert-badge { padding: 2px 6px; border-radius: 4px; background: var(--sec); color: #07050c; font-size: 9.5px; }
+
+  .sec-title { font: 700 11px/1 var(--font-mono); letter-spacing: 0.2em; text-transform: uppercase; color: var(--mut); margin-bottom: 12px; }
+  .catalog { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 1100px) { .catalog { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 680px) { .catalog { grid-template-columns: 1fr; } }
+  .cat-card { background: linear-gradient(180deg, rgba(28,22,48,0.85), rgba(14,11,22,0.94)); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; transition: 0.15s; }
+  .cat-card:hover { border-color: var(--line-hi); transform: translateY(-2px); }
+  .cat-card.selected { border-color: var(--pri); box-shadow: 0 0 0 1px rgba(168,85,247,0.45), 0 12px 30px rgba(168,85,247,0.2); }
+  .cat-num { display: flex; justify-content: space-between; font: 700 10px/1 var(--font-mono); color: var(--pri); }
+  .cat-num span { color: var(--sec); font-size: 9.5px; }
+  .cat-card h3 { font: 700 15px/1.2 var(--font-display); }
+  .cat-card p { font-size: 12px; color: var(--mut); flex: 1; }
+  .cat-pros { font: 10.5px/1.35 var(--font-mono); color: #d8b4fe; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.06); }
+</style>
+</head>
+<body>
+<div class="laser-bar"></div>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="kicker">Design Lab · Overlays</div>
+      <h1>VON<b>RYX</b> — Laboratório dos 5 Overlays</h1>
+      <p class="sub">Todos os 5 estilos implementados e selecionáveis nos Ajustes do app (atalhos: Alt+Shift+O e Alt+Shift+P).</p>
+    </div>
+    <a class="pill-btn" href="index.html">← Hub</a>
+  </header>
+
+  <div class="toolbar">
+    <div class="ctrl-group">
+      <span class="ctrl-label">Cena</span>
+      <button class="pill-btn active" onclick="setScene('scene-dark', this)">Noite / RPG</button>
+      <button class="pill-btn" onclick="setScene('scene-bright', this)">Neve / Claro</button>
+      <button class="pill-btn" onclick="setScene('scene-vivid', this)">Ação / Pôr do Sol</button>
+    </div>
+    <div class="ctrl-group">
+      <span class="ctrl-label">Canto</span>
+      <button class="pill-btn active" onclick="setPos('pos-tl', this)">↖ Topo Esq</button>
+      <button class="pill-btn" onclick="setPos('pos-tr', this)">↗ Topo Dir</button>
+      <button class="pill-btn" onclick="setPos('pos-bl', this)">↙ Base Esq</button>
+      <button class="pill-btn" onclick="setPos('pos-br', this)">↘ Base Dir</button>
+    </div>
+    <div class="ctrl-group">
+      <span class="ctrl-label">Cenário</span>
+      <button class="pill-btn active" onclick="setProfile('smooth', this)">144 FPS · GPU</button>
+      <button class="pill-btn" onclick="setProfile('cpu', this)">96 FPS · CPU</button>
+      <button class="pill-btn warn" onclick="triggerStutter()">⚡ Simular Stutter</button>
+    </div>
+    <div class="ctrl-group">
+      <span class="ctrl-label">Opacidade</span>
+      <input type="range" min="45" max="100" value="95" oninput="setOpacity(this.value)" />
+      <span id="opVal" style="font:700 11px var(--font-mono); color:var(--mut); min-width:34px;">95%</span>
+    </div>
+  </div>
+
+  <div class="game-stage scene-dark" id="gameStage">
+    <div class="game-grid-floor"></div>
+    <div class="crosshair"></div>
+    <div class="overlay-anchor pos-tl" id="overlayAnchor"></div>
+    <div class="scene-tag" id="sceneTag">Visualizando: 02 · Telemetry Strip</div>
+  </div>
+
+  <div class="sec-title">Todos os 5 estilos disponíveis no app</div>
+  <div class="catalog" id="catalog"></div>
+</div>
+
+<script>
+const OVERLAYS = [
+  { id: "01", name: "Laser Pill", tag: "ULTRA-SLIM", desc: "Pílula fina de 1 linha no canto com FPS, 1% Low, frametime e GPU.", pros: "Ideal sempre ligado" },
+  { id: "02", name: "Telemetry Strip", tag: "EQUILIBRADO", desc: "Barra compacta com FPS, 1% Low, gargalo e mini-gráfico ao vivo.", pros: "Equilíbrio visual + diagnóstico" },
+  { id: "03", name: "Cockpit Card", tag: "ENTUSIASTA", desc: "HUD vertical completo: 1%/0.1% Low, gráfico, barra GPU e stutters.", pros: "Máximo detalhe" },
+  { id: "04", name: "Stealth Floating", tag: "ZERO CAIXA", desc: "Sem fundo nem borda — só tipografia nítida direto sobre o jogo.", pros: "Estilo FPS competitivo" },
+  { id: "05", name: "Dynamic Pulse Dock", tag: "INTELIGENTE", desc: "Discreto quando está fluido e expande alerta ao detectar stutter.", pros: "Clique em ⚡ Simular Stutter" }
+];
+let activeId = "02", profile = "smooth", opacityVal = 0.95, stutters = 0, alertUntil = 0, elapsed = 252, lastAlertText = "STUTTER 38.4ms · GARGALO GPU";
+const ftHistory = Array.from({ length: 42 }, () => 6.9);
+let cur = { fps: 144, low1: 112, low01: 94, ft: 6.9, gpu: 96, bottleneck: "GPU" };
+
+function monolithMiniSVG(size = 18) {
+  return `<svg class="ov-pulse-v" width="${size}" height="${size}" viewBox="0 0 120 120" fill="none"><polygon points="18,24 31,32 56,92 53,99" fill="#3a3152"/><polygon points="18,24 41,24 36,32 31,32" fill="#776b96"/><polygon points="41,24 60,65 60,83 36,32" fill="#1d1430"/><polygon points="102,24 89,32 64,92 67,99" fill="#3e2d3b"/><polygon points="79,24 102,24 89,32 84,32" fill="#df8947"/><polygon points="79,24 84,32 60,83 60,65" fill="#1d1430"/><polygon points="53,99 67,99 64,92 60,83 56,92" fill="#1c152e"/><path d="M79 24 L102 24 L84 64" stroke="#ff9842" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/><path d="M60 83 L36 32 M60 83 L84 32" stroke="#a855f7" stroke-width="6.5" stroke-linecap="round" opacity="0.7"/><path d="M60 83 L36 32 M60 83 L84 32" stroke="#e9d5ff" stroke-width="2.6" stroke-linecap="round"/></svg>`;
+}
+const fmtTime = s => `${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`;
+function sparkSVG(w = 180, h = 24) {
+  const maxMs = Math.max(22, ...ftHistory) * 1.08;
+  const pts = ftHistory.map((v, i) => [((i/(ftHistory.length-1))*w).toFixed(1), (h-3-Math.min(1,v/maxMs)*(h-6)).toFixed(1)]);
+  const line = pts.map(([x,y],i)=>`${i?"L":"M"}${x},${y}`).join("");
+  const stroke = ftHistory.some(v => v > 22) ? "#ff7a18" : "#a855f7";
+  return `<svg class="spark-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><defs><linearGradient id="sg_ov" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${stroke}" stop-opacity="0.34"/><stop offset="100%" stop-color="${stroke}" stop-opacity="0"/></linearGradient></defs><path d="${line} L${w},${h} L0,${h} Z" fill="url(#sg_ov)"/><path d="${line}" fill="none" stroke="${stroke}" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function renderOverlay() {
+  const anchor = document.getElementById("overlayAnchor");
+  anchor.style.opacity = opacityVal;
+  const isAlert = Date.now() < alertUntil, fpsColor = cur.fps >= 100 ? "#fff" : "#ff7a18", timeStr = fmtTime(elapsed);
+  if (activeId === "01") anchor.innerHTML = `<div class="ov-01">${monolithMiniSVG(18)}<span class="fps" style="color:${fpsColor}">${cur.fps}<em>FPS</em></span><span class="sep"></span><span class="kv">1% <b>${cur.low1}</b></span><span class="kv"><b>${cur.ft.toFixed(1)}</b>ms</span><span class="kv">${cur.bottleneck} <b>${cur.gpu}%</b></span><span class="sep"></span><span class="rec"><i class="rec-dot"></i>${timeStr}</span></div>`;
+  else if (activeId === "02") anchor.innerHTML = `<div class="ov-02"><div class="top-line"></div><div class="body"><div class="row-top"><div style="display:flex;align-items:center;gap:8px;">${monolithMiniSVG(21)}<div class="fps-wrap"><span class="fps-num" style="color:${fpsColor}">${cur.fps}</span><span class="fps-unit">FPS</span></div></div><div class="mini-stats"><div><small>1% LOW</small><b>${cur.low1}</b></div><div><small>FRAME</small><b>${cur.ft.toFixed(1)}ms</b></div><div><small>GPU</small><b style="color:var(--sec)">${cur.gpu}%</b></div></div></div><div class="wave-row">${sparkSVG(210,24)}<span class="chip">${cur.bottleneck} BOUND</span></div></div></div>`;
+  else if (activeId === "03") anchor.innerHTML = `<div class="ov-03"><div class="top-line"></div><div class="head"><div class="brand">${monolithMiniSVG(15)}<span>VON<b>RYX</b></span></div><span class="timer"><i class="rec-dot"></i>${timeStr}</span></div><div class="hero"><b style="color:${fpsColor}">${cur.fps} <small style="font-size:12px;color:var(--sec);font-family:var(--font-mono)">FPS</small></b><span>${cur.ft.toFixed(1)} ms</span></div><div class="spark-pad">${sparkSVG(188,28)}</div><div class="rows"><div class="r"><span>1% / 0.1% Low</span><b>${cur.low1} / ${cur.low01}</b></div><div class="r"><span>GPU Busy</span><b style="color:var(--sec)">${cur.gpu}%</b></div><div class="bar-track"><div class="bar-fill" style="width:${cur.gpu}%"></div></div><div class="r"><span>Gargalo</span><b style="color:#d8b4fe">${cur.bottleneck}</b></div><div class="r"><span>Stutters</span><b style="color:${stutters>0?'var(--sec)':'var(--grn)'}">${stutters}</b></div></div></div>`;
+  else if (activeId === "04") anchor.innerHTML = `<div class="ov-04"><div class="line1">${monolithMiniSVG(18)}<span class="fps" style="color:${fpsColor}">${cur.fps}<small>FPS</small></span><span class="ms">${cur.ft.toFixed(1)} ms</span></div><div class="line2"><span>1% <b>${cur.low1}</b></span><span>GPU <b>${cur.gpu}%</b></span><span class="tag-b">${cur.bottleneck}</span><span style="display:inline-flex;align-items:center;gap:4px;"><i class="rec-dot"></i>${timeStr}</span></div></div>`;
+  else anchor.innerHTML = `<div class="ov-05 ${isAlert?"alert":""}"><div class="dock-main">${monolithMiniSVG(17)}<span class="fps" style="color:${fpsColor}">${cur.fps}<em>FPS</em></span><span class="ms">${cur.ft.toFixed(1)}ms</span><i class="rec-dot"></i></div><div class="alert-drawer"><span class="alert-badge">ALERTA</span><span>${lastAlertText}</span></div></div>`;
+}
+function renderCatalog() {
+  document.getElementById("catalog").innerHTML = OVERLAYS.map(o => `<div class="cat-card ${o.id===activeId?"selected":""}" onclick="selectOverlay('${o.id}')"><div class="cat-num">OPÇÃO ${o.id} <span>${o.tag}</span></div><h3>${o.name}</h3><p>${o.desc}</p><div class="cat-pros">★ ${o.pros}</div></div>`).join("");
+  const c = OVERLAYS.find(o => o.id === activeId);
+  document.getElementById("sceneTag").textContent = `Visualizando: ${c.id} · ${c.name} · Alt+Shift+O / Alt+Shift+P`;
+}
+function selectOverlay(id) { activeId = id; if (id === "05") triggerStutter(); renderCatalog(); renderOverlay(); }
+function setScene(cls, btn) { btn.parentElement.querySelectorAll("button").forEach(b=>b.classList.remove("active")); btn.classList.add("active"); document.getElementById("gameStage").className = "game-stage " + cls; }
+function setPos(cls, btn) { btn.parentElement.querySelectorAll("button").forEach(b=>b.classList.remove("active")); btn.classList.add("active"); document.getElementById("overlayAnchor").className = "overlay-anchor " + cls; }
+function setProfile(p, btn) { profile = p; btn.parentElement.querySelectorAll("button:not(.warn)").forEach(b=>b.classList.remove("active")); btn.classList.add("active"); }
+function setOpacity(v) { opacityVal = Number(v)/100; document.getElementById("opVal").textContent = v + "%"; renderOverlay(); }
+function triggerStutter() { const s = 34 + Math.random()*14; ftHistory.shift(); ftHistory.push(s); stutters++; cur.ft = s; cur.fps = Math.max(38, Math.round(cur.fps*0.52)); lastAlertText = `STUTTER ${s.toFixed(1)}ms · GARGALO ${cur.bottleneck}`; alertUntil = Date.now() + 3400; renderOverlay(); }
+setInterval(() => {
+  elapsed++;
+  if (Date.now() > alertUntil) {
+    const ft = profile === "smooth" ? 6.7 + (Math.random()-0.5)*0.8 : 10.4 + (Math.random()-0.5)*1.4;
+    ftHistory.shift(); ftHistory.push(ft);
+    cur = profile === "smooth"
+      ? { fps: Math.round(1000/ft), low1: Math.round(112+(Math.random()-0.5)*6), low01: 92, ft, gpu: Math.round(95+(Math.random()-0.5)*4), bottleneck: "GPU" }
+      : { fps: Math.round(1000/ft), low1: Math.round(64+(Math.random()-0.5)*8), low01: 48, ft, gpu: Math.round(63+(Math.random()-0.5)*6), bottleneck: "CPU" };
+  }
+  renderOverlay();
+}, 550);
+renderCatalog(); renderOverlay();
+</script>
+</body>
+</html>
