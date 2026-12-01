@@ -6,7 +6,7 @@ Este documento consolida **todo o trabalho realizado nos dois editores/terminais
 
 ## 1. Origem do Projeto
 
-O VONRYX nasceu a partir de uma maratona real de diagnóstico, correção de estabilidade e benchmarks em jogos realizada no PC de testes (**AMD Ryzen 7 5700X3D · AMD Radeon RX 9070 XT 16 GB · 32 GB DDR4 @ 3133 MT/s · ASUS ROG STRIX B550-F GAMING WIFI II · Monitor 2560×1080 @ 200 Hz · Windows 11 Pro build 26300**), originalmente organizada em `C:\Games\Lichii-Frizti-v2\relatorio-otimizacao\` (`Showcase_Otimizacao_PC_ROG.html` / `build_web.py`).
+O VONRYX nasceu a partir de uma maratona real de diagnóstico, correção de estabilidade e benchmarks em jogos realizada no PC de testes (**AMD Ryzen 7 5700X3D · AMD Radeon RX 9070 XT 16 GB · 32 GB DDR4 @ 3133 MT/s · ASUS ROG STRIX B550-F GAMING WIFI II · Monitor 2560×1080 @ 200 Hz · Windows 11 Pro build 26300**), (`Showcase_Otimizacao_PC_ROG.html` / `build_web.py`).
 
 A partir desse protótipo web, o projeto foi estruturado como um aplicativo desktop nativo para qualquer PC em **`C:\Dev\VONRYX`**.
 
