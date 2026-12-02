@@ -184,6 +184,12 @@ pnpm tauri build
 
 ---
 
+## Download & Assinatura de Código
+- Baixe a versão mais recente para Windows 10/11 (x64) em [**GitHub Releases**](https://github.com/Holopocran/Vonryx/releases/latest).
+- Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). Consulte nossa política completa em [SECURITY.md](SECURITY.md).
+
+---
+
 ## Licença & Privacidade
 - Distribuído sob a licença [**MIT**](LICENSE) (código aberto, aprovado pela OSI). Inclui [Intel PresentMon](src-tauri/binaries/PRESENTMON_LICENSE.txt) (licença MIT).
 - **Zero telemetria externa:** todos os diagnósticos, backups e sessões ficam 100% locais em `%LOCALAPPDATA%\VONRYX\`. Consulte [SECURITY.md](SECURITY.md) para detalhes da política de privacidade e assinatura de código.
