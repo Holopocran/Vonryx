@@ -2,6 +2,17 @@
 
 Todas as mudanças relevantes de cada versão do **VONRYX**.
 
+## [0.3.0] - 2026-12-02
+
+### Novidades
+- **Card PNG Compartilhável em 1 Clique (`Compartilhar card`):** gera uma imagem 1200×675 no tema ativo do app com capa/título do jogo, hardware detectado (CPU/GPU/RAM), métricas de FPS in-game (Médio, 1% Low, Mín–Máx, Frametime), linha do tempo neon e comparativo automático `Antes → Depois` com delta de ganho — copia direto para a área de transferência do Windows (`Ctrl+V` no WhatsApp/Discord) e salva o PNG em `%LOCALAPPDATA%\VONRYX\cards\`.
+- **Fluxo Automático `Antes → Otimizar → Depois`:** ao aplicar qualquer perfil no Otimizador por Jogo, o VONRYX rotula automaticamente sua sessão anterior sem rótulo como `Antes` e agenda a próxima sessão medida daquele jogo para ser salva automaticamente como `Depois · <Perfil>`, montando o comparativo no app, no Card PNG e no Showcase sem precisar renomear nada.
+- **+7 Novos Perfis Dedicados no Otimizador por Jogo (total: 21 perfis + Unreal Engine genérico):** adicionados *Counter-Strike 2* (`cs2_video.txt`), *Valorant* (`GameUserSettings.ini`), *Fortnite* (`GameUserSettings.ini`), *Red Dead Redemption 2* (`system.xml`), *Cyberpunk 2077* (`UserSettings.json`), *Elden Ring* (`GraphicsConfig.xml`) e *Call of Duty / Warzone* (`options.4.cod24.cst` / `cod23` / `cod22`), com 3 novos parsers nativos (`ValveKv`, `XmlTextTag`, `JsonCyberpunk`), todos conscientes de hardware/iGPU e com backup byte-a-byte.
+- **Landing Page Oficial no GitHub Pages (`docs/index.html`):** página oficial de apresentação e download com link dinâmico da última release no GitHub, alternância animada 600ms entre os temas **★ Roxo & Laranja** e **Vermelho & Ciano**, prévia interativa dos 5 estilos de overlay e guia transparente sobre SmartScreen/SignPath.
+- **Brand Kit Visual Animado (Swiss Bento Board):** seção interativa ao vivo no `docs/design-lab/brand-kit.html` com hero neon pulsante, símbolo Monolith V em rotação 3D, clear-space animado, padrão infinito, morfismo tipográfico `Aa`, mockup Tiny Workers flutuante, ícones em sequência e acordeão de paleta com cópia HEX em 1 clique.
+
+---
+
 ## [0.2.2] - 2026-12-02
 
 ### Melhorias

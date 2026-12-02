@@ -2,7 +2,7 @@
 
 > **Diagnóstico de PC, Telemetria de FPS In-Game, Overlay Anti-Cheat Safe, Otimizador 1-Clique (Windows + Jogos), Auto-Update Assinado e Gerador de Showcase Interativo.**
 
-Versão atual: **`0.2.2`** · Plataforma: **Windows 10/11 (x64)** · Stack: **Tauri 2 (Rust 2024) + React 19 + TypeScript + Vite 8 + Intel PresentMon 2.6.0**
+Versão atual: **`0.3.0`** · Plataforma: **Windows 10/11 (x64)** · Stack: **Tauri 2 (Rust 2024) + React 19 + TypeScript + Vite 8 + Intel PresentMon 2.6.0**
 
 <p align="center">
   <img src="docs/design-lab/icones/04-roxo-laranja/master-1024.png" alt="Ícone Oficial VONRYX — Obsidian Monolith #04 (Roxo & Laranja)" width="180" />
@@ -21,18 +21,19 @@ Versão atual: **`0.2.2`** · Plataforma: **Windows 10/11 (x64)** · Stack: **Ta
 ### 2. Otimizador por Jogo em 1 Clique (Hardware-Aware + Backup & Reverter)
 - Ao abrir qualquer jogo na aba **Jogos**, o VONRYX lê os arquivos reais de configuração do jogo e calcula 3 perfis adaptados ao hardware do PC (GPU dedicada vs. integrada/iGPU, VRAM, threads de CPU e taxa máxima em Hz do monitor): **Qualidade**, **Recomendado ★** e **Máximo FPS**.
 - **Detecção automática de iGPU / pouca VRAM (`< 5,5 GB`):** desativa recursos incompatíveis (como Frame Generation / Anti-Lag em GPUs Intel UHD), ajusta corretamente enums oficiais de upscaling (FSR 2 / XeSS / DLSS) e sugere escala de resolução (**720p / 900p**) quando o hardware ou a telemetria real (`< 35 FPS`) exigem alívio de carga.
-- **14 perfis dedicados + detector genérico Unreal Engine (`GameUserSettings.ini`)**:
+- **21 perfis dedicados + detector genérico Unreal Engine (`GameUserSettings.ini`)**:
+  - *Counter-Strike 2* (`cs2_video.txt`), *Valorant* (`GameUserSettings.ini`), *Fortnite* (`GameUserSettings.ini`)
+  - *Cyberpunk 2077* (`UserSettings.json`), *Red Dead Redemption 2* (`system.xml`), *Elden Ring* (`GraphicsConfig.xml`)
+  - *Call of Duty / Warzone* (`options.4.cod24.cst` / `cod23` / `cod22`)
   - *Grand Theft Auto V / Enhanced* (`settings.xml`)
-  - *Battlefield 6* (`PROFSAVE_profile` + `user.cfg` com threads Frostbite)
-  - *Battlefield 4* (`PROFSAVE_profile`)
+  - *Battlefield 6* (`PROFSAVE_profile` + `user.cfg` com threads Frostbite) e *Battlefield 4* (`PROFSAVE_profile`)
   - *Assassin's Creed Origins* (`ACO.ini`), *Mirage* (`ACMirage.ini`) e *Black Flag / Resynced* (`Assassin4.ini`)
-  - *Diablo IV* (`LocalPrefs.txt`)
-  - *The Witcher 3: Wild Hunt* (`dx12user.settings` / `user.settings`)
+  - *Diablo IV* (`LocalPrefs.txt`), *The Witcher 3: Wild Hunt* (`dx12user.settings` / `user.settings`)
   - *Ghost Recon Wildlands* (`GRW.ini`) e *Breakpoint* (`GRB.ini`)
   - *Tom Clancy's The Division* e *The Division 2* (`graphic settings.cfg`)
-  - *Crimson Desert* (`user_engine_option_save.xml`)
-  - *Rise of the Tomb Raider* (`HKCU\Software\Crystal Dynamics\...\Graphics`)
+  - *Crimson Desert* (`user_engine_option_save.xml`) e *Rise of the Tomb Raider* (`HKCU\Software\Crystal Dynamics\...\Graphics`)
   - Qualquer jogo Unreal Engine com `GameUserSettings.ini` (ex.: *Minecraft Dungeons*)
+- **Fluxo automático `Antes → Otimizar → Depois`:** ao aplicar um perfil, a última sessão sem rótulo é marcada automaticamente como `Antes` e a próxima sessão medida recebe automaticamente `Depois · <Perfil>`.
 - Exibe o **diff exato (`Valor atual → Novo valor` + motivo)** antes de aplicar, bloqueia se o jogo estiver aberto, cria **backup imutável byte-a-byte** do original e oferece botão **Reverter original**.
 - Para jogos sem perfil de arquivo mapeado, gera **recomendações inteligentes baseadas na telemetria real** daquele jogo.
 
@@ -63,7 +64,8 @@ Versão atual: **`0.2.2`** · Plataforma: **Windows 10/11 (x64)** · Stack: **Ta
   - `Alt + Shift + P` — Alternar entre os 5 estilos
 - Opacidade e posição nos 4 cantos configuráveis + modo **Prévia ao vivo** e **Simular stutter** nos Ajustes.
 
-### 6. Página Showcase Interativa (HTML Único e Autônomo)
+### 6. Página Showcase Interativa & Card PNG Compartilhável (1 Clique)
+- Botão **Compartilhar card** dentro de qualquer jogo gera um **card PNG 1200×675** no tema ativo (hardware, FPS in-game, 1% Low, Mín–Máx, frametime, gráfico neon e delta `Antes → Depois`), copia direto para a área de transferência (`Ctrl+V` no WhatsApp/Discord) e salva em `%LOCALAPPDATA%\VONRYX\cards\`.
 - Botão **Gerar minha página** gera `%LOCALAPPDATA%\VONRYX\reports\VONRYX_Relatorio.html` respeitando o **tema ativo no app** (**Roxo & Laranja** oficial ou **Vermelho & Ciano** clássico) e as métricas de **FPS in-game**:
   - Hero com partículas, 4 KPIs e carrossel de jogos;
   - Barra fixa com menu retrátil `Jogos ▾` por gênero;
@@ -95,9 +97,10 @@ C:\Dev\VONRYX
 ├── CHANGELOG.md                       # Histórico de versões (extraído automaticamente nas releases)
 ├── README.md                          # Este arquivo
 ├── docs/
+│   ├── index.html                     # Landing Page oficial (GitHub Pages) com download dinâmico e temas duais
 │   ├── ARQUITETURA.md                 # Arquitetura técnica, comandos Tauri, IPC e storage
 │   ├── HISTORICO_E_DECISOES.md        # Registro completo das versões, bugs resolvidos e roadmap
-│   └── design-lab/                    # Comparadores HTML de ícones, animações e 5 overlays + masters PNG
+│   └── design-lab/                    # Comparadores HTML de ícones, animações, overlays e Brand Kit Animado
 ├── public/
 │   ├── favicon.svg                    # Favicon Monolith V (roxo/laranja)
 │   └── fonts/                         # Fontes locais (Chakra Petch, Inter, JetBrains Mono)
@@ -106,10 +109,11 @@ C:\Dev\VONRYX
 ├── src/                               # Frontend React + TypeScript (Vite)
 │   ├── App.tsx                        # Janela principal (Jogos, Painel, Diagnóstico, Sessões, Ajustes)
 │   ├── App.css                        # Temas Roxo/Laranja (oficial) + Vermelho/Ciano, animações e banner de update
+│   ├── shareCard.ts                   # Gerador Canvas 1200×675 do Card PNG compartilhável (Clipboard + disco)
 │   ├── OverlayApp.tsx                 # Janela do Overlay in-game (5 estilos + stutter alert)
 │   ├── overlay.css                    # Estilos do Overlay click-through
 │   ├── MonolithMark.tsx               # Ícone SVG Monolith V, SplashScreen e loader 2B Border-Beam
-│   ├── api.ts                         # Tipagens e wrappers tipados dos 35 comandos Tauri
+│   ├── api.ts                         # Tipagens e wrappers tipados dos 36 comandos Tauri
 │   ├── fonts.css                      # Declarações @font-face locais
 │   └── main.tsx                       # Roteador entre janela principal e janela overlay
 └── src-tauri/                         # Backend nativo Rust (Tauri 2)
@@ -119,12 +123,12 @@ C:\Dev\VONRYX
     ├── icons/                         # Pacote completo de ícones (ICO, ICNS, PNG, Appx, master 1024px)
     ├── nsis/hooks.nsh                 # Hooks de instalação (tarefa agendada elevada) e desinstalação
     └── src/
-        ├── lib.rs                     # Bootstrap Tauri, janela adaptativa, bandeja e 35 comandos
+        ├── lib.rs                     # Bootstrap Tauri, janela adaptativa, bandeja e 36 comandos
         ├── diagnostics.rs             # WMI, Registro e detecção real de ReBAR/SAM (cfgmgr32.dll)
         ├── tweaks.rs                  # 5 ajustes seguros do Windows + backup/reversão
         ├── games.rs                   # Detecção em 8 launchers + jogos manuais + inicialização nativa
         ├── metadata.rs                # Capas/banners/gêneros/estúdio/ano nativos (winhttp.dll)
-        ├── game_optimizer.rs          # Otimizador 1-clique hardware-aware (14 perfis + Unreal + iGPU) + backup
+        ├── game_optimizer.rs          # Otimizador 1-clique hardware-aware (21 perfis + Unreal + Antes/Depois) + backup
         ├── capture.rs                 # Monitoramento automático/manual + PresentMon stdout live + relay compartilhado
         ├── metrics.rs                 # Parser CSV PresentMon v1/v2, FPS in-game (médio/mín/máx), 1%/0,1% Low e stutters
         ├── telemetry.rs               # Coletor PDH (GPU 3D %, VRAM GB) + CPU % (fallback anti-cheat)
@@ -155,7 +159,7 @@ pnpm tauri dev
 # Checagem TypeScript + build de produção do frontend
 pnpm build
 
-# Rodar os testes unitários Rust (30 testes)
+# Rodar os testes unitários Rust (31 testes)
 cd src-tauri
 cargo test
 
@@ -170,13 +174,14 @@ pnpm tauri build
 
 ### Artefatos Gerados
 - **Executável standalone:** `src-tauri\target\release\vonryx.exe` (~8,2 MB)
-- **Instalador Windows (NSIS, Português BR):** `src-tauri\target\release\bundle\nsis\VONRYX_0.2.0_x64-setup.exe` (~3,35 MB)
-- **Assinatura Ed25519 (updater):** `src-tauri\target\release\bundle\nsis\VONRYX_0.2.0_x64-setup.exe.sig`
+- **Instalador Windows (NSIS, Português BR):** `src-tauri\target\release\bundle\nsis\VONRYX_0.3.0_x64-setup.exe` (~3,4 MB)
+- **Assinatura Ed25519 (updater):** `src-tauri\target\release\bundle\nsis\VONRYX_0.3.0_x64-setup.exe.sig`
 
 ---
 
 ## Documentação Adicional
-- [**Changelog (v0.2.2 / v0.2.1 / v0.2.0 / v0.1.0)**](CHANGELOG.md)
+- [**Landing Page Oficial (GitHub Pages)**](docs/index.html) (`https://holopocran.github.io/Vonryx/`)
+- [**Changelog (v0.3.0 / v0.2.2 / v0.2.1 / v0.2.0 / v0.1.0)**](CHANGELOG.md)
 - [**Arquitetura Técnica Completa**](docs/ARQUITETURA.md)
 - [**Histórico Consolidado, Decisões e Roadmap**](docs/HISTORICO_E_DECISOES.md)
 - [**Design Lab (Ícones, Animações, Overlays e Brand Kit)**](docs/design-lab/index.html)

@@ -635,7 +635,7 @@ impl Capture {
                 })
                 .and_then(metrics::from_reader);
 
-            let (metrics_final, auto_label) = match pm_res {
+            let (metrics_final, mut auto_label) = match pm_res {
                 Ok(mut m) if m.frames >= MIN_FRAMES => {
                     // Enriquece sessão normal do PresentMon com CPU % e pico de VRAM reais
                     if m.gpu_busy_pct.is_none() {
@@ -662,6 +662,12 @@ impl Capture {
                     }
                 }
             };
+
+            if auto_label.is_empty() {
+                if let Some(after_lbl) = crate::game_optimizer::take_pending_after_label(&a.game.id) {
+                    auto_label = after_lbl;
+                }
+            }
 
             let s = Session {
                 id: format!("{}-{}", chrono::Local::now().format("%Y%m%d%H%M%S"), a.pid),

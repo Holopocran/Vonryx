@@ -84,6 +84,9 @@ pub struct GameBackupMeta {
     pub applied_at: String,
     pub files: Vec<FileBackupEntry>,
     pub reg_entries: Vec<RegBackupEntry>,
+    /// Rótulo automático para a próxima sessão medida após otimizar (ex.: "Depois · Recomendado").
+    #[serde(default)]
+    pub pending_after_label: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -186,9 +189,12 @@ impl HwProfile {
 enum TargetFormat {
     IniSection,
     XmlValueAttr,
+    XmlTextTag,
     XmlCrimsonDesert,
     SpaceKv,
     QuotedSpaceKv,
+    ValveKv,
+    JsonCyberpunk,
     LuaTableCfg,
     RegistryHkcu(String),
 }
@@ -614,6 +620,123 @@ fn patch_quoted_space_kv(text: &str, key: &str, value: &str) -> String {
     lines.join(eol) + eol
 }
 
+fn read_xml_text_tag(text: &str, tag: &str) -> Option<String> {
+    let open = format!("<{tag}>");
+    let close = format!("</{tag}>");
+    let start = text.find(&open)? + open.len();
+    let end = text[start..].find(&close)?;
+    Some(text[start..start + end].trim().to_string())
+}
+
+fn patch_xml_text_tag(text: &str, tag: &str, value: &str) -> String {
+    let open = format!("<{tag}>");
+    let close = format!("</{tag}>");
+    if let Some(s) = text.find(&open) {
+        let val_start = s + open.len();
+        if let Some(end_rel) = text[val_start..].find(&close) {
+            return format!("{}{value}{}", &text[..val_start], &text[val_start + end_rel..]);
+        }
+    }
+    text.to_string()
+}
+
+fn read_valve_kv(text: &str, key: &str) -> Option<String> {
+    let needle = format!("\"{key}\"");
+    for line in text.lines() {
+        let t = line.trim();
+        if t.to_lowercase().starts_with(&needle.to_lowercase()) {
+            let rest = t[needle.len()..].trim();
+            if let Some(inner) = rest.strip_prefix('"').and_then(|r| r.strip_suffix('"')) {
+                return Some(inner.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn patch_valve_kv(text: &str, key: &str, value: &str) -> String {
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let needle_low = format!("\"{key}\"").to_lowercase();
+    let mut found = false;
+    let mut lines: Vec<String> = text
+        .lines()
+        .map(|line| {
+            let trimmed = line.trim();
+            if !found && trimmed.to_lowercase().starts_with(&needle_low) {
+                found = true;
+                let indent: String = line.chars().take_while(|c| c.is_whitespace()).collect();
+                return format!("{indent}\"{key}\"\t\t\"{value}\"");
+            }
+            line.to_string()
+        })
+        .collect();
+    if !found {
+        if let Some(pos) = lines.iter().rposition(|l| l.trim() == "}") {
+            lines.insert(pos, format!("\t\"{key}\"\t\t\"{value}\""));
+        } else {
+            lines.push(format!("\t\"{key}\"\t\t\"{value}\""));
+        }
+    }
+    lines.join(eol) + eol
+}
+
+fn read_cyberpunk_json(text: &str, key: &str) -> Option<String> {
+    let root: serde_json::Value = serde_json::from_str(text).ok()?;
+    for group in root.get("data")?.as_array()? {
+        if let Some(opts) = group.get("options").and_then(|o| o.as_array()) {
+            for opt in opts {
+                if opt.get("name").and_then(|n| n.as_str()).is_some_and(|n| n.eq_ignore_ascii_case(key)) {
+                    let v = opt.get("value")?;
+                    return Some(match v {
+                        serde_json::Value::String(s) => s.clone(),
+                        serde_json::Value::Bool(b) => b.to_string(),
+                        serde_json::Value::Number(n) => n.to_string(),
+                        _ => v.to_string(),
+                    });
+                }
+            }
+        }
+    }
+    None
+}
+
+fn patch_cyberpunk_json(text: &str, key: &str, value: &str) -> String {
+    let Ok(mut root) = serde_json::from_str::<serde_json::Value>(text) else {
+        return text.to_string();
+    };
+    if let Some(groups) = root.get_mut("data").and_then(|d| d.as_array_mut()) {
+        'outer: for group in groups {
+            if let Some(opts) = group.get_mut("options").and_then(|o| o.as_array_mut()) {
+                for opt in opts {
+                    if opt.get("name").and_then(|n| n.as_str()).is_some_and(|n| n.eq_ignore_ascii_case(key)) {
+                        if let Some(cur) = opt.get_mut("value") {
+                            match cur {
+                                serde_json::Value::Bool(_) => {
+                                    *cur = serde_json::Value::Bool(value.eq_ignore_ascii_case("true") || value == "1");
+                                }
+                                serde_json::Value::Number(_) => {
+                                    if let Ok(i) = value.parse::<i64>() {
+                                        *cur = serde_json::Value::Number(i.into());
+                                    } else if let Ok(f) = value.parse::<f64>() {
+                                        if let Some(num) = serde_json::Number::from_f64(f) {
+                                            *cur = serde_json::Value::Number(num);
+                                        }
+                                    }
+                                }
+                                _ => {
+                                    *cur = serde_json::Value::String(value.to_string());
+                                }
+                            }
+                        }
+                        break 'outer;
+                    }
+                }
+            }
+        }
+    }
+    serde_json::to_string_pretty(&root).unwrap_or_else(|_| text.to_string())
+}
+
 fn read_lua_cfg(text: &str, key: &str) -> Option<String> {
     let bracketed = format!("[\"{key}\"]");
     for line in text.lines() {
@@ -699,6 +822,75 @@ fn docs_dir() -> PathBuf {
 
 fn local_dir() -> PathBuf {
     std::env::var("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default()
+}
+
+fn roaming_dir() -> PathBuf {
+    std::env::var("APPDATA").map(PathBuf::from).unwrap_or_default()
+}
+
+fn newest_file(paths: Vec<PathBuf>) -> Option<PathBuf> {
+    paths
+        .into_iter()
+        .filter(|p| p.exists())
+        .max_by_key(|p| fs::metadata(p).and_then(|m| m.modified()).ok())
+}
+
+fn find_cs2_video() -> Option<PathBuf> {
+    let mut cands = Vec::new();
+    for base in [
+        PathBuf::from(r"C:\Program Files (x86)\Steam\userdata"),
+        PathBuf::from(r"C:\Program Files\Steam\userdata"),
+    ] {
+        if let Ok(rd) = fs::read_dir(&base) {
+            for e in rd.flatten() {
+                let p = e.path().join("730").join("local").join("cfg").join("cs2_video.txt");
+                if p.exists() {
+                    cands.push(p);
+                }
+            }
+        }
+    }
+    newest_file(cands)
+}
+
+fn find_valorant_config(local: &Path) -> Option<PathBuf> {
+    let cfg_root = local.join("VALORANT").join("Saved").join("Config");
+    let mut cands = Vec::new();
+    if let Ok(rd) = fs::read_dir(&cfg_root) {
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_lowercase();
+            if name == "crashreportclient" || name == "windows" {
+                continue;
+            }
+            for sub in ["WindowsClient", "Windows"] {
+                let p = e.path().join(sub).join("GameUserSettings.ini");
+                if p.exists() {
+                    cands.push(p);
+                }
+            }
+        }
+    }
+    newest_file(cands)
+}
+
+fn find_cod_config(docs: &Path) -> Option<PathBuf> {
+    let players = docs.join("Call of Duty").join("players");
+    let mut cands = Vec::new();
+    if let Ok(rd) = fs::read_dir(&players) {
+        for e in rd.flatten() {
+            let p = e.path();
+            if !p.is_file() {
+                continue;
+            }
+            let name = e.file_name().to_string_lossy().to_lowercase();
+            if (name.starts_with("s.1.0.cod") && name.ends_with(".txt0"))
+                || (name.starts_with("options.") && name.ends_with(".cst"))
+            {
+                cands.push(p);
+            }
+        }
+    }
+    newest_file(cands)
 }
 
 fn first_existing(paths: &[PathBuf]) -> Option<PathBuf> {
@@ -1246,7 +1438,255 @@ fn build_spec(game: &Game, preset: Preset, hw: &HwProfile) -> Option<GameSpec> {
         });
     }
 
-    // 15. Fallback genérico para qualquer jogo Unreal Engine (GameUserSettings.ini)
+    // 15. Counter-Strike 2 (cs2_video.txt — Valve KeyValues)
+    if n.contains("counter-strike 2") || n == "cs2" || n.contains("counter-strike") {
+        let p = find_cs2_video();
+        let low_gpu = hw.is_integrated_or_low_end();
+        let (msaa, shadow, shader, particle, ao, hdr) = if low_gpu {
+            ("0", "0", "0", "0", "0", "0")
+        } else {
+            match preset {
+                Preset::Fps => ("2", "1", "0", "0", "0", "0"),
+                Preset::Quality => ("4", "2", "1", "1", "2", "1"),
+                Preset::Recommended => ("2", "2", "0", "0", "1", "1"),
+            }
+        };
+        let reflex = if hw.is_nvidia() { "1" } else { "0" };
+        return Some(GameSpec {
+            primary_path: p,
+            secondary_path: None,
+            format: TargetFormat::ValveKv,
+            summary: if low_gpu {
+                "Preset competitivo leve para GPU integrada/baixa VRAM: desativa MSAA/AO/HDR e reduz sombras/partículas para maximizar 1% Low no CS2.".into()
+            } else {
+                "Preset competitivo CS2: V-Sync desligado, Reflex ativo (NVIDIA), sombras calibradas para visibilidade tática e 1% Low estável.".into()
+            },
+            rules: vec![
+                rule("", "setting.mat_vsync", "V-Sync", "0", DisplayKind::OnOff01, "Elimina input lag em partidas competitivas"),
+                rule("", "setting.r_low_latency", "NVIDIA Reflex / Baixa Latência", reflex, DisplayKind::OnOff01, if hw.is_nvidia() { "Reduz latência de clique para tela" } else { "Desligado fora de GPUs NVIDIA" }),
+                rule("", "setting.msaa_samples", "Antisserrilhamento MSAA", msaa, DisplayKind::Raw, "MSAA 2x/0x dá salto enorme de FPS sem perder nitidez de mira"),
+                rule("", "setting.csm_max_shadow_dist_override", "Qualidade de Sombras", shadow, DisplayKind::Tier03, "Mantém sombras competitivas sem derrubar o 1% Low"),
+                rule("", "setting.shaderquality", "Detalhe de Shaders", shader, DisplayKind::Tier03, "Reduz peso de fumaças e molotovs"),
+                rule("", "setting.r_particle_global_detail", "Detalhe de Partículas", particle, DisplayKind::Tier03, "Evita quedas de FPS dentro de smokes e explosões"),
+                rule("", "setting.r_aoproxy_enable", "Oclusão de Ambiente", ao, DisplayKind::Tier03, "Alto custo em GPU com pouco impacto competitivo"),
+                rule("", "setting.r_csgo_hdr_mode", "HDR / Qualidade", hdr, DisplayKind::OnOff01, "Modo Desempenho reduz custo de pós-processamento"),
+            ],
+        });
+    }
+
+    // 16. Valorant (GameUserSettings.ini)
+    if n.contains("valorant") {
+        let p = find_valorant_config(&local);
+        let low_gpu = hw.is_integrated_or_low_end();
+        let (mat, tex, det, ui, bloom) = if low_gpu {
+            ("0", "0", "0", "0", "False")
+        } else {
+            match preset {
+                Preset::Fps => ("0", "0", "0", "0", "False"),
+                Preset::Quality => ("2", "2", "2", "1", "True"),
+                Preset::Recommended => ("0", "1", "0", "0", "False"),
+            }
+        };
+        return Some(GameSpec {
+            primary_path: p,
+            secondary_path: None,
+            format: TargetFormat::IniSection,
+            summary: "Preset competitivo Valorant: V-Sync desligado, Bloom/Vinheta removidos e qualidade de material/detalhes otimizada para latência mínima.".into(),
+            rules: vec![
+                rule("/Script/ShooterGame.ShooterGameUserSettings", "bUseVSync", "V-Sync", "False", DisplayKind::OnOffBool, "Elimina atraso de resposta"),
+                rule("ScalabilityGroups", "sg.ShadowQuality", "Sombras", "0", DisplayKind::Tier03, "Gera mais clareza visual e maior 1% Low"),
+                rule("ScalabilityGroups", "sg.EffectsQuality", "Qualidade de Materiais/Efeitos", mat, DisplayKind::Tier03, "Evita quedas em habilidades simultâneas"),
+                rule("ScalabilityGroups", "sg.TextureQuality", "Qualidade de Texturas", tex, DisplayKind::Tier03, "Ajustado à VRAM disponível"),
+                rule("ScalabilityGroups", "sg.ViewDistanceQuality", "Qualidade de Detalhes", det, DisplayKind::Tier03, "Reduz geometria secundária desnecessária"),
+                rule("ScalabilityGroups", "sg.PostProcessQuality", "Pós-processamento / UI", ui, DisplayKind::Tier03, "Imagem mais limpa em trocas rápidas"),
+                rule("/Script/ShooterGame.ShooterGameUserSettings", "bUseBloom", "Bloom", bloom, DisplayKind::OnOffBool, "Remove brilho excessivo em habilidades"),
+            ],
+        });
+    }
+
+    // 17. Fortnite (GameUserSettings.ini)
+    if n.contains("fortnite") {
+        let p = Some(local.join("FortniteGame").join("Saved").join("Config").join("WindowsClient").join("GameUserSettings.ini"));
+        let low_gpu = hw.is_integrated_or_low_end();
+        let (shadow, effects, view, pp, grass) = if low_gpu {
+            ("0", "0", "0", "0", "False")
+        } else {
+            match preset {
+                Preset::Fps => ("0", "0", "1", "0", "False"),
+                Preset::Quality => ("2", "2", "3", "2", "True"),
+                Preset::Recommended => ("0", "1", "2", "0", "False"),
+            }
+        };
+        let mut rules = vec![
+            rule("/Script/FortniteGame.FortGameUserSettings", "bUseVSync", "V-Sync", "False", DisplayKind::OnOffBool, "Remove trava artificial e reduz input lag"),
+            rule("/Script/FortniteGame.FortGameUserSettings", "bMotionBlur", "Motion Blur", "False", DisplayKind::OnOffBool, "Mira mais nítida em giros rápidos"),
+            rule("/Script/FortniteGame.FortGameUserSettings", "bShowGrass", "Grama", grass, DisplayKind::OnOffBool, "Aumenta FPS e melhora visibilidade de oponentes"),
+            rule("ScalabilityGroups", "sg.ShadowQuality", "Sombras", shadow, DisplayKind::Tier03, "Desligar sombras gera o maior salto de FPS no Fortnite"),
+            rule("ScalabilityGroups", "sg.EffectsQuality", "Efeitos", effects, DisplayKind::Tier03, "Evita engasgos em construções e explosões"),
+            rule("ScalabilityGroups", "sg.ViewDistanceQuality", "Distância de Visão", view, DisplayKind::Tier03, "Equilibra renderização à distância com CPU/GPU"),
+            rule("ScalabilityGroups", "sg.PostProcessQuality", "Pós-processamento", pp, DisplayKind::Tier03, "Reduz carga de GPU sem perder nitidez"),
+        ];
+        if low_gpu {
+            rules.push(rule("/Script/FortniteGame.FortGameUserSettings", "ResolutionSizeX", "Largura da Resolução", "1280", DisplayKind::Raw, "720p em GPU integrada dobra a fluidez"));
+            rules.push(rule("/Script/FortniteGame.FortGameUserSettings", "ResolutionSizeY", "Altura da Resolução", "720", DisplayKind::Raw, "Escala 720p ideal para iGPU"));
+        }
+        return Some(GameSpec {
+            primary_path: p,
+            secondary_path: None,
+            format: TargetFormat::IniSection,
+            summary: if low_gpu {
+                "Preset Fortnite para GPU integrada: 720p, sombras/grama/motion blur desligados e efeitos no mínimo para manter 1% Low estável.".into()
+            } else {
+                "Preset competitivo Fortnite: desliga V-Sync, Motion Blur, Sombras e Grama mantendo distância de visão equilibrada.".into()
+            },
+            rules,
+        });
+    }
+
+    // 18. Red Dead Redemption 2 (system.xml — XmlValueAttr)
+    if n.contains("red dead redemption 2") || n.contains("rdr2") {
+        let p = Some(docs.join("Rockstar Games").join("Red Dead Redemption 2").join("Settings").join("system.xml"));
+        let low_gpu = hw.is_integrated_or_low_end();
+        let (vol, shadow, water, taa, fsr2) = if low_gpu {
+            ("0", "0", "0", "1", "true")
+        } else {
+            match preset {
+                Preset::Fps => ("0", "1", "0", "1", "true"),
+                Preset::Quality => ("2", "2", "2", "2", "false"),
+                Preset::Recommended => ("1", "2", "1", "2", "true"),
+            }
+        };
+        let mut rules = vec![
+            rule("", "vsync", "V-Sync", "0", DisplayKind::OnOff01, "Evita trava na metade dos Hz"),
+            rule("", "tripleBuffered", "Buffer Triplo", "false", DisplayKind::OnOffBool, "Reduz latência de quadros"),
+            rule("", "volumetricsQuality", "Qualidade Volumétrica", vol, DisplayKind::Tier03, "Iluminação/névoa volumétrica é o ajuste mais pesado do RDR2"),
+            rule("", "shadowSoftShadows", "Sombras Suaves", shadow, DisplayKind::Tier03, "Mantém sombras naturais economizando bastante GPU"),
+            rule("", "waterRefractionQuality", "Física/Refração da Água", water, DisplayKind::Tier03, "Evita quedas bruscas perto de rios e lagos"),
+            rule("", "taa", "TAA", taa, DisplayKind::Tier03, "Suaviza folhagem sem borramento excessivo"),
+            rule("", "fsr2Enabled", "AMD FSR 2", fsr2, DisplayKind::OnOffBool, "Aumenta bastante o FPS preservando nitidez em 1080p/1440p"),
+        ];
+        if low_gpu {
+            rules.push(rule("", "screenWidth", "Largura da Resolução", "1280", DisplayKind::Raw, "720p reduz carga gráfica em GPU integrada"));
+            rules.push(rule("", "screenHeight", "Altura da Resolução", "720", DisplayKind::Raw, "720p mantém fluidez jogável no RDR2"));
+        }
+        return Some(GameSpec {
+            primary_path: p,
+            secondary_path: None,
+            format: TargetFormat::XmlValueAttr,
+            summary: "Calibra Volumétricos, Água e Sombras Suaves (os maiores vilões de FPS no RDR2), desliga V-Sync e ativa FSR 2.".into(),
+            rules,
+        });
+    }
+
+    // 19. Cyberpunk 2077 (UserSettings.json — JsonCyberpunk)
+    if n.contains("cyberpunk 2077") || n.contains("cyberpunk") {
+        let p = Some(local.join("CD Projekt Red").join("Cyberpunk 2077").join("UserSettings.json"));
+        let low_gpu = hw.is_integrated_or_low_end();
+        let (fog, clouds, shadows, crowd) = if low_gpu {
+            ("Low", "Off", "Low", "Low")
+        } else {
+            match preset {
+                Preset::Fps => ("Low", "Medium", "Low", "Low"),
+                Preset::Quality => ("High", "High", "High", "High"),
+                Preset::Recommended => ("Medium", "Medium", "Medium", "Medium"),
+            }
+        };
+        let upscaler = if hw.is_nvidia() && !low_gpu {
+            "DLSS"
+        } else if hw.is_intel() && !low_gpu {
+            "XeSS"
+        } else {
+            "FSR21"
+        };
+        let mut rules = vec![
+            rule("", "VSync", "V-Sync", "false", DisplayKind::OnOffBool, "Evita trava artificial de quadros"),
+            rule("", "MotionBlur", "Motion Blur", "Off", DisplayKind::OnOffText, "Imagem mais limpa em combate e direção"),
+            rule("", "FilmGrain", "Granulação de Filme", "false", DisplayKind::OnOffBool, "Remove ruído artificial na imagem"),
+            rule("", "VolumetricFogResolution", "Resolução de Névoa Volumétrica", fog, DisplayKind::Raw, "Maior ganho de FPS em Night City sem perder atmosfera"),
+            rule("", "VolumetricCloudsQuality", "Nuvens Volumétricas", clouds, DisplayKind::Raw, "Economiza GPU mantendo o céu limpo"),
+            rule("", "CascadedShadowsResolution", "Sombras em Cascata", shadows, DisplayKind::Raw, "Melhora estabilidade do 1% Low na cidade"),
+            rule("", "CrowdDensity", "Densidade de Multidões", crowd, DisplayKind::Raw, "Alivia gargalo de CPU em áreas densas"),
+            rule("", "ResolutionScaling", "Upscaling", upscaler, DisplayKind::Raw, "Usa o upscaler ideal para sua GPU"),
+        ];
+        if low_gpu {
+            rules.push(rule("", "Resolution", "Resolução", "1280x720", DisplayKind::Raw, "720p com FSR 2 viabiliza gameplay fluida em iGPU"));
+        }
+        return Some(GameSpec {
+            primary_path: p,
+            secondary_path: None,
+            format: TargetFormat::JsonCyberpunk,
+            summary: "Ajusta Névoa/Nuvens Volumétricas, Multidões e Upscaling (DLSS/FSR/XeSS) no UserSettings.json de Night City.".into(),
+            rules,
+        });
+    }
+
+    // 20. Elden Ring (GraphicsConfig.xml — XmlTextTag)
+    if n.contains("elden ring") {
+        let p = Some(roaming_dir().join("EldenRing").join("GraphicsConfig.xml"));
+        let low_gpu = hw.is_integrated_or_low_end();
+        let (shadow, vol, grass, ssao) = if low_gpu {
+            ("LOW", "LOW", "LOW", "OFF")
+        } else {
+            match preset {
+                Preset::Fps => ("MEDIUM", "LOW", "MEDIUM", "LOW"),
+                Preset::Quality => ("HIGH", "HIGH", "HIGH", "HIGH"),
+                Preset::Recommended => ("HIGH", "MEDIUM", "HIGH", "MEDIUM"),
+            }
+        };
+        let mut rules = vec![
+            rule("", "RayTracingQuality", "Ray Tracing", "OFF", DisplayKind::Raw, "Ray Tracing no Elden Ring derruba 1% Low sem ganho proporcional"),
+            rule("", "ShadowQuality", "Qualidade das Sombras", shadow, DisplayKind::Raw, "Evita quedas em áreas abertas como Limgrave/Altus"),
+            rule("", "VolumetricEffectQuality", "Efeitos Volumétricos", vol, DisplayKind::Raw, "Névoa volumétrica pesa muito em chefes e áreas abertas"),
+            rule("", "GrassQuality", "Qualidade da Grama", grass, DisplayKind::Raw, "Mantém 60 FPS travados em campos extensos"),
+            rule("", "SSAO", "Oclusão de Ambiente (SSAO)", ssao, DisplayKind::Raw, "Reduz custo em GPU"),
+            rule("", "MotionBlur", "Motion Blur", "OFF", DisplayKind::Raw, "Mais nitidez em esquivas e combates"),
+            rule("", "DepthOfField", "Profundidade de Campo", "OFF", DisplayKind::Raw, "Imagem mais limpa à distância"),
+        ];
+        if low_gpu {
+            rules.push(rule("", "ScreenWidth", "Largura da Resolução", "1280", DisplayKind::Raw, "720p em GPU integrada evita quedas abaixo de 30 FPS"));
+            rules.push(rule("", "ScreenHeight", "Altura da Resolução", "720", DisplayKind::Raw, "720p mantém estabilidade de combate"));
+        }
+        return Some(GameSpec {
+            primary_path: p,
+            secondary_path: None,
+            format: TargetFormat::XmlTextTag,
+            summary: "Desliga Ray Tracing e Motion Blur e calibra Sombras, Grama e Volumétricos para travar 60 FPS estáveis nas Terras Intermédias.".into(),
+            rules,
+        });
+    }
+
+    // 21. Call of Duty / Warzone (s.1.0.cod*.txt0 / options.*.cst — SpaceKv)
+    if n.contains("call of duty") || n.contains("warzone") || n.contains("black ops") || n.contains("modern warfare") {
+        let p = find_cod_config(&docs);
+        let low_gpu = hw.is_integrated_or_low_end();
+        let (shadow, vol, render_scale) = if low_gpu {
+            ("\"Very Low\"", "\"Low\"", "0.75")
+        } else {
+            match preset {
+                Preset::Fps => ("\"Low\"", "\"Low\"", "1.00"),
+                Preset::Quality => ("\"High\"", "\"High\"", "1.00"),
+                Preset::Recommended => ("\"Normal\"", "\"Low\"", "1.00"),
+            }
+        };
+        let reflex = if hw.is_nvidia() { "\"On + Boost\"" } else { "\"Off\"" };
+        return Some(GameSpec {
+            primary_path: p,
+            secondary_path: None,
+            format: TargetFormat::SpaceKv,
+            summary: "Preset competitivo Call of Duty / Warzone: V-Sync e Motion Blur desligados, Reflex ativo (NVIDIA) e sombras/volumétricos otimizados.".into(),
+            rules: vec![
+                rule("", "VSync:", "V-Sync", "\"false\"", DisplayKind::QuotedRaw, "Remove latência em trocas de tiro"),
+                rule("", "WorldMotionBlur:", "Motion Blur de Mundo", "\"false\"", DisplayKind::QuotedRaw, "Clareza máxima ao girar a câmera"),
+                rule("", "WeaponMotionBlur:", "Motion Blur de Arma", "\"false\"", DisplayKind::QuotedRaw, "Mira mais limpa"),
+                rule("", "NvidiaReflex:", "NVIDIA Reflex", reflex, DisplayKind::QuotedRaw, "Reduz atraso da fila de renderização"),
+                rule("", "ShadowMapResolution:", "Resolução de Sombras", shadow, DisplayKind::QuotedRaw, "Grande ganho de FPS em mapas grandes"),
+                rule("", "VolumetricQuality:", "Qualidade Volumétrica", vol, DisplayKind::QuotedRaw, "Evita quedas em fumaça e iluminação dinâmica"),
+                rule("", "ResolutionMultiplier:", "Escala de Renderização", render_scale, DisplayKind::Raw, if low_gpu { "Escala 75% garante fluidez em GPU integrada" } else { "Nitidez nativa 100%" }),
+            ],
+        });
+    }
+
+    // 22. Fallback genérico para qualquer jogo Unreal Engine (GameUserSettings.ini)
     if let Some(ue_ini) = find_unreal_config(game, &local) {
         let low_gpu = hw.is_integrated_or_low_end();
         let (sg_shadow, sg_effects, sg_foliage, sg_pp) = if low_gpu {
@@ -1393,6 +1833,16 @@ pub fn load_backup_meta(game_id: &str) -> Option<GameBackupMeta> {
     serde_json::from_str(&fs::read_to_string(p).ok()?).ok()
 }
 
+/// Consome o rótulo automático pendente ("Depois · <Perfil>") quando a 1ª sessão pós-otimização é salva.
+pub fn take_pending_after_label(game_id: &str) -> Option<String> {
+    let mut meta = load_backup_meta(game_id)?;
+    let lbl = meta.pending_after_label.take()?;
+    if let Ok(json) = serde_json::to_string_pretty(&meta) {
+        let _ = write_atomic(&backup_dir_for(game_id).join("backup.json"), &json);
+    }
+    Some(lbl)
+}
+
 pub fn list_optimized_game_ids() -> Vec<String> {
     let root = store::dir("game_backups");
     let Ok(rd) = fs::read_dir(root) else {
@@ -1478,9 +1928,12 @@ fn evaluate_spec(game: &Game, spec: &GameSpec, preset: Preset, hw: &HwProfile, s
             match &spec.format {
                 TargetFormat::IniSection => read_ini_key(&primary_text, r.section, r.key),
                 TargetFormat::XmlValueAttr => read_xml_value_attr(&primary_text, r.key),
+                TargetFormat::XmlTextTag => read_xml_text_tag(&primary_text, r.key),
                 TargetFormat::XmlCrimsonDesert => read_crimson_xml(&primary_text, r.key, r.section),
                 TargetFormat::SpaceKv => read_space_kv(&primary_text, r.key),
                 TargetFormat::QuotedSpaceKv => read_quoted_space_kv(&primary_text, r.key),
+                TargetFormat::ValveKv => read_valve_kv(&primary_text, r.key),
+                TargetFormat::JsonCyberpunk => read_cyberpunk_json(&primary_text, r.key),
                 TargetFormat::LuaTableCfg => read_lua_cfg(&primary_text, r.key),
                 TargetFormat::RegistryHkcu(reg_path) => read_hkcu_dword(reg_path, r.key),
             }
@@ -1624,9 +2077,12 @@ pub fn apply_optimization(game: &Game, preset_str: &str, sessions: &[Session]) -
                 primary_text = match &spec.format {
                     TargetFormat::IniSection => patch_ini_key(&primary_text, r.section, r.key, &r.target_raw),
                     TargetFormat::XmlValueAttr => patch_xml_value_attr(&primary_text, r.key, &r.target_raw),
+                    TargetFormat::XmlTextTag => patch_xml_text_tag(&primary_text, r.key, &r.target_raw),
                     TargetFormat::XmlCrimsonDesert => patch_crimson_xml(&primary_text, r.key, r.section, &r.target_raw),
                     TargetFormat::SpaceKv => patch_space_kv(&primary_text, r.key, &r.target_raw),
                     TargetFormat::QuotedSpaceKv => patch_quoted_space_kv(&primary_text, r.key, &r.target_raw),
+                    TargetFormat::ValveKv => patch_valve_kv(&primary_text, r.key, &r.target_raw),
+                    TargetFormat::JsonCyberpunk => patch_cyberpunk_json(&primary_text, r.key, &r.target_raw),
                     TargetFormat::LuaTableCfg => patch_lua_cfg(&primary_text, r.key, &r.target_raw),
                     TargetFormat::RegistryHkcu(_) => primary_text,
                 };
@@ -1662,11 +2118,21 @@ pub fn apply_optimization(game: &Game, preset_str: &str, sessions: &[Session]) -
         }
     }
 
+    // Fluxo automático "Antes → Depois": rotula a última sessão sem rótulo como "Antes" e
+    // prepara o rótulo "Depois · <Perfil>" para a próxima sessão medida deste jogo.
+    if let Some(latest) = sessions.iter().max_by(|a, b| a.started_at.cmp(&b.started_at)) {
+        if latest.label.trim().is_empty() {
+            let _ = store::set_session_label(&latest.id, "Antes");
+        }
+    }
+    let after_lbl = Some(format!("Depois · {}", preset.label_pt()));
+
     let now = chrono::Local::now().to_rfc3339();
     let meta = match existing_backup {
         Some(mut prev) => {
             prev.applied_preset = preset.as_str().into();
             prev.applied_at = now;
+            prev.pending_after_label = after_lbl;
             prev
         }
         None => GameBackupMeta {
@@ -1676,6 +2142,7 @@ pub fn apply_optimization(game: &Game, preset_str: &str, sessions: &[Session]) -
             applied_at: now,
             files: new_files,
             reg_entries: new_regs,
+            pending_after_label: after_lbl,
         },
     };
     let meta_json = serde_json::to_string_pretty(&meta).map_err(|e| e.to_string())?;
@@ -1685,9 +2152,10 @@ pub fn apply_optimization(game: &Game, preset_str: &str, sessions: &[Session]) -
     Ok(GameOptimizeOutcome {
         plan,
         message: format!(
-            "Perfil '{}' aplicado em {} com backup do arquivo original salvo!",
+            "Perfil '{}' aplicado em {}! A próxima sessão medida será marcada automaticamente como 'Depois · {}'.",
             preset.label_pt(),
-            game.name
+            game.name,
+            preset.label_pt()
         ),
     })
 }
@@ -1831,5 +2299,25 @@ mod tests {
         assert_eq!(val("FSR2Quality"), Some("4"));
         let lim = spec.rules.iter().find(|r| r.key == "LimitFPS").unwrap();
         assert_eq!(lim.section, "Engine");
+    }
+
+    #[test]
+    fn patches_valve_kv_xml_text_and_cyberpunk_json() {
+        let vkv = "\"video.cfg\"\n{\n\t\"setting.mat_vsync\"\t\t\"1\"\n\t\"setting.msaa_samples\"\t\t\"4\"\n}\n";
+        let vkv2 = patch_valve_kv(vkv, "setting.mat_vsync", "0");
+        let vkv3 = patch_valve_kv(&vkv2, "setting.r_low_latency", "1");
+        assert_eq!(read_valve_kv(&vkv3, "setting.mat_vsync").as_deref(), Some("0"));
+        assert_eq!(read_valve_kv(&vkv3, "setting.r_low_latency").as_deref(), Some("1"));
+
+        let er = "<config>\n  <ShadowQuality>HIGH</ShadowQuality>\n  <RayTracingQuality>HIGH</RayTracingQuality>\n</config>\n";
+        let er2 = patch_xml_text_tag(er, "RayTracingQuality", "OFF");
+        assert_eq!(read_xml_text_tag(&er2, "RayTracingQuality").as_deref(), Some("OFF"));
+        assert_eq!(read_xml_text_tag(&er2, "ShadowQuality").as_deref(), Some("HIGH"));
+
+        let cp = r#"{"data":[{"group_name":"/graphics/basic","options":[{"name":"VSync","value":true},{"name":"CrowdDensity","value":"High"}]}]}"#;
+        let cp2 = patch_cyberpunk_json(cp, "VSync", "false");
+        let cp3 = patch_cyberpunk_json(&cp2, "CrowdDensity", "Medium");
+        assert_eq!(read_cyberpunk_json(&cp3, "VSync").as_deref(), Some("false"));
+        assert_eq!(read_cyberpunk_json(&cp3, "CrowdDensity").as_deref(), Some("Medium"));
     }
 }

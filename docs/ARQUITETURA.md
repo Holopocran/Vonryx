@@ -1,6 +1,6 @@
 # VONRYX — Arquitetura Técnica
 
-Documento de referência técnica da versão **`0.2.2`** em `C:\Dev\VONRYX`.
+Documento de referência técnica da versão **`0.3.0`** em `C:\Dev\VONRYX`.
 
 ---
 
@@ -28,13 +28,13 @@ Mantido deliberadamente enxuto (**10 crates** diretos) — rede HTTP de metadado
 | Módulo | Responsabilidade |
 | :--- | :--- |
 | `main.rs` | Ponto de entrada Windows (`#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]`), delega para `vonryx_lib::run()`. |
-| `lib.rs` | Inicialização do Tauri, single-instance, redimensionamento adaptativo (`1460×780` em monitores ultrawide `aspect >= 2.0` vs. `1240×780` em 16:9), ícone na bandeja, disparo dos monitores e auto-update em background e registro dos **35 comandos IPC**. |
+| `lib.rs` | Inicialização do Tauri, single-instance, redimensionamento adaptativo (`1460×780` em monitores ultrawide `aspect >= 2.0` vs. `1240×780` em 16:9), ícone na bandeja, disparo dos monitores e auto-update em background e registro dos **36 comandos IPC**. |
 | `single_instance.rs` | Mutex/Evento nomeado `Local\VONRYX_SHOW_WINDOW` com SDDL `"D:(A;;GA;;;AU)S:(ML;;NW;;;ME)"` + `AllowSetForegroundWindow(ASFW_ANY)` para que cliques não elevados no atalho acordem uma instância já aberta elevada na bandeja sem colidir o perfil do WebView2. |
 | `diagnostics.rs` | Coleta hardware (CPU, GPU, VRAM real via Registro, RAM por pente + velocidade nominal via part number, placa-mãe, BIOS, SO, discos físicos distinguindo `BusType == 7` como USB e volumes) + 12 verificações com nota `0–100`. Usa `cfgmgr32.dll` (`CM_Locate_DevNodeW` + `CM_Get_First_Log_Conf(ALLOC_LOG_CONF)` + `ResType_MemLarge`) para ler a janela PCIe BAR real da GPU. |
 | `tweaks.rs` | Aplica e reverte os **5 ajustes seguros do Windows** (`power_plan`, `game_mode`, `game_dvr`, `hags`, `refresh`). Usa `powercfg`, `winreg` (com UAC sob demanda para `HKLM` quando não elevado) e `user32.dll` (`EnumDisplaySettingsW` + `ChangeDisplaySettingsW` com `CDS_TEST` antes de `CDS_UPDATEREGISTRY`). Salva backup imutável em `tweaks_backup.json`. |
 | `games.rs` | Detecta jogos instalados em **8 launchers** (Steam VDF ignorando SDK/Spacewar `480`, Epic Manifests, Ubisoft Connect Registro, GOG Registro, Rockstar Registro, Xbox `XboxGames`, EA app Registro, Battle.net) + jogos customizados (`custom_games.json`) + inicialização nativa por protocolo do launcher ou executável (`launch_game`). |
 | `metadata.rs` | Enriquecimento nativo via `winhttp.dll`: Steam `IStoreBrowseService/GetItems/v1/` (capas 2x com hash + banners `hero_url` de jogos 2025/2026), Steam `appdetails` (PT-BR), Steam `storesearch` com filtro de similaridade de tokens (`>= 0.65`), GOG v2 API (`api.gog.com/v2/games/{id}`) e validação `HEAD` (`Content-Length >= 5000` para descartar placeholders cinza da Steam). Cache `schema_v = 2` em `metadata_cache.json`. |
-| `game_optimizer.rs` | Motor de otimização por jogo com **7 formatos de parser/patcher** (`IniSection`, `XmlValueAttr`, `XmlCrimsonDesert`, `SpaceKv`, `QuotedSpaceKv`, `LuaTableCfg`, `RegistryHkcu`), **14 perfis dedicados + detector genérico Unreal Engine (`GameUserSettings.ini`)**, detecção de iGPU/pouca VRAM (`HwProfile::is_integrated_or_low_end` / `supports_frame_gen`), escala de resolução 720p/900p quando necessário, 3 presets (`quality`, `recommended`, `fps`), guarda de processo ativo, backup byte-a-byte em `game_backups/<id>/` e dicas por telemetria. |
+| `game_optimizer.rs` | Motor de otimização por jogo com **10 formatos de parser/patcher** (`IniSection`, `XmlValueAttr`, `XmlTextTag`, `XmlCrimsonDesert`, `ValveKv`, `JsonCyberpunk`, `SpaceKv`, `QuotedSpaceKv`, `LuaTableCfg`, `RegistryHkcu`), **21 perfis dedicados + detector genérico Unreal Engine (`GameUserSettings.ini`)**, detecção de iGPU/pouca VRAM (`HwProfile::is_integrated_or_low_end` / `supports_frame_gen`), escala de resolução 720p/900p quando necessário, 3 presets (`quality`, `recommended`, `fps`), fluxo automático `Antes → Depois · <Perfil>` (`pending_after_label` consumido em `capture.rs::finish`), guarda de processo ativo, backup byte-a-byte em `game_backups/<id>/` e dicas por telemetria. |
 | `capture.rs` | Loop leve de 3 s monitorando processos (`> 400 MB` RAM em auto-monitor ou `> 64 MB` quando aberto via **Jogar e medir**, com intenção explícita `LaunchMode::Measure` / `NoMeasure`). Elevado: executa PresentMon 2.6.0 com `--output_stdout` alimentando CSV e `LiveTracker` em memória. Não-elevado: lança helper PowerShell elevado com `--output_stdout` gravando o CSV com `FileShare.ReadWrite \| Delete` (zero lock exclusivo para o overlay) e encerramento limpo via arquivo `.stop` / `.done`. Integra `SysSampler` em paralelo para fallback anti-cheat. |
 | `metrics.rs` | Parser de CSV PresentMon v1/v2 (agrupa por `SwapChainAddress` e escolhe o swapchain principal), calcula `gameplay_avg_fps` / `min_fps` / `max_fps` filtrando picos de telas de carregamento e menus 2D pela mediana, 1% Low, 0,1% Low, frametime médio/P99, stutters (`ft > 2.5 * mediana && ft > 25 ms`), gargalo (`GPU`/`CPU`/`Indefinido`) e linha do tempo reduzida a até 600 pontos. |
 | `telemetry.rs` | Coletor de sistema zero-injeção via Windows PDH (`PdhAddEnglishCounterW` em `\GPU Engine(*engtype_3D)\Utilization Percentage` e `\GPU Adapter Memory(*)\Dedicated Usage`, reabrindo a cada ~30s para novos contextos 3D) + `sysinfo` CPU global. Gera `Metrics` em modo anti-cheat (`avg_fps == 0.0`, `gpu_busy_pct`, `cpu_avg_pct`, `vram_max_gb`, timeline de GPU %). |
@@ -58,7 +58,7 @@ Mantido deliberadamente enxuto (**10 crates** diretos) — rede HTTP de metadado
 | **Captura & Sessões** | `capture_status`, `start_capture`, `stop_capture`, `list_sessions`, `delete_session`, `label_session` |
 | **Overlay** | `overlay_runtime`, `set_overlay_preview`, `trigger_overlay_stutter` |
 | **Atualizações** | `get_update_status`, `check_for_updates`, `install_pending_update` |
-| **Configuração & Relatório** | `get_config`, `set_config`, `generate_report`, `open_data_folder`, `get_autostart`, `set_autostart` |
+| **Configuração & Relatório** | `get_config`, `set_config`, `generate_report`, `save_share_card`, `open_data_folder`, `get_autostart`, `set_autostart` |
 
 ### Eventos Emitidos do Backend para o Frontend
 - `capture-status` — Estado da gravação (ativo, jogo, tempo, elevado, modo anti-cheat)
@@ -88,6 +88,7 @@ Mantido deliberadamente enxuto (**10 crates** diretos) — rede HTTP de metadado
 ├── sessions\
 │   └── <session_id>.json        # Sessões salvas com métricas completas (in-game avg/min/max) e timeline
 ├── captures\                    # CSVs temporários do PresentMon e scripts relay (apagados após processamento)
+├── cards\                       # Cards PNG 1200×675 compartilháveis gerados via "Compartilhar card"
 └── reports\
     └── VONRYX_Relatorio.html    # Showcase HTML interativo gerado pelo botão "Gerar minha página"
 ```

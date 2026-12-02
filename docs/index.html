@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="purple-orange">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>VONRYX — Diagnóstico de PC, Telemetria de FPS &amp; Otimizador 1-Clique</title>
+<meta name="description" content="App open-source para Windows 10/11: diagnóstico de PC (0–100), telemetria real PresentMon anti-cheat safe, overlay em 5 estilos, otimizador 1-clique por jogo e atualizações automáticas." />
+<meta property="og:title" content="VONRYX — Telemetria de FPS &amp; Otimizador 1-Clique para Windows" />
+<meta property="og:description" content="Diagnóstico Raio-X, FPS in-game real (sem injeção de DLL), 5 overlays e otimização automática para seus jogos." />
+<meta property="og:image" content="https://holopocran.github.io/Vonryx/design-lab/brand-kit/vonryx-motion-freeze.jpg" />
+<link rel="icon" type="image/png" href="design-lab/icones/04-roxo-laranja/preview-64.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #07050c; --bg2: #0e0b16; --panel: #141022; --panel2: #1c1630;
+    --line: #2a2142; --line-hi: #44366b;
+    --txt: #f2effa; --mut: #9a91b3;
+    --pri: #a855f7; --pri-rgb: 168, 85, 247; --pri-tint: #e9d5ff;
+    --sec: #ff7a18; --sec-rgb: 255, 122, 24; --sec-tint: #ffd7b5;
+    --grn: #22c55e;
+    --display: "Chakra Petch", "Segoe UI", sans-serif;
+    --sans: Inter, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", Consolas, monospace;
+    --ease: 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  [data-theme="crimson-cyan"] {
+    --bg: #06070c; --bg2: #0a0d15; --panel: #0f1420; --panel2: #151c2c;
+    --line: #222e46; --line-hi: #384866;
+    --txt: #f1f5f9; --mut: #8e9cb2;
+    --pri: #ff2d55; --pri-rgb: 255, 45, 85; --pri-tint: #fecdd3;
+    --sec: #22d3ee; --sec-rgb: 34, 211, 238; --sec-tint: #cffafe;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    position: relative; background: var(--bg); color: var(--txt);
+    font: 15px/1.6 var(--sans); min-height: 100vh; overflow-x: hidden;
+    transition: background-color var(--ease), color var(--ease);
+  }
+  body::before, body::after {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    transition: opacity var(--ease);
+  }
+  body::before {
+    background:
+      radial-gradient(980px 500px at 15% -6%, rgba(168, 85, 247, 0.2), transparent 64%),
+      radial-gradient(820px 420px at 88% 6%, rgba(255, 122, 24, 0.14), transparent 64%);
+    opacity: 1;
+  }
+  body::after {
+    background:
+      radial-gradient(980px 500px at 15% -6%, rgba(255, 45, 85, 0.2), transparent 64%),
+      radial-gradient(820px 420px at 88% 6%, rgba(34, 211, 238, 0.14), transparent 64%);
+    opacity: 0;
+  }
+  [data-theme="crimson-cyan"] body::before { opacity: 0; }
+  [data-theme="crimson-cyan"] body::after  { opacity: 1; }
+
+  .laser { height: 2px; position: sticky; top: 0; z-index: 50; background: linear-gradient(90deg, #a855f7, #ff7a18); box-shadow: 0 0 18px rgba(var(--pri-rgb), 0.7); }
+  .laser::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #ff2d55, #22d3ee); opacity: 0; transition: opacity var(--ease); }
+  [data-theme="crimson-cyan"] .laser::after { opacity: 1; }
+
+  .xfade { position: relative; display: block; overflow: hidden; }
+  .xfade img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .xfade .layer-alt { position: absolute; inset: 0; opacity: 0; transition: opacity var(--ease); pointer-events: none; }
+  [data-theme="crimson-cyan"] .xfade .layer-alt { opacity: 1; }
+
+  .wrap { position: relative; z-index: 1; max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+
+  /* Navbar */
+  header {
+    position: sticky; top: 2px; z-index: 40;
+    background: rgba(7, 5, 12, 0.78); backdrop-filter: blur(14px);
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .nav-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--txt); }
+  .brand-word { font: 700 20px/1 var(--display); letter-spacing: 0.16em; }
+  .brand-word b { color: var(--pri); text-shadow: 0 0 14px rgba(var(--pri-rgb), 0.72); transition: color var(--ease), text-shadow var(--ease); }
+  .nav-links { display: flex; align-items: center; gap: 20px; }
+  .nav-links a { text-decoration: none; color: var(--mut); font: 600 13px/1 var(--sans); transition: color 0.15s; }
+  .nav-links a:hover { color: var(--txt); }
+  @media (max-width: 780px) { .nav-links { display: none; } }
+
+  .theme-switch { display: inline-flex; gap: 4px; padding: 3px; border-radius: 9px; background: var(--bg2); border: 1px solid var(--line); transition: border-color var(--ease), background-color var(--ease); }
+  .theme-switch button {
+    border: 0; background: transparent; color: var(--mut); cursor: pointer;
+    font: 700 10.5px/1 var(--mono); padding: 7px 10px; border-radius: 6px; transition: 0.25s;
+  }
+  .theme-switch button.on {
+    background: linear-gradient(90deg, rgba(var(--pri-rgb), 0.26), rgba(var(--sec-rgb), 0.22));
+    color: var(--txt); box-shadow: inset 0 0 0 1px rgba(var(--pri-rgb), 0.55);
+  }
+
+  /* Hero */
+  .hero { padding: 64px 0 48px; display: grid; grid-template-columns: 1.05fr 1.15fr; gap: 38px; align-items: center; }
+  @media (max-width: 920px) { .hero { grid-template-columns: 1fr; padding-top: 38px; } }
+  .pill {
+    display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 99px;
+    background: rgba(var(--pri-rgb), 0.14); border: 1px solid rgba(var(--pri-rgb), 0.45);
+    font: 700 11px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--pri-tint);
+    margin-bottom: 18px; transition: all var(--ease);
+  }
+  .pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--grn); box-shadow: 0 0 10px var(--grn); }
+  h1 { font: 700 48px/1.05 var(--display); letter-spacing: 0.01em; margin-bottom: 16px; }
+  @media (max-width: 600px) { h1 { font-size: 36px; } }
+  h1 b { color: var(--pri); text-shadow: 0 0 22px rgba(var(--pri-rgb), 0.6); transition: color var(--ease), text-shadow var(--ease); }
+  .hero-lead { color: var(--mut); font-size: 16px; max-width: 540px; margin-bottom: 26px; }
+
+  .cta-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .btn-dl {
+    position: relative; overflow: hidden; text-decoration: none;
+    display: inline-flex; align-items: center; gap: 11px;
+    padding: 15px 24px; border-radius: 12px; color: #fff;
+    font: 700 15px/1 var(--sans);
+    background: linear-gradient(135deg, #a855f7, #ff7a18);
+    box-shadow: 0 12px 34px rgba(var(--pri-rgb), 0.42);
+    transition: transform 0.15s, box-shadow var(--ease);
+  }
+  .btn-dl::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(135deg, #ff2d55, #22d3ee);
+    opacity: 0; transition: opacity var(--ease);
+  }
+  [data-theme="crimson-cyan"] .btn-dl::after { opacity: 1; }
+  .btn-dl > * { position: relative; z-index: 1; }
+  .btn-dl:hover { transform: translateY(-2px); box-shadow: 0 16px 42px rgba(var(--pri-rgb), 0.56); }
+  .btn-dl small { display: block; font: 600 11px/1.2 var(--mono); opacity: 0.9; margin-top: 3px; }
+  .btn-sec {
+    text-decoration: none; display: inline-flex; align-items: center; gap: 8px;
+    padding: 14px 18px; border-radius: 12px; color: var(--txt);
+    background: var(--panel); border: 1px solid var(--line-hi); font: 600 14px/1 var(--sans);
+    transition: border-color 0.2s, background-color var(--ease);
+  }
+  .btn-sec:hover { border-color: var(--pri); }
+
+  .hero-meta { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 16px; font: 600 11.5px/1 var(--mono); color: var(--mut); }
+  .hero-meta span { display: inline-flex; align-items: center; gap: 6px; }
+  .hero-meta b { color: var(--txt); }
+
+  .hero-art {
+    border-radius: 20px; border: 1px solid rgba(var(--pri-rgb), 0.45);
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65), 0 0 44px rgba(var(--pri-rgb), 0.18);
+    aspect-ratio: 16 / 9; background: #040308;
+    transition: border-color var(--ease), box-shadow var(--ease);
+  }
+
+  /* Trust / Defender note */
+  .trust-bar {
+    margin-top: 18px; padding: 14px 18px; border-radius: 14px;
+    background: linear-gradient(90deg, rgba(34, 197, 94, 0.08), rgba(var(--pri-rgb), 0.08));
+    border: 1px solid rgba(34, 197, 94, 0.3);
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    font-size: 13px; color: var(--mut);
+  }
+  .trust-bar strong { color: var(--txt); }
+
+  /* Sections */
+  section { padding: 56px 0 12px; }
+  .kicker { font: 700 11px/1 var(--mono); letter-spacing: 0.22em; text-transform: uppercase; color: var(--pri); margin-bottom: 8px; transition: color var(--ease); }
+  h2 { font: 700 30px/1.12 var(--display); margin-bottom: 10px; }
+  .sec-sub { color: var(--mut); max-width: 680px; margin-bottom: 26px; }
+
+  .bento { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 900px) { .bento { grid-template-columns: 1fr; } }
+  .feat {
+    background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01)), var(--panel);
+    border: 1px solid var(--line); border-radius: 16px; padding: 22px;
+    transition: border-color var(--ease), background-color var(--ease), transform 0.2s;
+  }
+  .feat:hover { border-color: rgba(var(--pri-rgb), 0.6); transform: translateY(-2px); }
+  .feat-tag { font: 700 10.5px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--sec); margin-bottom: 10px; display: block; transition: color var(--ease); }
+  .feat h3 { font: 700 18px/1.2 var(--display); margin-bottom: 8px; }
+  .feat p { color: var(--mut); font-size: 13.5px; }
+
+  /* Interactive Overlay Preview */
+  .ov-stage {
+    position: relative; border-radius: 18px; overflow: hidden;
+    border: 1px solid var(--line-hi); background: #090710;
+    min-height: 280px; display: flex; flex-direction: column; justify-content: space-between; padding: 22px;
+  }
+  .ov-stage-bg { position: absolute; inset: 0; opacity: 0.34; filter: blur(2px) saturate(1.1); }
+  .ov-stage-top { position: relative; z-index: 2; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .ov-tabs { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 26px; }
+  .ov-tabs button {
+    border: 1px solid var(--line-hi); background: rgba(7, 5, 12, 0.8); color: var(--mut);
+    font: 700 11px/1 var(--mono); padding: 9px 12px; border-radius: 9px; cursor: pointer; transition: 0.15s;
+  }
+  .ov-tabs button.on { background: rgba(var(--pri-rgb), 0.24); border-color: var(--pri); color: var(--txt); }
+  .ov-pill {
+    display: inline-flex; align-items: center; gap: 10px; height: 38px; padding: 0 14px 0 10px; border-radius: 99px;
+    background: rgba(9, 7, 16, 0.9); border: 1px solid rgba(var(--pri-rgb), 0.5); font-family: var(--mono);
+    box-shadow: 0 10px 26px rgba(0,0,0,0.55);
+  }
+  .ov-pill b { font: 700 18px/1 var(--display); color: #fff; }
+  .ov-pill em { font-style: normal; color: var(--sec); font-size: 10px; margin-left: 3px; }
+  .ov-pill span { font-size: 11px; color: var(--mut); }
+  .ov-card {
+    width: 245px; border-radius: 12px; background: rgba(9, 7, 16, 0.92);
+    border: 1px solid rgba(var(--pri-rgb), 0.45); overflow: hidden; box-shadow: 0 14px 36px rgba(0,0,0,0.65);
+  }
+  .ov-card-bar { height: 2px; background: linear-gradient(90deg, var(--pri), var(--sec)); }
+  .ov-card-body { padding: 11px 13px; font-family: var(--mono); }
+  .ov-card-fps { font: 700 30px/1 var(--display); color: #fff; }
+  .ov-card-row { display: flex; justify-content: space-between; font-size: 11px; color: var(--mut); margin-top: 6px; }
+  .ov-card-row strong { color: var(--txt); }
+
+  /* Showcase Split */
+  .split { display: grid; grid-template-columns: 1.1fr 1fr; gap: 28px; align-items: center; }
+  @media (max-width: 880px) { .split { grid-template-columns: 1fr; } }
+  .art-frame { border-radius: 18px; border: 1px solid var(--line-hi); aspect-ratio: 16 / 9; box-shadow: 0 20px 54px rgba(0,0,0,0.55); }
+
+  /* Install steps */
+  .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 820px) { .steps { grid-template-columns: 1fr; } }
+  .step-num { font: 700 12px/1 var(--mono); color: var(--sec); margin-bottom: 8px; display: block; }
+
+  /* Footer */
+  footer {
+    margin-top: 72px; padding: 34px 0 46px; border-top: 1px solid var(--line);
+    color: var(--mut); font-size: 13px; display: flex; flex-direction: column; gap: 10px;
+  }
+  footer a { color: var(--pri-tint); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+  .foot-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+</style>
+</head>
+<body>
+<div class="laser"></div>
+
+<header>
+  <div class="wrap nav-inner">
+    <a class="brand" href="#">
+      <span class="xfade" style="width:30px;height:30px;border-radius:8px;flex:none;">
+        <img class="layer-base" src="design-lab/icones/04-roxo-laranja/preview-64.png" alt="VONRYX" />
+        <img class="layer-alt" src="design-lab/icones/04-obsidian-monolith/preview-64.png" alt="VONRYX" />
+      </span>
+      <span class="brand-word">VON<b>RYX</b></span>
+    </a>
+    <nav class="nav-links">
+      <a href="#recursos">Recursos</a>
+      <a href="#overlay">Overlays</a>
+      <a href="#instalar">Como instalar</a>
+      <a href="design-lab/brand-kit.html">Brand Kit</a>
+      <a href="https://github.com/Holopocran/Vonryx" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+    <div class="theme-switch" role="group" aria-label="Alternar tema">
+      <button type="button" class="on" data-set-theme="purple-orange">★ Roxo &amp; Laranja</button>
+      <button type="button" data-set-theme="crimson-cyan">Vermelho &amp; Ciano</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- HERO -->
+  <div class="hero">
+    <div>
+      <div class="pill"><i></i> <span id="ver-pill">Windows 10/11 · Open Source MIT</span></div>
+      <h1>Performance real.<br><b>Zero</b> chute.</h1>
+      <p class="hero-lead">
+        Diagnóstico completo do PC, telemetria real de <strong>FPS in-game</strong> (Intel PresentMon, sem injeção de DLL), overlay em 5 estilos e otimizador em 1 clique por jogo — leve, local e com atualizações automáticas.
+      </p>
+      <div class="cta-row">
+        <a id="dl-main" class="btn-dl" href="https://github.com/Holopocran/Vonryx/releases/latest">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <div>
+            <span id="dl-label">Baixar VONRYX para Windows</span>
+            <small id="dl-meta">Instalador x64 · Atualização automática ativa</small>
+          </div>
+        </a>
+        <a class="btn-sec" href="https://github.com/Holopocran/Vonryx/releases/latest" target="_blank" rel="noopener">Ver Releases</a>
+      </div>
+      <div class="hero-meta">
+        <span><b>100% Anti-Cheat Safe</b> (zero DLL)</span>
+        <span><b>Zero telemetria externa</b></span>
+        <span><b>~3,5 MB</b> nativo Rust</span>
+      </div>
+    </div>
+
+    <div class="hero-art xfade">
+      <img class="layer-base" src="design-lab/brand-kit/vonryx-motion-freeze.jpg" alt="VONRYX Motion-Freeze — Roxo &amp; Laranja" />
+      <img class="layer-alt" src="design-lab/brand-kit/vonryx-motion-freeze-crimson.jpg" alt="VONRYX Motion-Freeze — Vermelho &amp; Ciano" />
+    </div>
+  </div>
+
+  <div class="trust-bar">
+    <div><strong>✓ Código aberto (MIT) &amp; Microsoft Defender 100% limpo.</strong> Todos os dados ficam salvos apenas no seu PC.</div>
+    <div><a href="#instalar" style="color:var(--sec);font-weight:700;text-decoration:none;">Dica se o navegador avisar no download →</a></div>
+  </div>
+
+  <!-- FEATURES -->
+  <section id="recursos">
+    <div class="kicker">Tudo em um só lugar</div>
+    <h2>Feito para quem quer FPS de verdade</h2>
+    <p class="sec-sub">Sem bloatware, sem conta obrigatória e sem injetar nada nos seus jogos.</p>
+    <div class="bento">
+      <div class="feat">
+        <span class="feat-tag">01 · FPS In-Game Real</span>
+        <h3>Médio, Mínimo, Máximo e 1% Low</h3>
+        <p>Usa Intel PresentMon 2.6.0 via ETW e filtra automaticamente picos de telas de carregamento e menus 2D para mostrar o FPS real da sua gameplay.</p>
+      </div>
+      <div class="feat">
+        <span class="feat-tag">02 · Otimizador 1-Clique</span>
+        <h3>Perfis por jogo + Backup original</h3>
+        <p>Adapta configs reais ao seu hardware (inclusive iGPU / pouca VRAM e escala de resolução) com diff transparente, backup byte-a-byte e comparativo automático Antes → Depois.</p>
+      </div>
+      <div class="feat">
+        <span class="feat-tag">03 · Diagnóstico Raio-X</span>
+        <h3>Score 0–100 + 5 Ajustes Windows</h3>
+        <p>Audita Resizable BAR / SAM, Hz do monitor, XMP/Dual Channel, HAGS, Game DVR e plano de energia com aplicação e reversão em 1 clique.</p>
+      </div>
+      <div class="feat">
+        <span class="feat-tag">04 · 8 Launchers + Play</span>
+        <h3>Jogar ou Jogar e Medir</h3>
+        <p>Detecta Steam, Epic, Ubisoft, GOG, Xbox, EA, Battle.net, Rockstar e jogos manuais com capas automáticas e botão para abrir já medindo.</p>
+      </div>
+      <div class="feat">
+        <span class="feat-tag">05 · Compartilhar</span>
+        <h3>Card de FPS + Showcase HTML</h3>
+        <p>Gere em 1 clique um card PNG pronto para colar no WhatsApp/Discord com seu Antes → Depois, ou exporte um Showcase HTML interativo completo.</p>
+      </div>
+      <div class="feat">
+        <span class="feat-tag">06 · Sempre Atualizado</span>
+        <h3>Auto-Update Silencioso Ed25519</h3>
+        <p>Verifica silenciosamente em segundo plano (nunca durante jogos), valida assinatura criptográfica e aplica atualizações automaticamente.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- INTERACTIVE OVERLAY -->
+  <section id="overlay">
+    <div class="kicker">Anti-Cheat Safe · Click-Through</div>
+    <h2>5 estilos de Overlay em jogo</h2>
+    <p class="sec-sub">Troque ao vivo dentro da partida com <code>Alt+Shift+P</code> ou esconda com <code>Alt+Shift+O</code>. Só aparece quando o jogo está em foco.</p>
+    <div class="ov-stage">
+      <div class="ov-stage-bg xfade">
+        <img class="layer-base" src="design-lab/brand-kit/vonryx-tiny-workers.jpg" alt="" />
+        <img class="layer-alt" src="design-lab/brand-kit/vonryx-tiny-workers-crimson.jpg" alt="" />
+      </div>
+      <div class="ov-stage-top">
+        <div id="ov-preview-box"></div>
+        <div style="font:700 11px/1.5 var(--mono);color:var(--pri-tint);background:rgba(7,5,12,0.78);padding:8px 12px;border-radius:9px;border:1px solid var(--line-hi);">
+          Alt+Shift+O · Mostrar / Esconder<br>Alt+Shift+P · Trocar estilo
+        </div>
+      </div>
+      <div class="ov-tabs" id="ov-tabs">
+        <button type="button" class="on" data-ov="01">01 · Laser Pill</button>
+        <button type="button" data-ov="02">02 · Telemetry Strip</button>
+        <button type="button" data-ov="03">03 · Cockpit Card</button>
+        <button type="button" data-ov="04">04 · Stealth Floating</button>
+        <button type="button" data-ov="05">05 · Dynamic Pulse</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- TINY WORKERS / BRAND SPLIT -->
+  <section>
+    <div class="split">
+      <div class="art-frame xfade">
+        <img class="layer-base" src="design-lab/brand-kit/vonryx-tiny-workers.jpg" alt="VONRYX Tiny Workers Diorama" />
+        <img class="layer-alt" src="design-lab/brand-kit/vonryx-tiny-workers-crimson.jpg" alt="VONRYX Tiny Workers Diorama Clássico" />
+      </div>
+      <div>
+        <div class="kicker">Engenharia Leve em Rust</div>
+        <h2>Dois temas oficiais, identidade própria</h2>
+        <p class="sec-sub" style="margin-bottom:18px;">
+          Alterne entre <strong>★ Roxo &amp; Laranja (Oficial)</strong> e <strong>Vermelho &amp; Ciano (Clássico)</strong> em Ajustes — o tema sincroniza ao vivo no aplicativo, no splash, nos 5 overlays e no Showcase HTML.
+        </p>
+        <div class="cta-row">
+          <a class="btn-sec" href="design-lab/brand-kit.html">Explorar Brand Kit Visual →</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- INSTALL STEPS -->
+  <section id="instalar">
+    <div class="kicker">Instalação em 30 segundos</div>
+    <h2>Como instalar no Windows 10 / 11</h2>
+    <p class="sec-sub">Como o projeto é independente e open-source (com pedido de assinatura Authenticode em análise na SignPath Foundation), o navegador pode mostrar um aviso na primeira vez:</p>
+    <div class="steps">
+      <div class="feat">
+        <span class="step-num">PASSO 01</span>
+        <h3>Baixe o instalador</h3>
+        <p>Clique em <strong>Baixar VONRYX para Windows</strong>. Se o Chrome/Edge pausar o download, clique em <strong><code>...</code> → Manter → Mostrar mais → Manter assim mesmo</strong>.</p>
+      </div>
+      <div class="feat">
+        <span class="step-num">PASSO 02</span>
+        <h3>Execute o setup</h3>
+        <p>Se aparecer a tela azul do SmartScreen (<em>"O Windows protegeu o computador"</em>), clique em <strong>Mais informações → Executar assim mesmo</strong>.</p>
+      </div>
+      <div class="feat">
+        <span class="step-num">PASSO 03</span>
+        <h3>Pronto — atualiza sozinho</h3>
+        <p>Depois da primeira instalação, o VONRYX já fica pronto em segundo plano e aplica futuras atualizações automaticamente sem você baixar mais nada.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="foot-row">
+      <div><strong>VONRYX</strong> · Open Source sob licença <a href="https://github.com/Holopocran/Vonryx/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a> · Inclui Intel PresentMon (MIT)</div>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;">
+        <a href="https://github.com/Holopocran/Vonryx" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/Holopocran/Vonryx/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+        <a href="https://github.com/Holopocran/Vonryx/blob/main/SECURITY.md" target="_blank" rel="noopener">Privacidade &amp; Segurança</a>
+        <a href="design-lab/index.html">Design Lab</a>
+      </div>
+    </div>
+    <div>Free code signing provided by <a href="https://signpath.io/" target="_blank" rel="noopener">SignPath.io</a>, certificate by <a href="https://signpath.org/" target="_blank" rel="noopener">SignPath Foundation</a>.</div>
+  </footer>
+</main>
+
+<script>
+  const OV_TEMPLATES = {
+    "01": `<div class="ov-pill"><b>144<em>FPS</em></b><span>1% <strong style="color:#fff">112</strong></span><span><strong style="color:#fff">6.9</strong>ms</span><span>GPU <strong style="color:var(--sec)">96%</strong></span></div>`,
+    "02": `<div class="ov-card" style="width:290px"><div class="ov-card-bar"></div><div class="ov-card-body"><div style="display:flex;justify-content:space-between;align-items:baseline"><div class="ov-card-fps">144 <small style="font-size:11px;color:var(--sec)">FPS</small></div><div style="font-size:11px;color:var(--mut)">1% <strong style="color:#fff">112</strong> · <strong style="color:#fff">6.9</strong>ms</div></div><div style="height:24px;margin-top:8px;border-radius:6px;background:linear-gradient(90deg,rgba(var(--pri-rgb),0.2),rgba(var(--sec-rgb),0.2));border:1px solid rgba(255,255,255,0.08)"></div></div></div>`,
+    "03": `<div class="ov-card"><div class="ov-card-bar"></div><div class="ov-card-body"><div style="display:flex;justify-content:space-between;font-size:10px;color:var(--mut);margin-bottom:8px"><span>VON<b style="color:var(--pri)">RYX</b></span><span style="color:var(--pri-tint)">● 02:14</span></div><div class="ov-card-fps">144 <small style="font-size:12px;color:var(--sec)">FPS</small></div><div class="ov-card-row"><span>1% / 0.1% Low</span><strong>112 / 94</strong></div><div class="ov-card-row"><span>GPU Busy</span><strong style="color:var(--sec)">96%</strong></div><div class="ov-card-row"><span>Stutters</span><strong style="color:var(--grn)">0</strong></div></div></div>`,
+    "04": `<div style="font-family:var(--mono);text-shadow:0 2px 6px #000"><div style="font:700 28px/1 var(--display);color:#fff">144 <small style="font:700 11px/1 var(--mono);color:var(--sec)">FPS</small> <span style="font:700 12px/1 var(--mono);color:var(--pri-tint)">6.9 ms</span></div><div style="font-size:11px;color:var(--txt);margin-top:4px">1% <b>112</b> · GPU <b>96%</b> · <span style="color:var(--sec)">GPU</span> · 02:14</div></div>`,
+    "05": `<div style="display:flex;flex-direction:column;gap:6px"><div class="ov-pill" style="border-radius:10px"><b>144<em>FPS</em></b><span>6.9ms</span></div><div style="padding:6px 10px;border-radius:9px;background:linear-gradient(90deg,rgba(var(--pri-rgb),0.28),rgba(var(--sec-rgb),0.26));border:1px solid rgba(var(--sec-rgb),0.62);font:700 10.5px/1 var(--mono);color:#fff"><span style="background:var(--sec);color:#07050c;padding:2px 6px;border-radius:4px;margin-right:6px">ALERTA</span>STUTTER 38.2ms · GARGALO GPU</div></div>`
+  };
+
+  function renderOv(id) {
+    document.getElementById("ov-preview-box").innerHTML = OV_TEMPLATES[id] || OV_TEMPLATES["01"];
+    document.querySelectorAll("#ov-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.ov === id));
+  }
+  document.querySelectorAll("#ov-tabs button").forEach((b) => b.addEventListener("click", () => renderOv(b.dataset.ov)));
+  renderOv("01");
+
+  document.querySelectorAll("[data-set-theme]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const t = btn.dataset.setTheme;
+      document.documentElement.dataset.theme = t;
+      document.querySelectorAll("[data-set-theme]").forEach((b) => b.classList.toggle("on", b === btn));
+    });
+  });
+
+  // Busca automaticamente a última release publicada no GitHub
+  fetch("https://api.github.com/repos/Holopocran/Vonryx/releases/latest")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((rel) => {
+      if (!rel || !rel.tag_name) return;
+      const exe = (rel.assets || []).find((a) => a.name && a.name.endsWith("-setup.exe"));
+      document.getElementById("ver-pill").textContent = `${rel.tag_name} · Windows 10/11 · Open Source MIT`;
+      document.getElementById("dl-label").textContent = `Baixar VONRYX ${rel.tag_name}`;
+      if (exe) {
+        const mb = (exe.size / (1024 * 1024)).toFixed(2).replace(".", ",");
+        document.getElementById("dl-main").href = exe.browser_download_url;
+        document.getElementById("dl-meta").textContent = `${exe.name} · ${mb} MB · Auto-update ativo`;
+      }
+    })
+    .catch(() => {});
+</script>
+</body>
+</html>

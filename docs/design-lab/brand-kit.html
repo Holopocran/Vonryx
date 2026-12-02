@@ -299,6 +299,239 @@
   .ov-demo { transition: border-color var(--t-ease), box-shadow var(--t-ease); }
   .ov-demo .fps em { transition: color var(--t-ease); }
 
+  /* ================= ANIMATED SWISS BENTO BRAND BOARD (VIDEO STYLE) ================= */
+  .bento-board {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: 220px 190px 235px;
+    gap: 14px;
+    padding: 16px;
+    border-radius: 22px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.015)), var(--bg2);
+    border: 1px solid var(--line-hi);
+    box-shadow: 0 26px 70px rgba(0, 0, 0, 0.55);
+    transition: background-color var(--t-ease), border-color var(--t-ease);
+  }
+  @media (max-width: 900px) {
+    .bento-board { grid-template-columns: 1fr; grid-template-rows: auto; }
+    .b-hero, .b-sym, .b-clear, .b-pat, .b-type, .b-app, .b-midstack, .b-pal { grid-column: auto !important; grid-row: auto !important; min-height: 190px; }
+  }
+  .bento-board.paused * { animation-play-state: paused !important; }
+  .btile {
+    position: relative; border-radius: 16px; overflow: hidden;
+    border: 1px solid var(--line); background: var(--panel);
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    padding: 18px;
+    transition: background-color var(--t-ease), border-color var(--t-ease), box-shadow var(--t-ease);
+  }
+  .btile-lbl {
+    position: absolute; bottom: 11px; left: 14px; z-index: 4;
+    font: 700 10px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase;
+    opacity: 0.72; pointer-events: none;
+  }
+
+  /* Tile 1: Hero Logo (col 1-2, row 1) */
+  .b-hero {
+    grid-column: 1 / 3; grid-row: 1;
+    background: radial-gradient(circle at 30% 50%, rgba(var(--pri-rgb), 0.18), transparent 62%), #07050c;
+  }
+  [data-theme="crimson-cyan"] .b-hero {
+    background: radial-gradient(circle at 30% 50%, rgba(255, 45, 85, 0.18), transparent 62%), #06070c;
+  }
+  .b-hero-word {
+    font: 700 62px/1 var(--display); letter-spacing: 0.14em; color: #fff;
+    display: flex; align-items: center; gap: 18px;
+    animation: bentoBreathe 4.2s ease-in-out infinite;
+  }
+  .b-hero-word b {
+    color: var(--pri);
+    text-shadow: 0 0 18px rgba(var(--pri-rgb), 0.85), 0 0 42px rgba(var(--pri-rgb), 0.45);
+    transition: color var(--t-ease), text-shadow var(--t-ease);
+  }
+  .b-hero::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,0.06) 50%, transparent 65%);
+    transform: translateX(-120%);
+    animation: bentoSheen 5.5s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  /* Tile 2: 3D Spinning Symbol (col 3, row 1) */
+  .b-sym {
+    grid-column: 3; grid-row: 1;
+    background: linear-gradient(135deg, #a855f7, #ff7a18);
+    border-color: transparent;
+    perspective: 720px;
+  }
+  .b-sym::before {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(135deg, #ff2d55, #22d3ee);
+    opacity: 0; transition: opacity var(--t-ease);
+  }
+  [data-theme="crimson-cyan"] .b-sym::before { opacity: 1; }
+  .b-sym-spin {
+    position: relative; z-index: 2;
+    transform-style: preserve-3d;
+    animation: bentoSpinY 5.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+    filter: drop-shadow(0 14px 24px rgba(0, 0, 0, 0.42));
+  }
+
+  /* Tile 3: Clear Space (col 1, row 2) */
+  .b-clear {
+    grid-column: 1; grid-row: 2;
+    background: #f3f0fa; color: #0e0b16; border-color: #d8d0ea;
+  }
+  .clear-box {
+    position: relative; padding: 18px 26px;
+    border: 1.5px dashed rgba(var(--pri-rgb), 0.7);
+    border-radius: 10px;
+    transition: border-color var(--t-ease);
+    animation: bentoClearPulse 3.6s ease-in-out infinite;
+  }
+  .clear-box::before, .clear-box::after {
+    content: "×"; position: absolute; font: 700 11px/1 var(--mono); color: var(--pri);
+    background: rgba(var(--pri-rgb), 0.14); padding: 2px 5px; border-radius: 4px;
+    transition: color var(--t-ease), background-color var(--t-ease);
+  }
+  .clear-box::before { top: -10px; left: 50%; transform: translateX(-50%); }
+  .clear-box::after { left: -11px; top: 50%; transform: translateY(-50%); }
+  .clear-word { font: 700 28px/1 var(--display); letter-spacing: 0.12em; color: #0e0b16; }
+  .clear-word b { color: var(--pri); transition: color var(--t-ease); }
+
+  /* Tile 4: Infinite Scrolling Pattern (col 2, row 2) */
+  .b-pat {
+    grid-column: 2; grid-row: 2;
+    background: linear-gradient(135deg, #211038, #3d1822);
+    padding: 0;
+  }
+  .b-pat::before {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(135deg, #2b0b18, #092634);
+    opacity: 0; transition: opacity var(--t-ease);
+  }
+  [data-theme="crimson-cyan"] .b-pat::before { opacity: 1; }
+  .pat-track {
+    position: relative; z-index: 2;
+    width: 240%; height: 240%;
+    display: grid; grid-template-columns: repeat(8, 46px); gap: 14px;
+    transform: rotate(-16deg);
+    animation: bentoPatScroll 9s linear infinite;
+    opacity: 0.9;
+  }
+  .pat-cell {
+    width: 46px; height: 46px; border-radius: 11px;
+    border: 1.5px solid rgba(var(--pri-rgb), 0.6);
+    background: rgba(var(--sec-rgb), 0.1);
+    display: flex; align-items: center; justify-content: center;
+    transition: border-color var(--t-ease), background-color var(--t-ease);
+  }
+
+  /* Tile 5: Weight-Morphing Typography (col 3, row 2) */
+  .b-type {
+    grid-column: 3; grid-row: 2;
+    background: #f5f3fa; color: #0e0b16; border-color: #d8d0ea;
+    align-items: flex-start; justify-content: space-between; padding: 18px 20px;
+  }
+  .b-type-aa {
+    font-family: var(--display); font-size: 64px; line-height: 0.95; color: #0e0b16;
+    animation: bentoWeightMorph 4.4s ease-in-out infinite;
+  }
+  .b-type-aa b { color: var(--pri); transition: color var(--t-ease); }
+  .b-type-abc { font: 600 10px/1.45 var(--mono); color: #524869; letter-spacing: 0.12em; }
+
+  /* Tile 6: Real-Life Application (col 1, row 3) */
+  .b-app { grid-column: 1; grid-row: 3; padding: 0; background: #05040a; }
+  .b-app-media {
+    width: 100%; height: 100%;
+    animation: bentoFloatZoom 6.4s ease-in-out infinite;
+  }
+
+  /* Tile 7: Middle Stack (Icons + Sheen Badge) (col 2, row 3) */
+  .b-midstack {
+    grid-column: 2; grid-row: 3;
+    display: grid; grid-template-rows: 1fr 1fr; gap: 14px;
+    padding: 0; background: transparent; border: 0;
+  }
+  .b-icons {
+    background: #f5f3fa; color: #0e0b16; border-color: #d8d0ea;
+    flex-direction: row; gap: 22px;
+  }
+  .b-ic {
+    width: 44px; height: 44px; border-radius: 12px;
+    border: 1.5px solid rgba(var(--pri-rgb), 0.35);
+    background: rgba(var(--pri-rgb), 0.08);
+    display: flex; align-items: center; justify-content: center;
+    color: #0e0b16;
+    animation: bentoIconPop 3.6s ease-in-out infinite;
+    transition: border-color var(--t-ease), background-color var(--t-ease);
+  }
+  .b-ic:nth-child(2) { animation-delay: 0.45s; }
+  .b-ic:nth-child(3) { animation-delay: 0.9s; }
+  .b-badge-tile {
+    background: linear-gradient(135deg, var(--panel2), var(--bg));
+    border: 1px solid rgba(var(--pri-rgb), 0.45);
+  }
+  .b-badge-pill {
+    font: 700 22px/1 var(--display); letter-spacing: 0.16em; color: #fff;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .b-badge-pill b { color: var(--pri); text-shadow: 0 0 12px rgba(var(--pri-rgb), 0.78); transition: color var(--t-ease), text-shadow var(--t-ease); }
+
+  /* Tile 8: Animated Accordion Palette (col 3, row 3) */
+  .b-pal {
+    grid-column: 3; grid-row: 3;
+    padding: 0; background: transparent; border: 0;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .b-sw {
+    position: relative; overflow: hidden;
+    flex: 1; border-radius: 11px; padding: 0 14px;
+    display: flex; align-items: center; justify-content: space-between;
+    cursor: pointer; border: 1px solid rgba(255,255,255,0.08);
+    font: 700 11px/1 var(--mono);
+    transition: flex 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s;
+  }
+  .b-sw.active { flex: 2.35; }
+  .b-sw .sw-bg-base, .b-sw .sw-bg-alt { position: absolute; inset: 0; z-index: 0; }
+  .b-sw .sw-bg-alt { opacity: 0; transition: opacity var(--t-ease); }
+  [data-theme="crimson-cyan"] .b-sw .sw-bg-alt { opacity: 1; }
+  .b-sw span, .b-sw code { position: relative; z-index: 2; }
+
+  @keyframes bentoBreathe {
+    0%, 100% { transform: scale(1); }
+    50%      { transform: scale(1.03); }
+  }
+  @keyframes bentoSheen {
+    0%, 18%  { transform: translateX(-120%); }
+    52%, 100%{ transform: translateX(130%); }
+  }
+  @keyframes bentoSpinY {
+    0%   { transform: rotateY(0deg) scale(1); }
+    45%  { transform: rotateY(180deg) scale(1.06); }
+    55%  { transform: rotateY(180deg) scale(1.06); }
+    100% { transform: rotateY(360deg) scale(1); }
+  }
+  @keyframes bentoClearPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(var(--pri-rgb), 0); transform: scale(1); }
+    50%      { box-shadow: 0 0 0 10px rgba(var(--pri-rgb), 0.14); transform: scale(1.02); }
+  }
+  @keyframes bentoPatScroll {
+    0%   { transform: rotate(-16deg) translate(0, 0); }
+    100% { transform: rotate(-16deg) translate(-60px, -60px); }
+  }
+  @keyframes bentoWeightMorph {
+    0%, 100% { font-weight: 700; letter-spacing: 0em; transform: scale(1); }
+    50%      { font-weight: 400; letter-spacing: 0.08em; transform: scale(0.95); }
+  }
+  @keyframes bentoFloatZoom {
+    0%, 100% { transform: scale(1.03) translateY(0); }
+    50%      { transform: scale(1.09) translateY(-4px); }
+  }
+  @keyframes bentoIconPop {
+    0%, 70%, 100% { transform: translateY(0) scale(1); }
+    20%           { transform: translateY(-5px) scale(1.08); }
+  }
+
   /* Lightbox */
   .lightbox {
     position: fixed; inset: 0; background: rgba(4, 3, 8, 0.92); backdrop-filter: blur(10px);
@@ -328,11 +561,129 @@
     </div>
   </div>
 
-  <div class="kicker">VONRYX v0.2.2 · Identidade Visual &amp; Creative Suite</div>
+  <div class="kicker">VONRYX v0.3.0 · Identidade Visual &amp; Creative Suite</div>
   <h1>VON<b>RYX</b> — Brand Kit Visual</h1>
   <p class="sub">
-    Guia oficial da marca Obsidian Monolith #04, tokens copiáveis de cor e tipografia, ativos do instalador Windows e galeria em alta resolução do <strong>Brand Kit Visual</strong>, <strong>Tiny Workers</strong> e <strong>Motion-Freeze</strong>.
+    Guia oficial animado da marca Obsidian Monolith #04 no estilo Swiss Bento, tokens copiáveis de cor e tipografia, ativos do instalador Windows e galeria em alta resolução do <strong>Brand Kit Visual</strong>, <strong>Tiny Workers</strong> e <strong>Motion-Freeze</strong>.
   </p>
+
+  <!-- 0. ANIMATED SWISS BENTO BRAND BOARD -->
+  <section style="margin-top:28px;">
+    <div class="sec-head">
+      <h2>00 · Brand Kit Animado (Swiss Bento ao Vivo)</h2>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span>Clique nas cores para copiar HEX</span>
+        <button id="toggle-bento-anim" type="button" class="back" style="cursor:pointer;">⏸ Pausar animação</button>
+      </div>
+    </div>
+
+    <div class="bento-board" id="bento-board">
+      <!-- 1. Hero Wordmark -->
+      <div class="btile b-hero">
+        <div class="b-hero-word">
+          <span class="xfade" style="width:66px;height:66px;border-radius:15px;box-shadow:0 10px 28px rgba(var(--pri-rgb),0.4);">
+            <img class="layer-base" src="icones/04-roxo-laranja/master-1024.png" alt="VONRYX" />
+            <img class="layer-alt" src="icones/04-obsidian-monolith/master-1024.png" alt="VONRYX" />
+          </span>
+          <span>VON<b>RYX</b></span>
+        </div>
+        <span class="btile-lbl" style="color:var(--mut);">Logo principal</span>
+      </div>
+
+      <!-- 2. 3D Spinning Monolith Symbol -->
+      <div class="btile b-sym">
+        <div class="b-sym-spin">
+          <svg width="112" height="112" viewBox="0 0 120 120" fill="none" aria-label="Símbolo V 3D">
+            <polygon points="18,24 41,24 60,65 79,24 102,24 67,99 53,99" fill="#ffffff" fill-opacity="0.96" />
+            <path d="M60 83 L36 32 M60 83 L84 32" stroke="#07050c" stroke-width="5.5" stroke-linecap="round" opacity="0.88" />
+          </svg>
+        </div>
+        <span class="btile-lbl" style="color:#fff;">Símbolo 3D</span>
+      </div>
+
+      <!-- 3. Clear Space -->
+      <div class="btile b-clear">
+        <div class="clear-box">
+          <span class="clear-word">VON<b>RYX</b></span>
+        </div>
+        <span class="btile-lbl" style="color:#524869;">Área de proteção</span>
+      </div>
+
+      <!-- 4. Infinite Scrolling Pattern -->
+      <div class="btile b-pat">
+        <div class="pat-track" id="pat-track"></div>
+        <span class="btile-lbl" style="color:#fff;">Pattern</span>
+      </div>
+
+      <!-- 5. Weight-Morphing Typography -->
+      <div class="btile b-type">
+        <div class="b-type-aa">A<b>a</b></div>
+        <div>
+          <div class="b-type-abc">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>0123456789 · 144 FPS · 6.9 ms</div>
+          <div style="font:700 10px/1.4 var(--mono);color:#0e0b16;margin-top:6px;">Chakra Petch · JetBrains Mono</div>
+        </div>
+      </div>
+
+      <!-- 6. Real-Life Application (Tiny Workers / Motion Freeze) -->
+      <div class="btile b-app">
+        <div class="b-app-media xfade">
+          <img class="layer-base" src="brand-kit/vonryx-tiny-workers.jpg" alt="Aplicação Real VONRYX" />
+          <img class="layer-alt" src="brand-kit/vonryx-tiny-workers-crimson.jpg" alt="Aplicação Real VONRYX Clássico" />
+        </div>
+        <span class="btile-lbl" style="color:#fff;background:rgba(7,5,12,0.72);padding:4px 7px;border-radius:6px;">Aplicação real</span>
+      </div>
+
+      <!-- 7. Middle Stack: Animated App Icons + Sheen Badge -->
+      <div class="b-midstack">
+        <div class="btile b-icons">
+          <div class="b-ic" title="Jogar e medir">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          </div>
+          <div class="b-ic" title="Telemetria em tempo real">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+          </div>
+          <div class="b-ic" title="Otimizador 1-Clique">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          </div>
+          <span class="btile-lbl" style="color:#524869;">Ícones</span>
+        </div>
+        <div class="btile b-badge-tile">
+          <div class="b-badge-pill">
+            <span class="xfade" style="width:26px;height:26px;border-radius:6px;">
+              <img class="layer-base" src="icones/04-roxo-laranja/preview-64.png" alt="" />
+              <img class="layer-alt" src="icones/04-obsidian-monolith/preview-64.png" alt="" />
+            </span>
+            <span>VON<b>RYX</b></span>
+          </div>
+          <span class="btile-lbl" style="color:var(--mut);">Assinatura</span>
+        </div>
+      </div>
+
+      <!-- 8. Animated Accordion Palette Stack -->
+      <div class="b-pal" id="bento-pal">
+        <div class="b-sw active" data-bpal="0" style="color:#f2effa;">
+          <div class="sw-bg-base" style="background:#07050C;"></div>
+          <div class="sw-bg-alt" style="background:#06070C;"></div>
+          <span>Obsidian</span><code>#07050C</code>
+        </div>
+        <div class="b-sw" data-bpal="1" style="color:#ffffff;">
+          <div class="sw-bg-base" style="background:#A855F7;"></div>
+          <div class="sw-bg-alt" style="background:#FF2D55;"></div>
+          <span>Ultraviolet</span><code>#A855F7</code>
+        </div>
+        <div class="b-sw" data-bpal="2" style="color:#07050c;">
+          <div class="sw-bg-base" style="background:#FF7A18;"></div>
+          <div class="sw-bg-alt" style="background:#22D3EE;"></div>
+          <span>Solar Orange</span><code>#FF7A18</code>
+        </div>
+        <div class="b-sw" data-bpal="3" style="color:#07050c;">
+          <div class="sw-bg-base" style="background:#F2EFFA;"></div>
+          <div class="sw-bg-alt" style="background:#F1F5F9;"></div>
+          <span>Ice Lavender</span><code>#F2EFFA</code>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <!-- 1. CREATIVE VISUAL SUITE -->
   <section>
@@ -668,6 +1019,53 @@
     });
 
     updateSwatchText(a.swatches);
+
+    // Atualiza rótulos e HEX da paleta acordeão do Brand Kit animado
+    const bPalData = t === "crimson-cyan"
+      ? [["Carbon", "#06070C"], ["Crimson", "#FF2D55"], ["Electric Cyan", "#22D3EE"], ["Ice Slate", "#F1F5F9"]]
+      : [["Obsidian", "#07050C"], ["Ultraviolet", "#A855F7"], ["Solar Orange", "#FF7A18"], ["Ice Lavender", "#F2EFFA"]];
+    document.querySelectorAll("#bento-pal .b-sw").forEach((el, idx) => {
+      const [nm, hx] = bPalData[idx] || [];
+      if (!nm) return;
+      el.querySelector("span").textContent = nm;
+      el.querySelector("code").textContent = hx;
+      el.dataset.copyHex = hx;
+    });
+  }
+
+  // Preenche o pattern infinito de monograms V no Bento Board
+  const patTrack = document.getElementById("pat-track");
+  if (patTrack) {
+    const vSvg = `<svg width="24" height="24" viewBox="0 0 120 120" fill="none"><polygon points="18,24 41,24 60,65 79,24 102,24 67,99 53,99" fill="rgba(255,255,255,0.88)"/></svg>`;
+    patTrack.innerHTML = Array.from({ length: 48 }, () => `<div class="pat-cell">${vSvg}</div>`).join("");
+  }
+
+  // Animação rítmica do acordeão de cores (igual ao vídeo) + cópia ao clicar
+  let bentoPalIdx = 0;
+  let bentoPaused = false;
+  const bentoSwatches = Array.from(document.querySelectorAll("#bento-pal .b-sw"));
+  bentoSwatches.forEach((el, idx) => {
+    el.addEventListener("click", () => {
+      bentoPalIdx = idx;
+      bentoSwatches.forEach((s, j) => s.classList.toggle("active", j === idx));
+      const hx = el.dataset.copyHex || el.querySelector("code").textContent;
+      navigator.clipboard?.writeText(hx).then(() => showToast(`Cor ${hx} copiada!`)).catch(() => showToast(hx));
+    });
+  });
+  setInterval(() => {
+    if (bentoPaused) return;
+    bentoPalIdx = (bentoPalIdx + 1) % bentoSwatches.length;
+    bentoSwatches.forEach((s, j) => s.classList.toggle("active", j === bentoPalIdx));
+  }, 1500);
+
+  const animBtn = document.getElementById("toggle-bento-anim");
+  const bentoBoard = document.getElementById("bento-board");
+  if (animBtn && bentoBoard) {
+    animBtn.addEventListener("click", () => {
+      bentoPaused = !bentoPaused;
+      bentoBoard.classList.toggle("paused", bentoPaused);
+      animBtn.textContent = bentoPaused ? "▶ Retomar animação" : "⏸ Pausar animação";
+    });
   }
 
   document.querySelectorAll("[data-set-theme]").forEach((btn) => {

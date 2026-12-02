@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, fmt, CaptureStatus, Check, Config, Diagnosis, Game, GameOptimizationPlan, Metrics, normalizeTheme, OverlayConfig, OverlayPosition, OverlayStyle, Session, ThemeId, TweakBackup, UpdateStatus } from "./api";
 import { MonolithLoader, MonolithMark, SplashScreen, ThemeContext } from "./MonolithMark";
+import { exportFpsShareCard } from "./shareCard";
 import "./App.css";
 
 type Page = "painel" | "diagnostico" | "jogos" | "sessoes" | "config";
@@ -573,6 +574,8 @@ export default function App() {
               <GameDetail
                 game={games.find((g) => g.id === selectedGameId) ?? null}
                 sessions={sessions.filter((s) => s.game_id === selectedGameId)}
+                diag={diag}
+                theme={activeTheme}
                 cap={cap}
                 setCap={setCap}
                 notify={notify}
@@ -1540,9 +1543,9 @@ const presetName = (p: string | null | undefined) =>
   p === "fps" ? "Máximo FPS" : p === "quality" ? "Qualidade" : "Recomendado";
 
 function GameOptimizerCard({
-  game, notify, refreshOptimizedGames,
+  game, notify, refreshOptimizedGames, refreshSessions,
 }: {
-  game: Game; notify: (m: string, e?: boolean) => void; refreshOptimizedGames: () => void;
+  game: Game; notify: (m: string, e?: boolean) => void; refreshOptimizedGames: () => void; refreshSessions: () => void;
 }) {
   const [preset, setPreset] = useState<"quality" | "recommended" | "fps">("recommended");
   const [plan, setPlan] = useState<GameOptimizationPlan | null>(null);
@@ -1566,6 +1569,7 @@ function GameOptimizerCard({
       const res = await api.applyGameOptimization(game.id, preset);
       setPlan(res.plan);
       refreshOptimizedGames();
+      refreshSessions();
       notify(res.message);
     } catch (e) {
       notify(String(e), true);
@@ -1721,12 +1725,13 @@ function GameOptimizerCard({
   );
 }
 
-function GameDetail({ game, sessions, cap, setCap, notify, refreshSessions, refreshOptimizedGames, onBack }: {
-  game: Game | null; sessions: Session[]; cap: CaptureStatus | null; setCap: (c: CaptureStatus) => void;
+function GameDetail({ game, sessions, diag, theme, cap, setCap, notify, refreshSessions, refreshOptimizedGames, onBack }: {
+  game: Game | null; sessions: Session[]; diag: Diagnosis | null; theme: ThemeId; cap: CaptureStatus | null; setCap: (c: CaptureStatus) => void;
   notify: (m: string, e?: boolean) => void; refreshSessions: () => void; refreshOptimizedGames: () => void; onBack: () => void;
 }) {
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [launching, setLaunching] = useState<null | "play" | "measure">(null);
+  const [sharing, setSharing] = useState(false);
   if (!game) {
     return (
       <div className="empty">
@@ -1784,13 +1789,37 @@ function GameDetail({ game, sessions, cap, setCap, notify, refreshSessions, refr
     }
   };
 
+  const shareCard = async () => {
+    if (!active) return;
+    setSharing(true);
+    try {
+      const res = await exportFpsShareCard({ game, session: active, compare, diag, theme });
+      notify(
+        res.copied
+          ? "Card PNG copiado! Aperte Ctrl+V no WhatsApp/Discord (também salvo em cards/)"
+          : `Card PNG salvo em ${res.savedPath}`
+      );
+    } catch (e) {
+      notify(String(e), true);
+    } finally {
+      setSharing(false);
+    }
+  };
+
   return (
     <>
       <div className="row between" style={{ marginBottom: 16 }}>
         <button className="btn ghost sm" onClick={onBack}>← Voltar para Jogos</button>
-        <button className="btn ghost sm" onClick={() => api.openGameFolder(game.id).catch((e) => notify(String(e), true))}>
-          Abrir pasta do jogo
-        </button>
+        <div className="row" style={{ gap: 8 }}>
+          {active && (
+            <button className="btn accent sm" disabled={sharing} onClick={shareCard} title="Gera um card 16:9 pronto para colar no WhatsApp/Discord">
+              {sharing ? "Gerando card…" : "Compartilhar card"}
+            </button>
+          )}
+          <button className="btn ghost sm" onClick={() => api.openGameFolder(game.id).catch((e) => notify(String(e), true))}>
+            Abrir pasta do jogo
+          </button>
+        </div>
       </div>
 
       <div
@@ -1854,7 +1883,7 @@ function GameDetail({ game, sessions, cap, setCap, notify, refreshSessions, refr
         </div>
       </div>
 
-      <GameOptimizerCard game={game} notify={notify} refreshOptimizedGames={refreshOptimizedGames} />
+      <GameOptimizerCard game={game} notify={notify} refreshOptimizedGames={refreshOptimizedGames} refreshSessions={refreshSessions} />
 
       {!active ? (
         <div className="empty stagger" style={{ ...stagger(1), marginTop: 18 }}>

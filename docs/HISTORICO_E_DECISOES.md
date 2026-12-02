@@ -1,6 +1,6 @@
 # VONRYX — Histórico Consolidado, Decisões e Encerramento
 
-Este documento consolida **todo o trabalho realizado durante a criação e evolução do VONRYX (`v0.1.0` → `v0.2.2`)**, incluindo a origem do projeto, cada pedido do usuário, decisões técnicas, correções de bugs reais em campo, distribuição/assinatura e identidade visual.
+Este documento consolida **todo o trabalho realizado durante a criação e evolução do VONRYX (`v0.1.0` → `v0.3.0`)**, incluindo a origem do projeto, cada pedido do usuário, decisões técnicas, correções de bugs reais em campo, distribuição/assinatura e identidade visual.
 
 ---
 
@@ -83,16 +83,27 @@ A partir desse protótipo web, o projeto foi estruturado como um aplicativo desk
 
 ---
 
-## 7. Estado Atual (`v0.2.2`)
+## 7. Entregas do Ciclo `v0.3.0` (02/12/2026)
 
-- **Repositório público:** `https://github.com/Holopocran/Vonryx` (branch `main`, tags `v0.1.0`, `v0.2.0`, `v0.2.1`, `v0.2.2`, licença MIT)
-- **Testes automatizados Rust:** **30 testes** em `src-tauri/src/*.rs` (métricas, captura, overlay, otimizador, diagnóstico, tweaks e updater).
+| Área | O que foi entregue |
+| :--- | :--- |
+| **Card PNG Compartilhável (1 Clique)** | Criado `src/shareCard.ts` + comando IPC `save_share_card`: gera card PNG 1200×675 no tema ativo (Roxo & Laranja ou Vermelho & Ciano) com hardware, FPS in-game, 1% Low, Mín–Máx, frametime, sparkline neon e delta `Antes → Depois`, copiando direto para a área de transferência (`Ctrl+V` no WhatsApp/Discord) e salvando em `%LOCALAPPDATA%\VONRYX\cards\`. |
+| **Fluxo Automático `Antes → Depois`** | `apply_game_optimization` rotula automaticamente a última sessão sem rótulo como `Antes` e grava `pending_after_label: Some("Depois · <Perfil>")` no `backup.json`, consumido automaticamente por `capture.rs::finish()` na próxima captura do jogo. |
+| **Catálogo Ampliado (+7 Jogos = 21 + Unreal)** | Adicionados 3 novos parsers (`ValveKv`, `XmlTextTag`, `JsonCyberpunk`) e 7 perfis dedicados hardware-aware: *Counter-Strike 2*, *Valorant*, *Fortnite*, *Red Dead Redemption 2*, *Cyberpunk 2077*, *Elden Ring* e *Call of Duty / Warzone*. |
+| **Landing Page GitHub Pages** | Criado `docs/index.html` pronto para `https://holopocran.github.io/Vonryx/` com botão de download dinâmico via GitHub Releases API, alternância suave de 600ms entre os dois temas oficiais, prévia interativa dos 5 overlays e guia transparente de SmartScreen + crédito SignPath. |
+| **Brand Kit Visual Animado (Swiss Bento)** | Adicionada Seção `00` ao vivo em `docs/design-lab/brand-kit.html` fiel ao layout/motion Swiss Bento (hero neon com sheen sweep, Monolith V girando em 3D `rotateY`, clear-space pulsante, padrão infinito, morfismo `Aa`, mockup Tiny Workers flutuante, ícones em pop sequencial, badge neon e acordeão de paleta com cópia HEX + Play/Pause + crossfade 600ms). |
+
+---
+
+## 8. Estado Atual (`v0.3.0`)
+
+- **Repositório público:** `https://github.com/Holopocran/Vonryx` (branch `main`, tags `v0.1.0`, `v0.2.0`, `v0.2.1`, `v0.2.2`, `v0.3.0`, licença MIT)
+- **Testes automatizados Rust:** **31 testes** em `src-tauri/src/*.rs` (métricas, captura, overlay, otimizador com 10 parsers, diagnóstico, tweaks e updater).
 - **Release CI/CD (`Release VONRYX`):** publicação automática em tags `v*.*.*` gerando `VONRYX_*_x64-setup.exe` com identidade visual oficial, assinatura Ed25519 `.sig` e `latest.json` para auto-update silencioso.
 
 ---
 
-## 8. Roadmap Sugerido para v0.3 (Próximo Ciclo)
+## 9. Próximos Passos (Pós-v0.3.0)
 
 - **Assinatura Authenticode via SignPath Foundation:** integrar `signpath/github-action-submit-signing-request@v3` no `.github/workflows/release.yml` assim que o pedido for aprovado, zerando os avisos de SmartScreen/Safe Browsing em qualquer PC Windows.
-- **Fluxo guiado "Antes → Otimizar → Depois":** rotular automaticamente a sessão anterior como `Antes` e a próxima após otimização como `Depois · <Perfil>`, gerando o comparativo no Showcase sem renomear nada.
-- **Ampliação do catálogo de jogos no `game_optimizer.rs`:** adicionar perfis dedicados para *Cyberpunk 2077*, *Red Dead Redemption 2*, *Call of Duty*, *Counter-Strike 2*, *Valorant*, *Fortnite*, *Elden Ring* e *Forza Horizon 5*.
+- **Mais perfis de jogos:** *Forza Horizon 5*, *Apex Legends*, *League of Legends*, *Baldur's Gate 3* e *Delta Force*.

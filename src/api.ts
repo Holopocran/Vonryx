@@ -180,6 +180,8 @@ export const api = {
   getUpdateStatus: () => invoke<UpdateStatus>("get_update_status"),
   checkForUpdates: (force = false) => invoke<UpdateStatus>("check_for_updates", { force }),
   installPendingUpdate: () => invoke<void>("install_pending_update"),
+  saveShareCard: (filename: string, pngBytes: number[]) =>
+    invoke<string>("save_share_card", { filename, pngBytes }),
 };
 
 export const fmt = (n: number, d = 0) =>

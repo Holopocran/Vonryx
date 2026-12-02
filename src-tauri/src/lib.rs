@@ -575,6 +575,23 @@ fn install_pending_update(app: AppHandle, state: State<'_, AppState>) -> Result<
     state.updater.install_and_restart(&app, &state.capture)
 }
 
+#[tauri::command]
+fn save_share_card(filename: String, png_bytes: Vec<u8>) -> Result<String, String> {
+    let safe_name: String = filename
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' { c } else { '_' })
+        .collect();
+    let final_name = if safe_name.ends_with(".png") {
+        safe_name
+    } else {
+        format!("{safe_name}.png")
+    };
+    let dir = store::dir("cards");
+    let path = dir.join(final_name);
+    std::fs::write(&path, png_bytes).map_err(|e| format!("Falha ao salvar card: {e}"))?;
+    Ok(path.to_string_lossy().to_string())
+}
+
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
@@ -751,7 +768,8 @@ pub fn run() {
             set_autostart,
             get_update_status,
             check_for_updates,
-            install_pending_update
+            install_pending_update,
+            save_share_card
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o VONRYX");
