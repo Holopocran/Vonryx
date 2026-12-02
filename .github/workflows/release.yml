@@ -77,8 +77,8 @@ jobs:
           tagName: v__VERSION__
           releaseName: 'VONRYX v__VERSION__'
           releaseBody: ${{ steps.notes.outputs.body }}
-          # Cria como rascunho (draft) para você revisar antes de publicar — zero risco de release acidental
-          releaseDraft: true
+          # Publica a release automaticamente ao finalizar o build assinado da tag
+          releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
           args: --bundles nsis
