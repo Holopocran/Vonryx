@@ -127,7 +127,11 @@
 
   .kicker { font: 700 11px/1 var(--mono); letter-spacing: 0.22em; text-transform: uppercase; color: var(--pri); margin-bottom: 8px; transition: color var(--t-ease); }
   h1 { font: 700 38px/1.08 var(--display); letter-spacing: 0.02em; }
-  h1 b { color: var(--pri); transition: color var(--t-ease); }
+  h1 b {
+    color: var(--pri);
+    text-shadow: 0 0 14px rgba(var(--pri-rgb), 0.72), 0 0 34px rgba(var(--pri-rgb), 0.36);
+    transition: color var(--t-ease), text-shadow var(--t-ease);
+  }
   .sub { color: var(--mut); max-width: 720px; margin-top: 8px; font-size: 14.5px; transition: color var(--t-ease); }
 
   section { margin-top: 44px; }
@@ -224,7 +228,12 @@
   }
   .lockup-stage.light { background: #f4f2f8; color: #0e0b16; border-color: #d6cfe6; }
   .lockup-word { font: 700 34px/1 var(--display); letter-spacing: 0.12em; }
-  .lockup-word b { color: var(--pri); transition: color var(--t-ease); }
+  .lockup-word b {
+    color: var(--pri);
+    text-shadow: 0 0 14px rgba(var(--pri-rgb), 0.78), 0 0 32px rgba(var(--pri-rgb), 0.42);
+    transition: color var(--t-ease), text-shadow var(--t-ease);
+  }
+  .lockup-stage.light .lockup-word b { text-shadow: none; }
   .lockup-meta { display: flex; justify-content: space-between; font: 600 11px/1 var(--mono); color: var(--mut); }
   #logo-svg polygon, #logo-svg path { transition: fill var(--t-ease), stroke var(--t-ease); }
 
