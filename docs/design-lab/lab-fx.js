@@ -145,6 +145,18 @@
     document.querySelectorAll("[data-lab-theme]").forEach((btn) => {
       btn.addEventListener("click", () => applyLabTheme(btn.dataset.labTheme));
     });
+
+    // Atalho ESC para voltar ao Design Lab (ignora se houver modal/lightbox aberto ou campo focado)
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const tag = (document.activeElement?.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      if (document.querySelector(".lightbox.open")) return;
+      const back = document.querySelector("[data-esc-back]");
+      if (back && back.getAttribute("href")) {
+        window.location.href = back.getAttribute("href");
+      }
+    });
   }
 
   if (document.readyState === "loading") {
