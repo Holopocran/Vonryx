@@ -1,6 +1,6 @@
 # VONRYX — Arquitetura Técnica
 
-Documento de referência técnica da versão **`0.2.0`** em `C:\Dev\VONRYX`.
+Documento de referência técnica da versão **`0.2.2`** em `C:\Dev\VONRYX`.
 
 ---
 
@@ -13,7 +13,7 @@ Documento de referência técnica da versão **`0.2.0`** em `C:\Dev\VONRYX`.
 | **Frontend Principal** | React 19 + TypeScript + Vite 8 | Interface principal (`App.tsx`), temas duais (`purple-orange` / `crimson-cyan`), animações (`MonolithMark.tsx`), View Transitions e gráficos SVG |
 | **Frontend Overlay** | React 19 (`OverlayApp.tsx` + `overlay.css`) | HUD transparente click-through renderizado em janela WebView2 lazy dedicada (`index.html#overlay`) |
 | **Motor de Frames** | Intel PresentMon 2.6.0 (`externalBin`, MIT) | Captura ETW de frames/frametimes sem injeção de DLL (100% compatível com anti-cheats) |
-| **Instalador & Release** | NSIS (`perMachine`, PT-BR / EN) + GitHub Actions (`release.yml`) | Instala em `Program Files`, empacota PresentMon, registra tarefa agendada elevada via `hooks.nsh` e publica artefatos assinados (`latest.json` + `.sig`) |
+| **Instalador & Release** | NSIS (`perMachine`, PT-BR / EN, `icon.ico` DIB32 + `header.bmp` + `sidebar.bmp`) + GitHub Actions (`release.yml`) | Instala em `Program Files`, empacota PresentMon, registra tarefa agendada elevada via `hooks.nsh` e publica automaticamente artefatos assinados (`latest.json` + `.sig`, `releaseDraft: false`) |
 
 ### Dependências Rust (`src-tauri/Cargo.toml`)
 Mantido deliberadamente enxuto (**10 crates** diretos) — rede HTTP de metadados (`winhttp.dll`), diálogo de arquivos (`comdlg32.dll`), ReBAR PCIe (`cfgmgr32.dll`), display Hz (`user32.dll`), PDH GPU/VRAM (`pdh.dll`) e hotkeys (`user32.dll`) usam APIs nativas do Windows via FFI:
@@ -39,7 +39,7 @@ Mantido deliberadamente enxuto (**10 crates** diretos) — rede HTTP de metadado
 | `metrics.rs` | Parser de CSV PresentMon v1/v2 (agrupa por `SwapChainAddress` e escolhe o swapchain principal), calcula `gameplay_avg_fps` / `min_fps` / `max_fps` filtrando picos de telas de carregamento e menus 2D pela mediana, 1% Low, 0,1% Low, frametime médio/P99, stutters (`ft > 2.5 * mediana && ft > 25 ms`), gargalo (`GPU`/`CPU`/`Indefinido`) e linha do tempo reduzida a até 600 pontos. |
 | `telemetry.rs` | Coletor de sistema zero-injeção via Windows PDH (`PdhAddEnglishCounterW` em `\GPU Engine(*engtype_3D)\Utilization Percentage` e `\GPU Adapter Memory(*)\Dedicated Usage`, reabrindo a cada ~30s para novos contextos 3D) + `sysinfo` CPU global. Gera `Metrics` em modo anti-cheat (`avg_fps == 0.0`, `gpu_busy_pct`, `cpu_avg_pct`, `vram_max_gb`, timeline de GPU %). |
 | `overlay.rs` | Gerencia a janela secundária `overlay` (criação lazy, `WS_EX_TRANSPARENT \| WS_EX_TOOLWINDOW \| WS_EX_TOPMOST \| WS_EX_NOACTIVATE`), verifica foco real do jogo (`GetForegroundWindow` + `GetWindowThreadProcessId`), força `ShowWindow(SW_HIDE)` ao desativar/recolher, registra hotkeys globais Win32 (`Alt+Shift+O` e `Alt+Shift+P`), faz tail compartilhado (`SharedCsvTail`) no modo não-elevado e emite `overlay-telemetry` em tempo real. |
-| `updater.rs` | Gerencia o `tauri-plugin-updater` com assinatura Ed25519: agenda checagem única 6s após o boot respeitando cooldown de 6h (`last_update_check.txt`) e pulando durante capturas, baixa automaticamente em segundo plano emitindo progresso (`updater-status`), mantém o binário validado em memória até o usuário clicar em **Reiniciar e atualizar**, encerra o PresentMon limpo e executa o instalador NSIS passivo. |
+| `updater.rs` | Gerencia o `tauri-plugin-updater` com assinatura Ed25519: agenda checagem única 6s após o boot respeitando cooldown de 6h (`last_update_check.txt`) e pulando durante capturas, baixa automaticamente em segundo plano emitindo progresso (`updater-status`), aplica silenciosamente em 1,5s (`installMode: "quiet"` `/S /UPDATE /R`) encerrando o PresentMon limpo e reiniciando o app sozinho — ou adia via `try_install_deferred` caso um jogo esteja em captura. |
 | `report.rs` | Consolida diagnóstico, tema ativo, metadados e sessões ordenadas por FPS médio e injeta o JSON sanitizado (`</` → `<\/`) no placeholder `/*__VONRYX_DATA__*/null` de `report-template/report.html`, gravando `VONRYX_Relatorio.html`. |
 | `store.rs` | Leitura/escrita atômica (`.tmp` → `rename`) de todos os arquivos JSON sob `%LOCALAPPDATA%\VONRYX`. |
 

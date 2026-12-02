@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="purple-orange">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>VONRYX — Brand Kit Visual, Tiny Workers &amp; Motion-Freeze</title>
+<style>
+  @font-face { font-family: "Chakra Petch"; font-weight: 600; src: url("../../public/fonts/ChakraPetch-600-latin.woff2") format("woff2"); }
+  @font-face { font-family: "Chakra Petch"; font-weight: 700; src: url("../../public/fonts/ChakraPetch-700-latin.woff2") format("woff2"); }
+  @font-face { font-family: "JetBrains Mono"; font-weight: 500; src: url("../../public/fonts/JetBrainsMono-500-latin.woff2") format("woff2"); }
+  @font-face { font-family: "JetBrains Mono"; font-weight: 700; src: url("../../public/fonts/JetBrainsMono-700-latin.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; font-weight: 400; src: url("../../public/fonts/Inter-400-latin.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; font-weight: 500; src: url("../../public/fonts/Inter-500-latin.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; font-weight: 600; src: url("../../public/fonts/Inter-600-latin.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; font-weight: 700; src: url("../../public/fonts/Inter-700-latin.woff2") format("woff2"); }
+
+  :root {
+    --bg: #07050c;
+    --bg2: #0e0b16;
+    --panel: #141022;
+    --panel2: #1c1630;
+    --line: #2a2142;
+    --line-hi: #44366b;
+    --txt: #f2effa;
+    --mut: #9a91b3;
+    --pri: #a855f7;
+    --pri-rgb: 168, 85, 247;
+    --pri-tint: #e9d5ff;
+    --sec: #ff7a18;
+    --sec-rgb: 255, 122, 24;
+    --sec-tint: #ffd7b5;
+    --grn: #22c55e;
+    --display: "Chakra Petch", "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", Consolas, monospace;
+    --sans: Inter, "Segoe UI", sans-serif;
+  }
+  [data-theme="crimson-cyan"] {
+    --bg: #06070c;
+    --bg2: #0a0d15;
+    --panel: #0f1420;
+    --panel2: #151c2c;
+    --line: #222e46;
+    --line-hi: #384866;
+    --txt: #f1f5f9;
+    --mut: #8e9cb2;
+    --pri: #ff2d55;
+    --pri-rgb: 255, 45, 85;
+    --pri-tint: #fecdd3;
+    --sec: #22d3ee;
+    --sec-rgb: 34, 211, 238;
+    --sec-tint: #cffafe;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background:
+      radial-gradient(900px 420px at 14% -5%, rgba(var(--pri-rgb), 0.16), transparent 65%),
+      radial-gradient(760px 380px at 88% 4%, rgba(var(--sec-rgb), 0.11), transparent 65%),
+      var(--bg);
+    color: var(--txt);
+    font: 14px/1.55 var(--sans);
+    min-height: 100vh;
+  }
+  .laser { height: 2px; background: linear-gradient(90deg, var(--pri), var(--sec)); box-shadow: 0 0 18px rgba(var(--pri-rgb), 0.7); position: sticky; top: 0; z-index: 40; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 36px 24px 88px; }
+
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    margin-bottom: 28px; padding-bottom: 18px; border-bottom: 1px solid var(--line);
+  }
+  .back {
+    text-decoration: none; color: var(--mut); font: 600 12px/1 var(--mono);
+    padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg2);
+    transition: border-color 0.15s, color 0.15s;
+  }
+  .back:hover { border-color: var(--pri); color: var(--txt); }
+  .theme-switch { display: inline-flex; gap: 6px; padding: 4px; border-radius: 10px; background: var(--bg2); border: 1px solid var(--line); }
+  .theme-switch button {
+    border: 0; background: transparent; color: var(--mut); cursor: pointer;
+    font: 700 11px/1 var(--mono); padding: 8px 12px; border-radius: 7px; transition: 0.15s;
+  }
+  .theme-switch button.on {
+    background: linear-gradient(90deg, rgba(var(--pri-rgb), 0.25), rgba(var(--sec-rgb), 0.2));
+    color: var(--txt); box-shadow: inset 0 0 0 1px rgba(var(--pri-rgb), 0.55);
+  }
+
+  .kicker { font: 700 11px/1 var(--mono); letter-spacing: 0.22em; text-transform: uppercase; color: var(--pri); margin-bottom: 8px; }
+  h1 { font: 700 38px/1.08 var(--display); letter-spacing: 0.02em; }
+  h1 b { color: var(--pri); }
+  .sub { color: var(--mut); max-width: 720px; margin-top: 8px; font-size: 14.5px; }
+
+  section { margin-top: 44px; }
+  .sec-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
+  .sec-head h2 { font: 700 22px/1.15 var(--display); }
+  .sec-head span { font: 600 11px/1 var(--mono); color: var(--mut); letter-spacing: 0.08em; text-transform: uppercase; }
+
+  .card {
+    background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01)), var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 22px;
+  }
+
+  /* Art Gallery (Hero Creative Suite) */
+  .art-grid { display: grid; grid-template-columns: 1fr; gap: 22px; }
+  .art-card {
+    background: linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.01)), var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    overflow: hidden;
+    transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s;
+  }
+  .art-card:hover {
+    border-color: rgba(var(--pri-rgb), 0.7);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), 0 0 32px rgba(var(--pri-rgb), 0.14);
+  }
+  .art-media {
+    position: relative;
+    background: #040308;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    cursor: zoom-in;
+  }
+  .art-media img {
+    width: 100%; height: 100%; object-fit: cover; display: block;
+    transition: transform 0.35s ease;
+  }
+  .art-card:hover .art-media img { transform: scale(1.015); }
+  .art-badge {
+    position: absolute; top: 14px; left: 14px;
+    font: 700 10.5px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase;
+    padding: 6px 10px; border-radius: 99px;
+    background: rgba(7, 5, 12, 0.82); backdrop-filter: blur(8px);
+    border: 1px solid rgba(var(--pri-rgb), 0.55); color: var(--pri-tint);
+  }
+  .art-zoom-hint {
+    position: absolute; bottom: 12px; right: 12px;
+    font: 700 10px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase;
+    padding: 5px 9px; border-radius: 7px;
+    background: rgba(7, 5, 12, 0.82); border: 1px solid var(--line-hi); color: var(--mut);
+  }
+  .art-foot {
+    padding: 18px 22px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  }
+  .art-foot h3 { font: 700 18px/1.2 var(--display); margin-bottom: 4px; }
+  .art-foot p { color: var(--mut); font-size: 13px; max-width: 720px; }
+  .dl-btn {
+    text-decoration: none; white-space: nowrap;
+    font: 700 11px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase;
+    padding: 9px 14px; border-radius: 9px;
+    background: rgba(var(--pri-rgb), 0.16); border: 1px solid rgba(var(--pri-rgb), 0.5); color: var(--pri-tint);
+    transition: 0.15s;
+  }
+  .dl-btn:hover { background: var(--pri); color: #fff; }
+
+  /* Logo & Lockups */
+  .logo-grid { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .logo-grid { grid-template-columns: 1fr; } }
+  .lockup {
+    display: flex; flex-direction: column; justify-content: space-between; gap: 16px;
+    min-height: 220px;
+  }
+  .lockup-stage {
+    flex: 1; display: flex; align-items: center; justify-content: center; gap: 18px;
+    border-radius: 12px; padding: 24px; border: 1px dashed var(--line-hi);
+    background: radial-gradient(circle at 50% 50%, rgba(var(--pri-rgb), 0.12), transparent 70%), var(--bg2);
+  }
+  .lockup-stage.light { background: #f4f2f8; color: #0e0b16; border-color: #d6cfe6; }
+  .lockup-word { font: 700 34px/1 var(--display); letter-spacing: 0.12em; }
+  .lockup-word b { color: var(--pri); }
+  .lockup-meta { display: flex; justify-content: space-between; font: 600 11px/1 var(--mono); color: var(--mut); }
+
+  /* Palette */
+  .swatch-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 900px) { .swatch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .swatch {
+    border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--panel);
+    cursor: pointer; transition: transform 0.15s, border-color 0.15s; text-align: left; padding: 0; color: inherit;
+  }
+  .swatch:hover { transform: translateY(-2px); border-color: var(--pri); }
+  .swatch-chip { height: 74px; width: 100%; position: relative; }
+  .swatch-body { padding: 11px 12px; }
+  .swatch-body b { display: block; font: 700 12.5px/1.2 var(--sans); }
+  .swatch-body code { display: block; font: 700 11px/1.3 var(--mono); color: var(--sec); margin-top: 3px; }
+  .swatch-body small { display: block; font-size: 11px; color: var(--mut); margin-top: 3px; }
+
+  /* Typography */
+  .typo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 900px) { .typo-grid { grid-template-columns: 1fr; } }
+  .typo-sample { font-size: 32px; line-height: 1.1; margin: 14px 0 10px; }
+  .typo-display { font-family: var(--display); font-weight: 700; }
+  .typo-sans { font-family: var(--sans); font-weight: 600; font-size: 24px; }
+  .typo-mono { font-family: var(--mono); font-weight: 700; font-size: 22px; color: var(--sec); }
+
+  /* Installer & UI Tokens */
+  .ui-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .ui-grid { grid-template-columns: 1fr; } }
+  .installer-preview { display: flex; align-items: flex-start; gap: 18px; flex-wrap: wrap; }
+  .installer-preview img { border-radius: 10px; border: 1px solid var(--line-hi); box-shadow: 0 12px 28px rgba(0,0,0,0.45); display: block; }
+  .ov-demo {
+    display: inline-flex; align-items: center; gap: 10px; height: 38px; padding: 0 15px 0 11px;
+    border-radius: 99px; background: rgba(9, 7, 16, 0.9); border: 1px solid rgba(var(--pri-rgb), 0.45);
+    box-shadow: 0 10px 26px rgba(0,0,0,0.5); font-family: var(--mono);
+  }
+  .ov-demo .fps { font: 700 18px/1 var(--display); color: #fff; }
+  .ov-demo .fps em { font-style: normal; font: 700 10px/1 var(--mono); color: var(--sec); margin-left: 3px; }
+  .ov-demo .sep { width: 1px; height: 14px; background: rgba(255,255,255,0.16); }
+  .ov-demo .kv { font-size: 11px; color: var(--mut); }
+  .ov-demo .kv b { color: var(--txt); }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+  .ui-btn {
+    border: 1px solid var(--line-hi); border-radius: 9px; padding: 9px 14px; font: 600 12.5px/1 var(--sans);
+    background: var(--panel2); color: var(--txt); cursor: default;
+  }
+  .ui-btn.primary {
+    background: linear-gradient(135deg, var(--pri), var(--sec)); border-color: transparent; color: #fff;
+    box-shadow: 0 8px 22px rgba(var(--pri-rgb), 0.35);
+  }
+
+  /* Lightbox */
+  .lightbox {
+    position: fixed; inset: 0; background: rgba(4, 3, 8, 0.92); backdrop-filter: blur(10px);
+    display: none; align-items: center; justify-content: center; padding: 28px; z-index: 100; cursor: zoom-out;
+  }
+  .lightbox.open { display: flex; }
+  .lightbox img { max-width: 94vw; max-height: 90vh; border-radius: 14px; border: 1px solid var(--line-hi); box-shadow: 0 24px 80px rgba(0,0,0,0.8); }
+
+  .toast {
+    position: fixed; bottom: 22px; right: 22px; z-index: 120;
+    background: var(--panel2); border: 1px solid var(--pri); color: var(--txt);
+    padding: 10px 14px; border-radius: 10px; font: 600 12px/1 var(--mono);
+    box-shadow: 0 12px 30px rgba(0,0,0,0.5); opacity: 0; transform: translateY(8px);
+    transition: opacity 0.18s, transform 0.18s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: none; }
+</style>
+</head>
+<body>
+<div class="laser"></div>
+<div class="wrap">
+  <div class="topbar">
+    <a class="back" href="index.html">← Voltar ao Design Lab</a>
+    <div class="theme-switch" role="group" aria-label="Alternar tema">
+      <button type="button" class="on" data-set-theme="purple-orange">★ Roxo &amp; Laranja (Oficial)</button>
+      <button type="button" data-set-theme="crimson-cyan">Vermelho &amp; Ciano (Clássico)</button>
+    </div>
+  </div>
+
+  <div class="kicker">VONRYX v0.2.2 · Identidade Visual &amp; Creative Suite</div>
+  <h1>VON<b>RYX</b> — Brand Kit Visual</h1>
+  <p class="sub">
+    Guia oficial da marca Obsidian Monolith #04, tokens copiáveis de cor e tipografia, ativos do instalador Windows e galeria em alta resolução do <strong>Brand Kit Visual</strong>, <strong>Tiny Workers</strong> e <strong>Motion-Freeze</strong>.
+  </p>
+
+  <!-- 1. CREATIVE VISUAL SUITE -->
+  <section>
+    <div class="sec-head">
+      <h2>01 · Galeria Criativa — Brand Kit · Tiny Workers · Motion-Freeze</h2>
+      <span>Clique em qualquer arte para ampliar em tela cheia</span>
+    </div>
+    <div class="art-grid">
+      <article class="art-card">
+        <div class="art-media" data-zoom="brand-kit/vonryx-brand-kit.jpg">
+          <img src="brand-kit/vonryx-brand-kit.jpg" alt="VONRYX Brand Kit Visual — Prancha Bento Grid" />
+          <span class="art-badge">Brand Kit Visual</span>
+          <span class="art-zoom-hint">Clique p/ ampliar</span>
+        </div>
+        <div class="art-foot">
+          <div>
+            <h3>Brand Kit Visual — Prancha de Identidade</h3>
+            <p>Apresentação comercial em bento-grid com o emblema Obsidian Monolith #04, paleta oficial Violeta-Obsidiana / Roxo Ultravioleta / Laranja Solar, tipografia Chakra Petch + JetBrains Mono, overlay HUD e variações de ícone.</p>
+          </div>
+          <a class="dl-btn" href="brand-kit/vonryx-brand-kit.jpg" download="vonryx-brand-kit.jpg">Baixar JPG</a>
+        </div>
+      </article>
+
+      <article class="art-card">
+        <div class="art-media" data-zoom="brand-kit/vonryx-tiny-workers.jpg">
+          <img src="brand-kit/vonryx-tiny-workers.jpg" alt="VONRYX Tiny Workers — Diorama Isométrico Tilt-Shift" />
+          <span class="art-badge">Tiny Workers</span>
+          <span class="art-zoom-hint">Clique p/ ampliar</span>
+        </div>
+        <div class="art-foot">
+          <div>
+            <h3>Tiny Workers — Diorama Miniatura Isométrico</h3>
+            <p>Mini-engenheiros com capacetes roxos e laranjas em andaimes e guindastes polindo as facetas de obsidiana, soldando o núcleo laser ultravioleta do V e calibrando telemetria 144 FPS sobre hardware gamer.</p>
+          </div>
+          <a class="dl-btn" href="brand-kit/vonryx-tiny-workers.jpg" download="vonryx-tiny-workers.jpg">Baixar JPG</a>
+        </div>
+      </article>
+
+      <article class="art-card">
+        <div class="art-media" data-zoom="brand-kit/vonryx-motion-freeze.jpg">
+          <img src="brand-kit/vonryx-motion-freeze.jpg" alt="VONRYX Motion-Freeze — Fotografia Cinética Congelada" />
+          <span class="art-badge">Motion-Freeze</span>
+          <span class="art-zoom-hint">Clique p/ ampliar</span>
+        </div>
+        <div class="art-foot">
+          <div>
+            <h3>Motion-Freeze — Energia Cinética Congelada</h3>
+            <p>Captura de alta velocidade (1/8000s) congelando fragmentos de obsidiana, fitas líquidas de plasma ultravioleta (#A855F7) e laranja solar (#FF7A18) e curvas holográficas de frametime orbitando o Monolith V.</p>
+          </div>
+          <a class="dl-btn" href="brand-kit/vonryx-motion-freeze.jpg" download="vonryx-motion-freeze.jpg">Baixar JPG</a>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- 2. LOGO & LOCKUPS -->
+  <section>
+    <div class="sec-head">
+      <h2>02 · Marca Oficial — Obsidian Monolith #04</h2>
+      <span>Área de respiro mínima: 25% da largura do ícone</span>
+    </div>
+    <div class="logo-grid">
+      <div class="card lockup">
+        <div class="lockup-stage">
+          <img src="icones/04-roxo-laranja/master-1024.png" alt="Ícone Oficial VONRYX" width="82" height="82" style="border-radius:18px;box-shadow:0 12px 32px rgba(168,85,247,0.28);" />
+          <span class="lockup-word">VON<b>RYX</b></span>
+        </div>
+        <div class="lockup-meta"><span>Assinatura Horizontal Principal</span><span>Dark Surface</span></div>
+      </div>
+
+      <div class="card lockup">
+        <div class="lockup-stage">
+          <svg width="76" height="76" viewBox="0 0 120 120" fill="none" aria-label="VONRYX Vetor">
+            <polygon points="18,24 31,32 56,92 53,99" fill="#3a3152" />
+            <polygon points="18,24 41,24 36,32 31,32" fill="#776b96" />
+            <polygon points="41,24 60,65 60,83 36,32" fill="#1d1430" />
+            <polygon points="102,24 89,32 64,92 67,99" fill="#3e2d3b" />
+            <polygon points="79,24 102,24 89,32 84,32" fill="#df8947" />
+            <polygon points="79,24 84,32 60,83 60,65" fill="#1d1430" />
+            <polygon points="53,99 67,99 64,92 60,83 56,92" fill="#1c152e" />
+            <path d="M79 24 L102 24 L84 64" stroke="#ff9842" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" />
+            <path d="M60 83 L36 32 M60 83 L84 32" stroke="#a855f7" stroke-width="6.5" stroke-linecap="round" opacity="0.72" />
+            <path d="M60 83 L36 32 M60 83 L84 32" stroke="#e9d5ff" stroke-width="2.6" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div class="lockup-meta"><span>Símbolo Vetorial SVG</span><span>Overlay · Favicon · Splash</span></div>
+      </div>
+
+      <div class="card lockup">
+        <div class="lockup-stage light">
+          <svg width="62" height="62" viewBox="0 0 120 120" fill="none" aria-label="VONRYX Monocromático">
+            <polygon points="18,24 41,24 60,65 79,24 102,24 67,99 53,99" fill="#0e0b16" />
+            <path d="M60 83 L36 32 M60 83 L84 32" stroke="#f4f2f8" stroke-width="4" stroke-linecap="round" />
+          </svg>
+          <span class="lockup-word" style="color:#0e0b16;font-size:26px;">VON<b style="color:#7e22ce;">RYX</b></span>
+        </div>
+        <div class="lockup-meta"><span>Versão Fundo Claro</span><span>Documentos · Impressão</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. COLOR PALETTE -->
+  <section>
+    <div class="sec-head">
+      <h2>03 · Paleta de Cores (Clique para copiar HEX)</h2>
+      <span>Tema Oficial Roxo &amp; Laranja + Tema Clássico Vermelho &amp; Ciano</span>
+    </div>
+    <div class="swatch-grid">
+      <button class="swatch" data-copy="#07050C">
+        <div class="swatch-chip" style="background:#07050C;border-bottom:1px solid #2a2142;"></div>
+        <div class="swatch-body"><b>Obsidian Void</b><code>#07050C</code><small>Fundo principal</small></div>
+      </button>
+      <button class="swatch" data-copy="#141022">
+        <div class="swatch-chip" style="background:#141022;border-bottom:1px solid #2a2142;"></div>
+        <div class="swatch-body"><b>Obsidian Panel</b><code>#141022</code><small>Cards e superfícies</small></div>
+      </button>
+      <button class="swatch" data-copy="#A855F7">
+        <div class="swatch-chip" style="background:linear-gradient(135deg,#A855F7,#C084FC);"></div>
+        <div class="swatch-body"><b>Ultraviolet Core ★</b><code>#A855F7</code><small>Primária oficial</small></div>
+      </button>
+      <button class="swatch" data-copy="#FF7A18">
+        <div class="swatch-chip" style="background:linear-gradient(135deg,#FF7A18,#FF9842);"></div>
+        <div class="swatch-body"><b>Solar Orange ★</b><code>#FF7A18</code><small>Secundária / destaque</small></div>
+      </button>
+      <button class="swatch" data-copy="#22C55E">
+        <div class="swatch-chip" style="background:#22C55E;"></div>
+        <div class="swatch-body"><b>Optimal Green</b><code>#22C55E</code><small>Status OK / ganhos</small></div>
+      </button>
+      <button class="swatch" data-copy="#F2EFFA">
+        <div class="swatch-chip" style="background:#F2EFFA;"></div>
+        <div class="swatch-body"><b>Ice Lavender</b><code>#F2EFFA</code><small>Texto principal</small></div>
+      </button>
+      <button class="swatch" data-copy="#9A91B3">
+        <div class="swatch-chip" style="background:#9A91B3;"></div>
+        <div class="swatch-body"><b>Muted Slate</b><code>#9A91B3</code><small>Rótulos e subtítulos</small></div>
+      </button>
+      <button class="swatch" data-copy="#2A2142">
+        <div class="swatch-chip" style="background:#2A2142;"></div>
+        <div class="swatch-body"><b>Hairline Violet</b><code>#2A2142</code><small>Bordas e divisórias</small></div>
+      </button>
+      <button class="swatch" data-copy="#FF2D55">
+        <div class="swatch-chip" style="background:#FF2D55;"></div>
+        <div class="swatch-body"><b>Crimson Laser</b><code>#FF2D55</code><small>Tema clássico (primária)</small></div>
+      </button>
+      <button class="swatch" data-copy="#22D3EE">
+        <div class="swatch-chip" style="background:#22D3EE;"></div>
+        <div class="swatch-body"><b>Electric Cyan</b><code>#22D3EE</code><small>Tema clássico (secundária)</small></div>
+      </button>
+    </div>
+  </section>
+
+  <!-- 4. TYPOGRAPHY -->
+  <section>
+    <div class="sec-head">
+      <h2>04 · Sistema Tipográfico Local</h2>
+      <span>Fontes embutidas offline em public/fonts/</span>
+    </div>
+    <div class="typo-grid">
+      <div class="card">
+        <div class="kicker">Display &amp; KPIs</div>
+        <div class="typo-sample typo-display">Chakra Petch<br>144,0 FPS</div>
+        <p style="color:var(--mut);font-size:12.5px;">Pesos 600 e 700. Títulos de página, marca VONRYX, notas de diagnóstico e grandes números de FPS.</p>
+      </div>
+      <div class="card">
+        <div class="kicker">Interface &amp; Corpo</div>
+        <div class="typo-sample typo-sans">Inter UI Clean<br>Otimização 1-clique</div>
+        <p style="color:var(--mut);font-size:12.5px;">Pesos 400–700. Navegação, descrições de ajustes, botões, tooltips e histórico de sessões.</p>
+      </div>
+      <div class="card">
+        <div class="kicker">Telemetria &amp; Dados</div>
+        <div class="typo-sample typo-mono">JetBrains Mono<br>6.9 ms · P99 11.4</div>
+        <p style="color:var(--mut);font-size:12.5px;">Pesos 500 e 700 (`tabular-nums`). Overlay em jogo, frametimes, badges, versões e logs técnicos.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. INSTALLER & UI TOKENS -->
+  <section>
+    <div class="sec-head">
+      <h2>05 · Instalador Windows &amp; Componentes UI</h2>
+      <span>Ativos reais embarcados no VONRYX v0.2.2</span>
+    </div>
+    <div class="ui-grid">
+      <div class="card">
+        <div class="kicker">Ativos NSIS (v0.2.2)</div>
+        <div class="installer-preview" style="margin-top:14px;">
+          <div>
+            <img src="../../src-tauri/nsis/sidebar.bmp" alt="Sidebar NSIS 164x314" width="132" />
+            <small style="display:block;color:var(--mut);font:600 10px/1.4 var(--mono);margin-top:6px;">sidebar.bmp (164×314)</small>
+          </div>
+          <div>
+            <img src="../../src-tauri/nsis/header.bmp" alt="Header NSIS 150x57" width="150" />
+            <small style="display:block;color:var(--mut);font:600 10px/1.4 var(--mono);margin-top:6px;">header.bmp (150×57)</small>
+            <div style="margin-top:16px;display:flex;align-items:center;gap:10px;">
+              <img src="icones/04-roxo-laranja/preview-48.png" alt="ICO 48px" width="44" height="44" style="border-radius:9px;" />
+              <small style="color:var(--mut);font:600 10.5px/1.4 var(--mono);">icon.ico (DIB32 16–64px<br>+ PNG 256px)</small>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="kicker">HUD &amp; Ações Primárias</div>
+        <div style="margin-top:14px;">
+          <div class="ov-demo">
+            <img src="icones/04-roxo-laranja/preview-24.png" alt="" width="18" height="18" style="border-radius:4px;" />
+            <span class="fps">144<em>FPS</em></span>
+            <span class="sep"></span>
+            <span class="kv">1% <b>112</b></span>
+            <span class="kv"><b>6.9</b>ms</span>
+            <span class="kv">GPU <b>96%</b></span>
+          </div>
+        </div>
+        <div class="btn-row">
+          <span class="ui-btn primary">▶ Jogar e medir</span>
+          <span class="ui-btn">▶ Jogar</span>
+          <span class="ui-btn">Otimizar Windows</span>
+        </div>
+        <p style="color:var(--mut);font-size:12.5px;margin-top:16px;">
+          Contraste calibrado para fundo escuro, números tabulares no overlay sem `filter: drop-shadow` (zero ghosting no WebView2) e barra laser gradiente como assinatura de topo.
+        </p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="lightbox" id="lightbox"><img src="" alt="Visualização ampliada" /></div>
+<div class="toast" id="toast">Copiado!</div>
+
+<script>
+  const toast = document.getElementById("toast");
+  let tt;
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add("show");
+    clearTimeout(tt);
+    tt = setTimeout(() => toast.classList.remove("show"), 1800);
+  }
+
+  document.querySelectorAll("[data-set-theme]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.documentElement.dataset.theme = btn.dataset.setTheme;
+      document.querySelectorAll("[data-set-theme]").forEach((b) => b.classList.toggle("on", b === btn));
+    });
+  });
+
+  document.querySelectorAll("[data-copy]").forEach((el) => {
+    el.addEventListener("click", () => {
+      const val = el.dataset.copy;
+      navigator.clipboard?.writeText(val).then(() => showToast(`Cor ${val} copiada!`)).catch(() => showToast(val));
+    });
+  });
+
+  const lb = document.getElementById("lightbox");
+  const lbImg = lb.querySelector("img");
+  document.querySelectorAll("[data-zoom]").forEach((el) => {
+    el.addEventListener("click", () => {
+      lbImg.src = el.dataset.zoom;
+      lb.classList.add("open");
+    });
+  });
+  lb.addEventListener("click", () => lb.classList.remove("open"));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") lb.classList.remove("open"); });
+</script>
+</body>
+</html>

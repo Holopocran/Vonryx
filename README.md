@@ -179,7 +179,8 @@ pnpm tauri build
 - [**Changelog (v0.2.2 / v0.2.1 / v0.2.0 / v0.1.0)**](CHANGELOG.md)
 - [**Arquitetura Técnica Completa**](docs/ARQUITETURA.md)
 - [**Histórico Consolidado, Decisões e Roadmap**](docs/HISTORICO_E_DECISOES.md)
-- [**Design Lab (Ícones, Animações e Overlays)**](docs/design-lab/index.html)
+- [**Design Lab (Ícones, Animações, Overlays e Brand Kit)**](docs/design-lab/index.html)
+- [**Brand Kit Visual, Tiny Workers & Motion-Freeze**](docs/design-lab/brand-kit.html)
 - [**Segurança, Privacidade & Política de Assinatura**](SECURITY.md)
 
 ---

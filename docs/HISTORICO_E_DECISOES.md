@@ -1,6 +1,6 @@
 # VONRYX — Histórico Consolidado, Decisões e Encerramento
 
-Este documento consolida **todo o trabalho realizado durante a criação e evolução do VONRYX (`v0.1.0` → `v0.2.0`)**, incluindo a origem do projeto, cada pedido do usuário, decisões técnicas, correções de bugs reais em campo e próximos passos.
+Este documento consolida **todo o trabalho realizado durante a criação e evolução do VONRYX (`v0.1.0` → `v0.2.2`)**, incluindo a origem do projeto, cada pedido do usuário, decisões técnicas, correções de bugs reais em campo, distribuição/assinatura e identidade visual.
 
 ---
 
@@ -72,16 +72,27 @@ A partir desse protótipo web, o projeto foi estruturado como um aplicativo desk
 
 ---
 
-## 6. Estado Atual (`v0.2.0`)
+## 6. Entregas dos Ciclos `v0.2.1` e `v0.2.2` (02/12/2026)
 
-- **Repositório público:** `https://github.com/Holopocran/Vonryx` (branch `main`, tags `v0.1.0` e `v0.2.0`)
-- **Testes automatizados Rust:** **30 testes** em `src-tauri/src/*.rs` (métricas, captura, overlay, otimizador, diagnóstico, tweaks e updater).
-- **Release CI/CD (`Release VONRYX`):** workflow verificado e concluído com sucesso no GitHub Actions gerando `VONRYX_0.2.0_x64-setup.exe` (`3,35 MiB`), assinatura `.sig` e `latest.json`.
+| Versão / Área | O que foi entregue |
+| :--- | :--- |
+| **`v0.2.1` — Auto-Update 100% Silencioso** | Mudado `installMode` para `"quiet"` (`/S /UPDATE /R`), aplicação automática 1,5s após download validado por Ed25519 e adiamento inteligente durante partidas (`try_install_deferred` ao encerrar captura). Validado em campo com atualização real `v0.2.0` → `v0.2.1` via GitHub Releases. |
+| **`v0.2.2` — Instalador NSIS Oficial** | Corrigido `icon.ico` para o padrão Windows nativo (DIB 32-bit para `16..64px` + PNG para `256px`), criados `nsis/header.bmp` (`150×57`) e `nsis/sidebar.bmp` (`164×314`) na paleta oficial Roxo & Laranja, configurados `installerIcon`, `uninstallerIcon`, `headerImage` e `sidebarImage` no `tauri.conf.json` e ativada publicação automática (`releaseDraft: false`) no `release.yml`. |
+| **Licença, Segurança & Distribuição** | Criados `LICENSE` (MIT, aprovado pela OSI) e `SECURITY.md` (política de privacidade zero-telemetria + Code Signing Policy). Enviado pedido de certificado gratuito à **SignPath Foundation** e submetido `VONRYX_0.2.2_x64-setup.exe` à **Microsoft Security Intelligence** (`Submission ID: 1ed22f26-4a49-425c-a2f5-768c75b589c8` → confirmado **100% limpo** pelo Microsoft Defender). Análise no VirusTotal confirmou **0 detecções em todos os grandes antivírus** (Microsoft, Kaspersky, BitDefender, ESET, Avast, AVG, Malwarebytes, McAfee, Sophos, Symantec, SentinelOne), identificando apenas falso positivo heurístico no Google Safe Browsing / 5 motores ML por NSIS ainda sem assinatura Authenticode — mantida intacta a automação zero-trabalho do usuário (`hooks.nsh`) aguardando aprovação do SignPath. |
+| **Brand Kit Visual & Creative Suite** | Criado laboratório interativo `docs/design-lab/brand-kit.html` + artes oficiais em alta resolução em `docs/design-lab/brand-kit/` (**Brand Kit Visual**, **Tiny Workers Diorama** e **Motion-Freeze Studio**). |
 
 ---
 
-## 7. Roadmap Sugerido para v0.3 (Próximo Ciclo)
+## 7. Estado Atual (`v0.2.2`)
 
+- **Repositório público:** `https://github.com/Holopocran/Vonryx` (branch `main`, tags `v0.1.0`, `v0.2.0`, `v0.2.1`, `v0.2.2`, licença MIT)
+- **Testes automatizados Rust:** **30 testes** em `src-tauri/src/*.rs` (métricas, captura, overlay, otimizador, diagnóstico, tweaks e updater).
+- **Release CI/CD (`Release VONRYX`):** publicação automática em tags `v*.*.*` gerando `VONRYX_*_x64-setup.exe` com identidade visual oficial, assinatura Ed25519 `.sig` e `latest.json` para auto-update silencioso.
+
+---
+
+## 8. Roadmap Sugerido para v0.3 (Próximo Ciclo)
+
+- **Assinatura Authenticode via SignPath Foundation:** integrar `signpath/github-action-submit-signing-request@v3` no `.github/workflows/release.yml` assim que o pedido for aprovado, zerando os avisos de SmartScreen/Safe Browsing em qualquer PC Windows.
 - **Fluxo guiado "Antes → Otimizar → Depois":** rotular automaticamente a sessão anterior como `Antes` e a próxima após otimização como `Depois · <Perfil>`, gerando o comparativo no Showcase sem renomear nada.
 - **Ampliação do catálogo de jogos no `game_optimizer.rs`:** adicionar perfis dedicados para *Cyberpunk 2077*, *Red Dead Redemption 2*, *Call of Duty*, *Counter-Strike 2*, *Valorant*, *Fortnite*, *Elden Ring* e *Forza Horizon 5*.
-- **Assinatura de código Authenticode (opcional):** remover aviso inicial do Windows SmartScreen em PCs novos.
