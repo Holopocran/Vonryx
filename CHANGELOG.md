@@ -2,6 +2,14 @@
 
 Todas as mudanças relevantes de cada versão do **VONRYX**.
 
+## [0.2.2] - 2026-12-02
+
+### Melhorias
+- **Instalador Windows com identidade visual oficial VONRYX:** ícone nativo DIB 32-bit no executável de instalação/desinstalação e na barra de título da janela, novo cabeçalho (`header.bmp`) e arte lateral (`sidebar.bmp`) na paleta Violeta-Obsidiana + Roxo & Laranja.
+- **Publicação direta de releases no CI/CD:** novas tags agora publicam automaticamente sem etapa manual de rascunho.
+
+---
+
 ## [0.2.1] - 2026-12-02
 
 ### Melhorias
