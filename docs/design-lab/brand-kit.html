@@ -159,18 +159,37 @@
   .xfade .layer-base { transition: transform 0.35s ease; }
   [data-theme="crimson-cyan"] .xfade .layer-alt { opacity: 1; }
 
+  /* Spotlight layer injected on focusable tiles & gallery cards */
+  .tile-glow {
+    position: absolute; inset: 0; pointer-events: none; z-index: 5;
+    border-radius: inherit; opacity: 0;
+    background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), rgba(var(--pri-rgb), 0.24), rgba(var(--sec-rgb), 0.08) 42%, transparent 72%);
+    transition: opacity 0.28s ease;
+  }
+  .focus-tile:hover > .tile-glow,
+  .art-card:hover > .tile-glow { opacity: 1; }
+
   /* Art Gallery (Hero Creative Suite) */
   .art-grid { display: grid; grid-template-columns: 1fr; gap: 22px; }
   .art-card {
+    position: relative;
     background: linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.01)), var(--panel);
     border: 1px solid var(--line);
     border-radius: 18px;
     overflow: hidden;
-    transition: background-color var(--t-ease), border-color var(--t-ease), transform 0.2s, box-shadow var(--t-ease);
+    will-change: transform, opacity;
+    transition: background-color var(--t-ease), border-color 0.28s ease, transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.34s ease, filter 0.34s ease;
+  }
+  .art-grid.has-focus .art-card:not(:hover) {
+    opacity: 0.5;
+    transform: scale(0.986);
+    filter: saturate(0.76) brightness(0.88);
   }
   .art-card:hover {
-    border-color: rgba(var(--pri-rgb), 0.7);
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), 0 0 32px rgba(var(--pri-rgb), 0.14);
+    z-index: 6;
+    transform: translateY(-7px) scale(1.012);
+    border-color: rgba(var(--pri-rgb), 0.92);
+    box-shadow: 0 28px 66px rgba(0, 0, 0, 0.72), 0 0 0 1.5px rgba(var(--pri-rgb), 0.65), 0 0 42px rgba(var(--pri-rgb), 0.28);
   }
   .art-media {
     position: relative;
@@ -182,27 +201,41 @@
   .art-media img {
     position: absolute; inset: 0;
     width: 100%; height: 100%; object-fit: cover; display: block;
+    transition: opacity var(--t-ease), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .art-card:hover .art-media img { transform: scale(1.015); }
+  .art-card:hover .art-media img { transform: scale(1.032); }
   .art-badge {
-    position: absolute; top: 14px; left: 14px; z-index: 2;
+    position: absolute; top: 14px; left: 14px; z-index: 6;
     font: 700 10.5px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase;
     padding: 6px 10px; border-radius: 99px;
     background: rgba(7, 5, 12, 0.82); backdrop-filter: blur(8px);
     border: 1px solid rgba(var(--pri-rgb), 0.55); color: var(--pri-tint);
-    transition: border-color var(--t-ease), color var(--t-ease);
+    transition: border-color 0.28s ease, color 0.28s ease, box-shadow 0.28s ease, transform 0.28s ease;
+  }
+  .art-card:hover .art-badge {
+    border-color: var(--pri);
+    box-shadow: 0 0 18px rgba(var(--pri-rgb), 0.5);
+    transform: translateY(-1px);
   }
   .art-zoom-hint {
-    position: absolute; bottom: 12px; right: 12px; z-index: 2;
+    position: absolute; bottom: 12px; right: 12px; z-index: 6;
     font: 700 10px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase;
     padding: 5px 9px; border-radius: 7px;
     background: rgba(7, 5, 12, 0.82); border: 1px solid var(--line-hi); color: var(--mut);
-    transition: border-color var(--t-ease), color var(--t-ease);
+    transition: border-color 0.28s ease, color 0.28s ease, background-color 0.28s ease, transform 0.28s ease;
+  }
+  .art-card:hover .art-zoom-hint {
+    border-color: rgba(var(--sec-rgb), 0.85);
+    color: var(--sec-tint);
+    background: rgba(var(--sec-rgb), 0.2);
+    transform: translateY(-2px);
   }
   .art-foot {
+    position: relative; z-index: 6;
     padding: 18px 22px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
   }
-  .art-foot h3 { font: 700 18px/1.2 var(--display); margin-bottom: 4px; }
+  .art-foot h3 { font: 700 18px/1.2 var(--display); margin-bottom: 4px; transition: color 0.25s ease; }
+  .art-card:hover .art-foot h3 { color: #fff; text-shadow: 0 0 18px rgba(var(--pri-rgb), 0.35); }
   .art-foot p { color: var(--mut); font-size: 13px; max-width: 720px; transition: color var(--t-ease); }
   .dl-btn {
     text-decoration: none; white-space: nowrap;
@@ -322,13 +355,39 @@
     border: 1px solid var(--line); background: var(--panel);
     display: flex; flex-direction: column; justify-content: center; align-items: center;
     padding: 18px;
-    transition: background-color var(--t-ease), border-color var(--t-ease), box-shadow var(--t-ease);
+    will-change: transform, opacity;
+    transition: background-color var(--t-ease), border-color 0.28s ease, box-shadow 0.32s cubic-bezier(0.22, 1, 0.36, 1), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease, filter 0.3s ease;
+  }
+  .focus-tile {
+    position: relative;
+    will-change: transform, opacity;
+    transition: background-color var(--t-ease), border-color 0.28s ease, box-shadow 0.32s cubic-bezier(0.22, 1, 0.36, 1), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease, filter 0.3s ease;
+  }
+  .bento-board.has-focus .focus-tile:not(:hover) {
+    opacity: 0.48;
+    transform: scale(0.985);
+    filter: saturate(0.76) brightness(0.88);
+  }
+  .bento-board .focus-tile:hover {
+    z-index: 12;
+    transform: translateY(-6px) scale(1.028);
+    border-color: rgba(var(--pri-rgb), 0.94);
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65), 0 0 0 1.5px rgba(var(--pri-rgb), 0.72), 0 0 34px rgba(var(--pri-rgb), 0.36);
+  }
+  .bento-board .b-pal.focus-tile {
+    border-radius: 16px;
+  }
+  .bento-board .b-pal.focus-tile:hover {
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.55), 0 0 28px rgba(var(--pri-rgb), 0.22);
+    border-color: transparent;
   }
   .btile-lbl {
-    position: absolute; bottom: 11px; left: 14px; z-index: 4;
+    position: absolute; bottom: 11px; left: 14px; z-index: 6;
     font: 700 10px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase;
     opacity: 0.72; pointer-events: none;
+    transition: opacity 0.24s ease, transform 0.24s ease;
   }
+  .focus-tile:hover .btile-lbl { opacity: 1; transform: translateY(-1px); }
 
   /* Tile 1: Hero Logo (col 1-2, row 1) */
   .b-hero {
@@ -457,13 +516,22 @@
     flex-direction: row; gap: 22px;
   }
   .b-ic {
+    position: relative; z-index: 6;
     width: 44px; height: 44px; border-radius: 12px;
     border: 1.5px solid rgba(var(--pri-rgb), 0.35);
     background: rgba(var(--pri-rgb), 0.08);
     display: flex; align-items: center; justify-content: center;
-    color: #0e0b16;
+    color: #0e0b16; cursor: pointer;
     animation: bentoIconPop 3.6s ease-in-out infinite;
-    transition: border-color var(--t-ease), background-color var(--t-ease);
+    transition: border-color 0.24s ease, background-color 0.24s ease, transform 0.24s ease, box-shadow 0.24s ease, color 0.24s ease;
+  }
+  .b-ic:hover {
+    animation-play-state: paused;
+    transform: translateY(-4px) scale(1.16) !important;
+    border-color: var(--pri);
+    background: rgba(var(--pri-rgb), 0.22);
+    color: var(--pri);
+    box-shadow: 0 8px 20px rgba(var(--pri-rgb), 0.32);
   }
   .b-ic:nth-child(2) { animation-delay: 0.45s; }
   .b-ic:nth-child(3) { animation-delay: 0.9s; }
@@ -487,11 +555,18 @@
     position: relative; overflow: hidden;
     flex: 1; border-radius: 11px; padding: 0 14px;
     display: flex; align-items: center; justify-content: space-between;
-    cursor: pointer; border: 1px solid rgba(255,255,255,0.08);
+    cursor: pointer; border: 1px solid rgba(255,255,255,0.1);
     font: 700 11px/1 var(--mono);
-    transition: flex 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s;
+    transition: flex 0.52s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s ease, border-color 0.24s ease, box-shadow 0.24s ease;
   }
   .b-sw.active { flex: 2.35; }
+  .b-sw:hover {
+    flex: 2.65;
+    transform: scale(1.02);
+    border-color: rgba(255, 255, 255, 0.55);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38);
+    z-index: 3;
+  }
   .b-sw .sw-bg-base, .b-sw .sw-bg-alt { position: absolute; inset: 0; z-index: 0; }
   .b-sw .sw-bg-alt { opacity: 0; transition: opacity var(--t-ease); }
   [data-theme="crimson-cyan"] .b-sw .sw-bg-alt { opacity: 1; }
@@ -579,7 +654,7 @@
 
     <div class="bento-board" id="bento-board">
       <!-- 1. Hero Wordmark -->
-      <div class="btile b-hero">
+      <div class="btile focus-tile b-hero">
         <div class="b-hero-word">
           <span class="xfade" style="width:66px;height:66px;border-radius:15px;box-shadow:0 10px 28px rgba(var(--pri-rgb),0.4);">
             <img class="layer-base" src="icones/04-roxo-laranja/master-1024.png" alt="VONRYX" />
@@ -591,7 +666,7 @@
       </div>
 
       <!-- 2. 3D Spinning Monolith Symbol -->
-      <div class="btile b-sym">
+      <div class="btile focus-tile b-sym">
         <div class="b-sym-spin">
           <svg width="112" height="112" viewBox="0 0 120 120" fill="none" aria-label="Símbolo V 3D">
             <polygon points="18,24 41,24 60,65 79,24 102,24 67,99 53,99" fill="#ffffff" fill-opacity="0.96" />
@@ -602,7 +677,7 @@
       </div>
 
       <!-- 3. Clear Space -->
-      <div class="btile b-clear">
+      <div class="btile focus-tile b-clear">
         <div class="clear-box">
           <span class="clear-word">VON<b>RYX</b></span>
         </div>
@@ -610,13 +685,13 @@
       </div>
 
       <!-- 4. Infinite Scrolling Pattern -->
-      <div class="btile b-pat">
+      <div class="btile focus-tile b-pat">
         <div class="pat-track" id="pat-track"></div>
         <span class="btile-lbl" style="color:#fff;">Pattern</span>
       </div>
 
       <!-- 5. Weight-Morphing Typography -->
-      <div class="btile b-type">
+      <div class="btile focus-tile b-type">
         <div class="b-type-aa">A<b>a</b></div>
         <div>
           <div class="b-type-abc">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>0123456789 · 144 FPS · 6.9 ms</div>
@@ -625,7 +700,7 @@
       </div>
 
       <!-- 6. Real-Life Application (Tiny Workers / Motion Freeze) -->
-      <div class="btile b-app">
+      <div class="btile focus-tile b-app" id="zoom-bento-app" data-zoom="brand-kit/vonryx-tiny-workers.jpg" style="cursor:zoom-in;">
         <div class="b-app-media xfade">
           <img class="layer-base" src="brand-kit/vonryx-tiny-workers.jpg" alt="Aplicação Real VONRYX" />
           <img class="layer-alt" src="brand-kit/vonryx-tiny-workers-crimson.jpg" alt="Aplicação Real VONRYX Clássico" />
@@ -635,7 +710,7 @@
 
       <!-- 7. Middle Stack: Animated App Icons + Sheen Badge -->
       <div class="b-midstack">
-        <div class="btile b-icons">
+        <div class="btile focus-tile b-icons">
           <div class="b-ic" title="Jogar e medir">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
           </div>
@@ -647,7 +722,7 @@
           </div>
           <span class="btile-lbl" style="color:#524869;">Ícones</span>
         </div>
-        <div class="btile b-badge-tile">
+        <div class="btile focus-tile b-badge-tile">
           <div class="b-badge-pill">
             <span class="xfade" style="width:26px;height:26px;border-radius:6px;">
               <img class="layer-base" src="icones/04-roxo-laranja/preview-64.png" alt="" />
@@ -660,7 +735,7 @@
       </div>
 
       <!-- 8. Animated Accordion Palette Stack -->
-      <div class="b-pal" id="bento-pal">
+      <div class="focus-tile b-pal" id="bento-pal">
         <div class="b-sw active" data-bpal="0" style="color:#f2effa;">
           <div class="sw-bg-base" style="background:#07050C;"></div>
           <div class="sw-bg-alt" style="background:#06070C;"></div>
@@ -691,7 +766,7 @@
       <h2>01 · Galeria Criativa — Brand Kit · Tiny Workers · Motion-Freeze</h2>
       <span id="gallery-theme-label">Tema ativo: Roxo &amp; Laranja (Oficial) · Clique para ampliar</span>
     </div>
-    <div class="art-grid">
+    <div class="art-grid" id="art-grid">
       <article class="art-card">
         <div class="art-media xfade" id="zoom-brand" data-zoom="brand-kit/vonryx-brand-kit.jpg">
           <img class="layer-base" src="brand-kit/vonryx-brand-kit.jpg" alt="VONRYX Brand Kit Visual — Roxo &amp; Laranja" />
@@ -1008,6 +1083,9 @@
       document.getElementById(`desc-${key}`).textContent = desc;
     }
 
+    const bentoAppZoom = document.getElementById("zoom-bento-app");
+    if (bentoAppZoom) bentoAppZoom.dataset.zoom = a.workers;
+
     document.getElementById("light-ryx").style.color = a.lightRyx;
 
     const svg = document.getElementById("logo-svg");
@@ -1040,11 +1118,21 @@
     patTrack.innerHTML = Array.from({ length: 48 }, () => `<div class="pat-cell">${vSvg}</div>`).join("");
   }
 
-  // Animação rítmica do acordeão de cores (igual ao vídeo) + cópia ao clicar
+  // Animação rítmica do acordeão de cores (igual ao vídeo) + destaque imediato no hover + cópia ao clicar
   let bentoPalIdx = 0;
   let bentoPaused = false;
+  let bentoPalHover = false;
+  const bentoPalBox = document.getElementById("bento-pal");
   const bentoSwatches = Array.from(document.querySelectorAll("#bento-pal .b-sw"));
+  if (bentoPalBox) {
+    bentoPalBox.addEventListener("mouseenter", () => { bentoPalHover = true; });
+    bentoPalBox.addEventListener("mouseleave", () => { bentoPalHover = false; });
+  }
   bentoSwatches.forEach((el, idx) => {
+    el.addEventListener("mouseenter", () => {
+      bentoPalIdx = idx;
+      bentoSwatches.forEach((s, j) => s.classList.toggle("active", j === idx));
+    });
     el.addEventListener("click", () => {
       bentoPalIdx = idx;
       bentoSwatches.forEach((s, j) => s.classList.toggle("active", j === idx));
@@ -1053,10 +1141,37 @@
     });
   });
   setInterval(() => {
-    if (bentoPaused) return;
+    if (bentoPaused || bentoPalHover) return;
     bentoPalIdx = (bentoPalIdx + 1) % bentoSwatches.length;
     bentoSwatches.forEach((s, j) => s.classList.toggle("active", j === bentoPalIdx));
   }, 1500);
+
+  // Destaque individual (focus spotlight + elevação + dim dos vizinhos) no Brand Kit Animado e na Galeria Criativa
+  function bindInteractiveFocus(containerSel, itemSel) {
+    const container = document.querySelector(containerSel);
+    if (!container) return;
+    const items = Array.from(container.querySelectorAll(itemSel));
+    items.forEach((item) => {
+      if (!item.classList.contains("b-pal")) {
+        const glow = document.createElement("span");
+        glow.className = "tile-glow";
+        glow.setAttribute("aria-hidden", "true");
+        item.appendChild(glow);
+      }
+      item.addEventListener("mouseenter", () => container.classList.add("has-focus"));
+      item.addEventListener("mouseleave", () => {
+        if (!items.some((el) => el.matches(":hover"))) container.classList.remove("has-focus");
+      });
+      item.addEventListener("mousemove", (e) => {
+        const r = item.getBoundingClientRect();
+        item.style.setProperty("--mx", `${e.clientX - r.left}px`);
+        item.style.setProperty("--my", `${e.clientY - r.top}px`);
+      });
+    });
+    container.addEventListener("mouseleave", () => container.classList.remove("has-focus"));
+  }
+  bindInteractiveFocus("#bento-board", ".focus-tile");
+  bindInteractiveFocus("#art-grid", ".art-card");
 
   const animBtn = document.getElementById("toggle-bento-anim");
   const bentoBoard = document.getElementById("bento-board");
