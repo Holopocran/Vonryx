@@ -31,6 +31,7 @@ const WS_EX_TOOLWINDOW: isize = 0x0000_0080;
 const WS_EX_TOPMOST: isize = 0x0000_0008;
 const WS_EX_NOACTIVATE: isize = 0x0800_0000;
 
+const SW_HIDE: i32 = 0;
 const SW_SHOWNOACTIVATE: i32 = 4;
 const HWND_TOPMOST: isize = -1;
 const SWP_NOSIZE: u32 = 0x0001;
@@ -73,6 +74,7 @@ unsafe extern "system" {
     fn SetWindowLongPtrW(hwnd: isize, index: i32, new_long: isize) -> isize;
     fn SetWindowPos(hwnd: isize, after: isize, x: i32, y: i32, cx: i32, cy: i32, flags: u32) -> i32;
     fn ShowWindow(hwnd: isize, cmd: i32) -> i32;
+    fn IsWindowVisible(hwnd: isize) -> i32;
     fn GetForegroundWindow() -> isize;
     fn GetWindowThreadProcessId(hwnd: isize, pid: *mut u32) -> u32;
     fn RegisterHotKey(hwnd: isize, id: i32, modifiers: u32, vk: u32) -> i32;
@@ -115,6 +117,7 @@ pub struct LiveTelemetry {
 #[derive(Debug, Clone, Serialize)]
 pub struct OverlayRuntime {
     pub config: OverlayConfig,
+    pub theme: String,
     pub preview: bool,
     pub visible: bool,
 }
@@ -140,8 +143,10 @@ impl OverlayManager {
 
     pub fn runtime(&self) -> OverlayRuntime {
         let g = self.inner.lock().unwrap();
+        let full = store::load_config();
         OverlayRuntime {
-            config: store::load_config().overlay,
+            config: full.overlay,
+            theme: full.theme,
             preview: g.preview,
             visible: g.visible,
         }
@@ -161,16 +166,40 @@ impl OverlayManager {
         rt
     }
 
+    pub fn clear_preview(&self, app: &AppHandle, game_pid: Option<u32>) {
+        let changed = {
+            let mut g = self.inner.lock().unwrap();
+            let was = g.preview;
+            g.preview = false;
+            was
+        };
+        self.sync_window(app, game_pid);
+        if changed {
+            let rt = self.runtime();
+            let _ = app.emit("overlay-config", &rt);
+        }
+    }
+
     pub fn apply_config(&self, app: &AppHandle, game_pid: Option<u32>) {
+        let cfg = store::load_config().overlay;
+        if !cfg.enabled {
+            let mut g = self.inner.lock().unwrap();
+            g.preview = false;
+            g.forced_by_hotkey = false;
+            g.hidden_by_hotkey = false;
+        }
         self.sync_window(app, game_pid);
         let rt = self.runtime();
         let _ = app.emit("overlay-config", &rt);
     }
 
     pub fn toggle_visibility(&self, app: &AppHandle, game_pid: Option<u32>) {
+        let hwnd_vis = app
+            .get_webview_window("overlay")
+            .is_some_and(|w| is_hwnd_visible(&w));
         {
             let mut g = self.inner.lock().unwrap();
-            if g.visible {
+            if g.visible || hwnd_vis {
                 g.preview = false;
                 g.forced_by_hotkey = false;
                 if game_pid.is_some() {
@@ -209,7 +238,7 @@ impl OverlayManager {
             let mut g = self.inner.lock().unwrap();
             let prev = g.visible;
             let want = g.preview
-                || (game_pid.is_some() && g.forced_by_hotkey)
+                || (in_game_focus && g.forced_by_hotkey)
                 || (in_game_focus && cfg.enabled && !g.hidden_by_hotkey);
             let moved = g.last_position != cfg.position;
             g.visible = want;
@@ -221,19 +250,24 @@ impl OverlayManager {
             let Some(win) = get_or_create_window(app) else {
                 return;
             };
-            if !was_visible {
+            let actually_visible = is_hwnd_visible(&win);
+            if !was_visible || !actually_visible {
                 apply_win32_overlay_styles(&win);
             }
-            if !was_visible || pos_changed {
+            if !was_visible || !actually_visible || pos_changed {
                 position_window(&win, &cfg.position);
             }
-            if !was_visible {
+            if !was_visible || !actually_visible {
                 show_no_activate(&win);
             }
         } else if let Some(win) = app.get_webview_window("overlay") {
-            if was_visible {
-                let _ = win.hide();
+            if was_visible || is_hwnd_visible(&win) {
+                hide_window(&win);
             }
+        }
+        if should_show != was_visible {
+            let rt = self.runtime();
+            let _ = app.emit_to("overlay", "overlay-config", &rt);
         }
     }
 }
@@ -289,6 +323,21 @@ fn apply_win32_overlay_styles(win: &WebviewWindow) {
             }
         }
     }
+}
+
+fn is_hwnd_visible(win: &WebviewWindow) -> bool {
+    win.hwnd()
+        .map(|h| unsafe { IsWindowVisible(h.0 as isize) != 0 })
+        .unwrap_or(false)
+}
+
+fn hide_window(win: &WebviewWindow) {
+    if let Ok(hwnd) = win.hwnd() {
+        unsafe {
+            ShowWindow(hwnd.0 as isize, SW_HIDE);
+        }
+    }
+    let _ = win.hide();
 }
 
 fn show_no_activate(win: &WebviewWindow) {
@@ -465,7 +514,8 @@ fn spawn_telemetry_loop(app: AppHandle, mgr: OverlayManager, cap: capture::Share
             let gpu_pct = pm_gpu.or_else(|| s.sys.and_then(|x| x.gpu_pct).map(round1));
             let cpu_pct = s.sys.map(|x| round1(x.cpu_pct));
             let vram_gb = s.sys.and_then(|x| x.vram_gb).map(round2);
-            let fallback_mode = s.fallback_active || (total_frames == 0 && s.elapsed_s >= 5);
+            let warmup_s = if s.streamed { 6 } else { 12 };
+            let fallback_mode = s.fallback_active || (total_frames == 0 && s.elapsed_s >= warmup_s);
 
             let bottleneck = match (gpu_pct, cpu_pct) {
                 (Some(g), _) if g >= 85.0 => "GPU",

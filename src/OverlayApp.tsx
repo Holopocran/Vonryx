@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { api, LiveTelemetry, OverlayConfig, OverlayRuntime } from "./api";
+import { api, Config, LiveTelemetry, normalizeTheme, OverlayConfig, OverlayRuntime, ThemeId } from "./api";
 import "./overlay.css";
 
 const STYLE_LABELS: Record<string, string> = {
@@ -22,7 +22,23 @@ function fmtTime(s: number) {
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 }
 
-function MiniMonolith({ size = 18 }: { size?: number }) {
+function MiniMonolith({ size = 18, theme = "purple-orange" }: { size?: number; theme?: ThemeId }) {
+  if (theme === "crimson-cyan") {
+    return (
+      <svg className="ov-pulse-v" width={size} height={size} viewBox="0 0 120 120" fill="none" aria-hidden="true">
+        <polygon points="18,24 31,32 56,92 53,99" fill="#343e4c" />
+        <polygon points="18,24 41,24 36,32 31,32" fill="#707e90" />
+        <polygon points="41,24 60,65 60,83 36,32" fill="#211218" />
+        <polygon points="102,24 89,32 64,92 67,99" fill="#2a3946" />
+        <polygon points="79,24 102,24 89,32 84,32" fill="#3ec4de" />
+        <polygon points="79,24 84,32 60,83 60,65" fill="#211218" />
+        <polygon points="53,99 67,99 64,92 60,83 56,92" fill="#161b24" />
+        <path d="M79 24 L102 24 L84 64" stroke="#67e8f9" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
+        <path d="M60 83 L36 32 M60 83 L84 32" stroke="#ff2d55" strokeWidth="6.5" strokeLinecap="round" opacity="0.76" />
+        <path d="M60 83 L36 32 M60 83 L84 32" stroke="#ffe4e8" strokeWidth="2.6" strokeLinecap="round" />
+      </svg>
+    );
+  }
   return (
     <svg className="ov-pulse-v" width={size} height={size} viewBox="0 0 120 120" fill="none" aria-hidden="true">
       <polygon points="18,24 31,32 56,92 53,99" fill="#3a3152" />
@@ -39,7 +55,17 @@ function MiniMonolith({ size = 18 }: { size?: number }) {
   );
 }
 
-function Spark({ data, w = 210, h = 24 }: { data: number[]; w?: number; h?: number }) {
+function Spark({
+  data,
+  w = 210,
+  h = 24,
+  theme = "purple-orange",
+}: {
+  data: number[];
+  w?: number;
+  h?: number;
+  theme?: ThemeId;
+}) {
   const ptsSrc = data.length >= 2 ? data : [7, 7, 7, 7];
   const maxMs = Math.max(22, ...ptsSrc) * 1.08;
   const pts = ptsSrc.map((v, i) => [
@@ -49,7 +75,14 @@ function Spark({ data, w = 210, h = 24 }: { data: number[]; w?: number; h?: numb
   const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x},${y}`).join("");
   const area = `${line} L${w},${h} L0,${h} Z`;
   const hasSpike = ptsSrc.some((v) => v > 22);
-  const stroke = hasSpike ? "#ff7a18" : "#a855f7";
+  const stroke =
+    theme === "crimson-cyan"
+      ? hasSpike
+        ? "#ff2d55"
+        : "#22d3ee"
+      : hasSpike
+        ? "#ff7a18"
+        : "#a855f7";
 
   return (
     <svg className="spark-svg" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">
@@ -66,7 +99,12 @@ function Spark({ data, w = 210, h = 24 }: { data: number[]; w?: number; h?: numb
 }
 
 export default function OverlayApp() {
-  const [rt, setRt] = useState<OverlayRuntime>({ config: DEFAULT_CFG, preview: false, visible: false });
+  const [rt, setRt] = useState<OverlayRuntime>(() => ({
+    config: DEFAULT_CFG,
+    theme: normalizeTheme(localStorage.getItem("vonryx-theme")),
+    preview: false,
+    visible: false,
+  }));
   const [live, setLive] = useState<LiveTelemetry | null>(null);
   const [sim, setSim] = useState<LiveTelemetry>(() => ({
     active: false,
@@ -100,8 +138,14 @@ export default function OverlayApp() {
   };
 
   useEffect(() => {
+    const syncThemeAttr = (raw?: string | null) => {
+      const t = normalizeTheme(raw);
+      localStorage.setItem("vonryx-theme", t);
+      document.documentElement.dataset.theme = t;
+    };
     api.overlayRuntime().then((r) => {
       prevStyleRef.current = r.config.style;
+      syncThemeAttr(r.theme);
       setRt(r);
     });
     const un = [
@@ -113,7 +157,16 @@ export default function OverlayApp() {
           toastTimerRef.current = window.setTimeout(() => setStyleToast(null), 1500);
         }
         prevStyleRef.current = next.config.style;
+        syncThemeAttr(next.theme);
+        if (!next.visible && !next.preview) {
+          setLive(null);
+        }
         setRt(next);
+      }),
+      listen<Config>("config-updated", (e) => {
+        const t = normalizeTheme(e.payload.theme);
+        syncThemeAttr(t);
+        setRt((prev) => ({ ...prev, theme: t }));
       }),
       listen<LiveTelemetry>("overlay-telemetry", (e) => {
         const t = e.payload;
@@ -169,7 +222,13 @@ export default function OverlayApp() {
     return () => window.clearInterval(id);
   }, [rt.preview, live?.active]);
 
-  const data = live?.active ? live : sim;
+  const theme: ThemeId = normalizeTheme(rt.theme);
+  const isCrimson = theme === "crimson-cyan";
+  // Nunca renderiza a prévia falsa (144 FPS / PRÉVIA) quando o overlay está em modo real de jogo
+  const data = live?.active ? live : rt.preview ? sim : null;
+  if (!data) {
+    return null;
+  }
   const isPreview = !live?.active;
   const isFallback = data.fallback_mode && data.fps <= 0;
   const isWarming = !isPreview && !isFallback && data.fps <= 0;
@@ -185,14 +244,22 @@ export default function OverlayApp() {
       : Math.round(data.fps);
   const mainUnit = isFallback ? "% GPU" : "FPS";
   const fpsColor = isWarming
-    ? "#9a91b3"
+    ? isCrimson
+      ? "#8e9cb2"
+      : "#9a91b3"
     : isFallback
-      ? "#ff7a18"
+      ? isCrimson
+        ? "#22d3ee"
+        : "#ff7a18"
       : data.fps >= 100
         ? "#ffffff"
         : data.fps >= 60
-          ? "#ffd7b5"
-          : "#ff7a18";
+          ? isCrimson
+            ? "#cffafe"
+            : "#ffd7b5"
+          : isCrimson
+            ? "#ff2d55"
+            : "#ff7a18";
   const gpuVal = data.gpu_pct != null ? `${Math.round(data.gpu_pct)}%` : "—";
   const cpuVal = data.cpu_pct != null ? `${Math.round(data.cpu_pct)}%` : "—";
   const low1Label = isWarming || data.low1_fps <= 0 ? "—" : String(Math.round(data.low1_fps));
@@ -210,11 +277,11 @@ export default function OverlayApp() {
           : data.bottleneck.toUpperCase();
 
   return (
-    <div className={`ov-root ${posClass}`}>
+    <div className={`ov-root ${posClass}`} data-theme={theme}>
       <div className="ov-wrap" style={{ opacity }}>
         {style === "01" && (
           <div className="ov-01">
-            <MiniMonolith size={18} />
+            <MiniMonolith size={18} theme={theme} />
             <span className="fps" style={{ color: fpsColor }}>
               {mainVal}
               <em>{mainUnit}</em>
@@ -246,7 +313,7 @@ export default function OverlayApp() {
             <div className="body">
               <div className="row-top">
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <MiniMonolith size={21} />
+                  <MiniMonolith size={21} theme={theme} />
                   <div className="fps-wrap">
                     <span className="fps-num" style={{ color: fpsColor }}>{mainVal}</span>
                     <span className="fps-unit">{mainUnit}</span>
@@ -269,7 +336,7 @@ export default function OverlayApp() {
                 </div>
               </div>
               <div className="wave-row">
-                <Spark data={data.history_ms} w={210} h={24} />
+                <Spark data={data.history_ms} w={210} h={24} theme={theme} />
                 <span className="chip">{chipLabel}</span>
               </div>
             </div>
@@ -281,7 +348,7 @@ export default function OverlayApp() {
             <div className="top-line" />
             <div className="head">
               <div className="brand">
-                <MiniMonolith size={15} />
+                <MiniMonolith size={15} theme={theme} />
                 <span>VON<b>RYX</b></span>
               </div>
               <span className="timer">
@@ -300,7 +367,7 @@ export default function OverlayApp() {
             </div>
             {!isFallback && (
               <div className="spark-pad">
-                <Spark data={data.history_ms} w={188} h={28} />
+                <Spark data={data.history_ms} w={188} h={28} theme={theme} />
               </div>
             )}
             <div className="rows">
@@ -319,7 +386,7 @@ export default function OverlayApp() {
               </div>
               <div className="r">
                 <span>CPU / Gargalo</span>
-                <b style={{ color: "#d8b4fe" }}>{cpuVal} · {data.bottleneck}</b>
+                <b style={{ color: "var(--ov-tint-2)" }}>{cpuVal} · {data.bottleneck}</b>
               </div>
               {!isFallback && (
                 <div className="r">
@@ -334,7 +401,7 @@ export default function OverlayApp() {
         {style === "04" && (
           <div className="ov-04">
             <div className="line1">
-              <MiniMonolith size={18} />
+              <MiniMonolith size={18} theme={theme} />
               <span className="fps" style={{ color: fpsColor }}>
                 {mainVal}
                 <small>{mainUnit}</small>
@@ -356,7 +423,7 @@ export default function OverlayApp() {
         {style === "05" && (
           <div className={`ov-05 ${alertText ? "alert" : ""}`}>
             <div className="dock-main">
-              <MiniMonolith size={17} />
+              <MiniMonolith size={17} theme={theme} />
               <span className="fps" style={{ color: fpsColor }}>
                 {mainVal}
                 <em>{mainUnit}</em>

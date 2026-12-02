@@ -9,6 +9,13 @@ pub struct Metrics {
     pub frames: usize,
     pub duration_s: f64,
     pub avg_fps: f64,
+    /// Média real in-game (exclui picos de tela de carregamento e menus 2D)
+    #[serde(default)]
+    pub gameplay_avg_fps: Option<f64>,
+    #[serde(default)]
+    pub min_fps: Option<f64>,
+    #[serde(default)]
+    pub max_fps: Option<f64>,
     pub low1_fps: f64,
     pub low01_fps: f64,
     pub avg_frametime_ms: f64,
@@ -85,6 +92,34 @@ pub fn from_reader<R: Read>(reader: R) -> Result<Metrics, String> {
     Ok(compute(&frames))
 }
 
+/// Calcula média, mínimo e máximo reais de gameplay (filtrando telas de loading e picos de menu 2D).
+fn gameplay_stats_from_timeline(timeline: &[f64]) -> (Option<f64>, Option<f64>, Option<f64>) {
+    let core = if timeline.len() >= 5 {
+        &timeline[1..timeline.len() - 1]
+    } else {
+        timeline
+    };
+    let mut pos: Vec<f64> = core.iter().copied().filter(|v| *v > 0.0).collect();
+    if pos.is_empty() {
+        return (None, None, None);
+    }
+    pos.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let med = percentile(&pos, 50.0);
+    let ceiling = (med * 1.85).max(med + 25.0);
+    let floor = if med >= 15.0 { (med * 0.25).min(8.0) } else { 0.0 };
+
+    let filtered: Vec<f64> = core
+        .iter()
+        .copied()
+        .filter(|&v| v > floor && v <= ceiling)
+        .collect();
+    let sample = if filtered.len() >= 3 { &filtered } else { &pos };
+    let avg = round1(sample.iter().sum::<f64>() / sample.len() as f64);
+    let min = sample.iter().copied().reduce(f64::min).map(round1);
+    let max = sample.iter().copied().reduce(f64::max).map(round1);
+    (Some(avg), min, max)
+}
+
 fn compute(frames: &[Frame]) -> Metrics {
     let n = frames.len();
     let total_ms: f64 = frames.iter().map(|f| f.ft).sum();
@@ -128,6 +163,9 @@ fn compute(frames: &[Frame]) -> Metrics {
             acc_n = 0;
         }
     }
+    // Estatísticas reais in-game por janela de 1s (ignora telas de loading e picos de menu 2D)
+    let (gameplay_avg_fps, min_fps, max_fps) = gameplay_stats_from_timeline(&timeline);
+
     // Limita a ~600 pontos para gráficos leves
     if timeline.len() > 600 {
         let step = timeline.len().div_ceil(600);
@@ -141,6 +179,9 @@ fn compute(frames: &[Frame]) -> Metrics {
         frames: n,
         duration_s: round1(total_ms / 1000.0),
         avg_fps: round1(n as f64 * 1000.0 / total_ms),
+        gameplay_avg_fps,
+        min_fps,
+        max_fps,
         low1_fps: round1(1000.0 / p99),
         low01_fps: round1(1000.0 / p999),
         avg_frametime_ms: round2(total_ms / n as f64),
@@ -176,6 +217,7 @@ mod tests {
         assert_eq!(m.frames, 1001);
         assert_eq!(m.stutters, 1);
         assert!((m.avg_fps - 99.5).abs() < 0.2);
+        assert!(m.min_fps.is_some() && m.max_fps.is_some());
         assert_eq!(m.bottleneck, "GPU");
     }
 
@@ -192,6 +234,16 @@ mod tests {
         assert_eq!(m.frames, 500);
         assert!((m.avg_fps - 60.0).abs() < 0.1);
         assert_eq!(m.bottleneck, "Indefinido");
+    }
+
+    #[test]
+    fn filters_menu_and_loading_spikes_for_ingame_fps() {
+        let mut tl = vec![1.7, 275.6, 394.3, 439.9, 185.2];
+        tl.extend([26.8, 27.5, 28.0, 32.6, 37.9, 39.5, 31.5, 29.0, 33.1, 31.2]);
+        let (avg, min, max) = gameplay_stats_from_timeline(&tl);
+        assert_eq!(min, Some(26.8));
+        assert_eq!(max, Some(39.5));
+        assert!(avg.unwrap() > 30.0 && avg.unwrap() < 34.0);
     }
 
     /// Valida contra CSV real (defina VONRYX_REAL_CSV para rodar).

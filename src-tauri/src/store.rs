@@ -20,6 +20,9 @@ fn default_overlay_position() -> String {
 fn default_overlay_opacity() -> u8 {
     92
 }
+pub fn default_theme() -> String {
+    "purple-orange".to_string()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OverlayConfig {
@@ -66,6 +69,9 @@ pub struct Config {
     pub user_name: String,
     #[serde(default = "default_true")]
     pub animations: bool,
+    /// "purple-orange" (oficial) | "crimson-cyan" (clássico)
+    #[serde(default = "default_theme")]
+    pub theme: String,
     #[serde(default)]
     pub overlay: OverlayConfig,
 }
@@ -76,6 +82,7 @@ impl Default for Config {
             auto_monitor: true,
             user_name: String::new(),
             animations: true,
+            theme: default_theme(),
             overlay: OverlayConfig::default(),
         }
     }
@@ -173,4 +180,23 @@ pub fn load_tweaks_backup() -> crate::tweaks::BackupStore {
 
 pub fn save_tweaks_backup(backups: &crate::tweaks::BackupStore) -> Result<(), String> {
     write_json(root().join("tweaks_backup.json"), backups)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn config_defaults_to_official_purple_orange_theme() {
+        let def = Config::default();
+        assert_eq!(def.theme, "purple-orange");
+
+        let legacy: Config = serde_json::from_str(r#"{"auto_monitor":true,"user_name":"Tester"}"#).unwrap();
+        assert_eq!(legacy.theme, "purple-orange");
+        assert!(legacy.animations);
+
+        let classic: Config =
+            serde_json::from_str(r#"{"auto_monitor":true,"user_name":"Tester","theme":"crimson-cyan"}"#).unwrap();
+        assert_eq!(classic.theme, "crimson-cyan");
+    }
 }

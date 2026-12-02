@@ -10,6 +10,7 @@ mod single_instance;
 mod store;
 mod telemetry;
 mod tweaks;
+mod updater;
 
 use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
@@ -25,6 +26,7 @@ struct AppState {
     games: Arc<Mutex<Vec<games::Game>>>,
     capture: capture::Shared,
     overlay: overlay::OverlayManager,
+    updater: updater::UpdaterManager,
 }
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
@@ -360,6 +362,7 @@ fn set_config(app: AppHandle, state: State<'_, AppState>, config: store::Config)
     store::save_config(&config)?;
     let st = state.capture.lock().unwrap().status();
     state.overlay.apply_config(&app, st.active.then_some(st.pid));
+    let _ = app.emit("config-updated", &config);
     Ok(())
 }
 
@@ -399,6 +402,78 @@ async fn generate_report(state: State<'_, AppState>, open: bool) -> Result<Strin
 #[tauri::command]
 fn open_data_folder() -> Result<(), String> {
     tauri_plugin_opener::open_path(store::root(), None::<&str>).map_err(|e| e.to_string())
+}
+
+#[derive(serde::Serialize)]
+struct LaunchOutcome {
+    game_name: String,
+    started_capture: bool,
+    measure: bool,
+}
+
+#[tauri::command]
+async fn launch_game(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    game_id: String,
+    measure: bool,
+) -> Result<LaunchOutcome, String> {
+    let (shared, cap) = (state.games.clone(), state.capture.clone());
+    let outcome = blocking(move || {
+        let mut list = shared.lock().unwrap().clone();
+        if list.is_empty() {
+            list = games::detect_all();
+        }
+        let game = list
+            .into_iter()
+            .find(|g| g.id == game_id)
+            .ok_or("Jogo não encontrado")?;
+
+        // Se o usuário pediu "Jogar e medir" e o jogo já estiver aberto, anexa direto sem duplicar o processo
+        if measure && capture::start_if_running(&cap, &game)? {
+            return Ok(LaunchOutcome {
+                game_name: game.name,
+                started_capture: true,
+                measure: true,
+            });
+        }
+
+        let target = games::resolve_launch_target(&game)?;
+        match target {
+            games::LaunchTarget::Url(url) => {
+                tauri_plugin_opener::open_url(&url, None::<&str>)
+                    .map_err(|e| format!("Não foi possível abrir {}: {e}", game.name))?;
+            }
+            games::LaunchTarget::Exe(exe) => {
+                let mut cmd = Command::new(&exe);
+                if let Some(dir) = exe.parent() {
+                    cmd.current_dir(dir);
+                }
+                if let Err(err) = cmd.spawn() {
+                    if err.raw_os_error() == Some(740) {
+                        tauri_plugin_opener::open_path(&exe, None::<&str>)
+                            .map_err(|e| format!("Não foi possível abrir {}: {e}", game.name))?;
+                    } else {
+                        return Err(format!("Não foi possível abrir {}: {err}", game.name));
+                    }
+                }
+            }
+        }
+        capture::note_launched(&cap, &game.id, measure);
+        Ok(LaunchOutcome {
+            game_name: game.name,
+            started_capture: false,
+            measure,
+        })
+    })
+    .await?;
+
+    if outcome.started_capture {
+        let st = state.capture.lock().unwrap().status();
+        state.overlay.apply_config(&app, st.active.then_some(st.pid));
+        let _ = app.emit("capture-status", &st);
+    }
+    Ok(outcome)
 }
 
 #[tauri::command]
@@ -477,6 +552,28 @@ async fn set_autostart(enabled: bool) -> Result<bool, String> {
     .await
 }
 
+#[tauri::command]
+fn get_update_status(state: State<'_, AppState>) -> updater::UpdateStatus {
+    state.updater.status()
+}
+
+#[tauri::command]
+async fn check_for_updates(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    force: bool,
+) -> Result<updater::UpdateStatus, String> {
+    Ok(state
+        .updater
+        .check_and_download(&app, &state.capture, force)
+        .await)
+}
+
+#[tauri::command]
+fn install_pending_update(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    state.updater.install_and_restart(&app, &state.capture)
+}
+
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
@@ -497,19 +594,23 @@ pub fn run() {
         games: Arc::new(Mutex::new(Vec::new())),
         capture: Arc::new(Mutex::new(capture::Capture::default())),
         overlay: overlay::OverlayManager::new(),
+        updater: updater::UpdaterManager::new(),
     };
-    let (games_bg, cap_bg, cap_quit, cap_ov, cap_tray, ov_setup, ov_tray) = (
+    let (games_bg, cap_bg, cap_quit, cap_ov, cap_tray, cap_upd, ov_setup, ov_tray, upd_setup) = (
         state.games.clone(),
         state.capture.clone(),
         state.capture.clone(),
         state.capture.clone(),
         state.capture.clone(),
+        state.capture.clone(),
         state.overlay.clone(),
         state.overlay.clone(),
+        state.updater.clone(),
     );
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(state)
         .setup(move |app| {
             let show_handle = app.handle().clone();
@@ -565,6 +666,7 @@ pub fn run() {
                 .build(app)?;
 
             overlay::init(app.handle(), ov_setup, cap_ov);
+            upd_setup.spawn_startup_check(app.handle().clone(), cap_upd);
 
             // Detecta os jogos uma vez, busca metadados faltantes em segundo plano e inicia o monitor
             {
@@ -603,6 +705,11 @@ pub fn run() {
                 // Fechar = esconder na bandeja (libera a interface, mantém o núcleo leve)
                 api.prevent_close();
                 let _ = window.hide();
+                if window.label() == "main" {
+                    let st = window.state::<AppState>();
+                    let cap_st = st.capture.lock().unwrap().status();
+                    st.overlay.clear_preview(window.app_handle(), cap_st.active.then_some(cap_st.pid));
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -634,9 +741,13 @@ pub fn run() {
             trigger_overlay_stutter,
             generate_report,
             open_data_folder,
+            launch_game,
             open_game_folder,
             get_autostart,
-            set_autostart
+            set_autostart,
+            get_update_status,
+            check_for_updates,
+            install_pending_update
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o VONRYX");

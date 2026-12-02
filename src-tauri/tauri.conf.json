@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "VONRYX",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "com.vonryx.app",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -31,6 +31,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": ["nsis"],
     "externalBin": ["binaries/presentmon"],
     "resources": { "binaries/PRESENTMON_LICENSE.txt": "PRESENTMON_LICENSE.txt" },
@@ -48,5 +49,16 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQzMTNENzJFMzI3OUQwRjEKUldUeDBIa3lMdGNUUTBTVnBjbnc2SkpMTWhyTVRyRG9xNDh1VHIzYytpK2Y4NlU0Z2R3UHgxR0IK",
+      "endpoints": [
+        "https://github.com/Holopocran/Vonryx/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

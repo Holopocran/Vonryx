@@ -70,12 +70,18 @@ export type Game = {
   release_year?: string | null;
 };
 export type Metrics = {
-  frames: number; duration_s: number; avg_fps: number; low1_fps: number; low01_fps: number;
+  frames: number; duration_s: number; avg_fps: number; gameplay_avg_fps?: number | null;
+  min_fps?: number | null; max_fps?: number | null;
+  low1_fps: number; low01_fps: number;
   avg_frametime_ms: number; p99_frametime_ms: number; stutters: number; bottleneck: string;
   gpu_busy_pct: number | null; cpu_avg_pct?: number | null; vram_max_gb?: number | null; timeline: number[];
 };
 export type Session = { id: string; game_id: string; game_name: string; exe: string; started_at: string; ended_at: string; label: string; metrics: Metrics };
 export type CaptureStatus = { active: boolean; game_name: string; exe: string; pid: number; elapsed_s: number; elevated: boolean; last_error: string; fallback_active?: boolean };
+export type ThemeId = "purple-orange" | "crimson-cyan";
+export const normalizeTheme = (t?: string | null): ThemeId =>
+  t === "crimson-cyan" ? "crimson-cyan" : "purple-orange";
+
 export type OverlayStyle = "01" | "02" | "03" | "04" | "05";
 export type OverlayPosition = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 export type OverlayConfig = {
@@ -86,6 +92,7 @@ export type OverlayConfig = {
 };
 export type OverlayRuntime = {
   config: OverlayConfig;
+  theme?: ThemeId | string;
   preview: boolean;
   visible: boolean;
 };
@@ -112,7 +119,26 @@ export type Config = {
   auto_monitor: boolean;
   user_name: string;
   animations: boolean;
+  theme?: ThemeId | string;
   overlay?: OverlayConfig;
+};
+
+export type LaunchOutcome = {
+  game_name: string;
+  started_capture: boolean;
+  measure: boolean;
+};
+
+export type UpdateStatus = {
+  state: "idle" | "checking" | "downloading" | "ready" | "installing" | "up_to_date" | "error";
+  current_version: string;
+  version: string | null;
+  notes: string | null;
+  downloaded: number;
+  total: number | null;
+  pct: number;
+  error: string | null;
+  last_checked: string | null;
 };
 
 export const api = {
@@ -147,9 +173,13 @@ export const api = {
   triggerOverlayStutter: () => invoke<void>("trigger_overlay_stutter"),
   generateReport: (open = true) => invoke<string>("generate_report", { open }),
   openDataFolder: () => invoke<void>("open_data_folder"),
+  launchGame: (gameId: string, measure: boolean) => invoke<LaunchOutcome>("launch_game", { gameId, measure }),
   openGameFolder: (gameId: string) => invoke<void>("open_game_folder", { gameId }),
   getAutostart: () => invoke<boolean>("get_autostart"),
   setAutostart: (enabled: boolean) => invoke<boolean>("set_autostart", { enabled }),
+  getUpdateStatus: () => invoke<UpdateStatus>("get_update_status"),
+  checkForUpdates: (force = false) => invoke<UpdateStatus>("check_for_updates", { force }),
+  installPendingUpdate: () => invoke<void>("install_pending_update"),
 };
 
 export const fmt = (n: number, d = 0) =>

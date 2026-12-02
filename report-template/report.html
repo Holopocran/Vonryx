@@ -2139,6 +2139,43 @@ footer.rog-foot {
 .chk-pill.info { background: rgba(168,85,247,0.15); color: #D8B4FE; border: 1px solid rgba(168,85,247,0.38); }
 .empty-showcase { padding: 48px 28px; text-align: center; border: 1px dashed rgba(168,85,247,0.38); border-radius: 12px; background: rgba(20,16,34,0.55); color: #CBD5E1; margin-top: 18px; }
 
+/* ================= CLASSIC THEME: VERMELHO & CIANO ================= */
+:root[data-theme="crimson-cyan"] {
+  --bg-void: #06070C;
+  --bg-carbon: #0C0F17;
+  --bg-panel: #121723;
+  --bg-panel-2: #192030;
+  --rog-red: #FF2D55;
+  --rog-cyan: #22D3EE;
+  --accent: #FF2D55;
+  --accent2: #22D3EE;
+}
+:root[data-theme="crimson-cyan"] .rog-nav { background: rgba(8, 10, 17, 0.86); }
+:root[data-theme="crimson-cyan"] .hero-sec {
+  background:
+    radial-gradient(ellipse 56% 42% at 78% 24%, rgba(255, 45, 85, 0.14), transparent 66%),
+    radial-gradient(ellipse 46% 36% at 18% 54%, rgba(34, 211, 238, 0.09), transparent 68%);
+}
+:root[data-theme="crimson-cyan"] .hero-slash-decor { border-color: rgba(255, 45, 85, 0.18); }
+:root[data-theme="crimson-cyan"] .hero-slash-decor::after { border-color: rgba(34, 211, 238, 0.2); }
+:root[data-theme="crimson-cyan"] .hero-h1 .hl-red { color: var(--accent); text-shadow: 0 0 28px rgba(255, 45, 85, 0.45); }
+:root[data-theme="crimson-cyan"] .hero-h1 .hl-cyan { color: var(--accent2); text-shadow: 0 0 28px rgba(34, 211, 238, 0.38); }
+:root[data-theme="crimson-cyan"] .rog-pill.red { border-color: rgba(255, 45, 85, 0.5); background: rgba(255, 45, 85, 0.14); color: #FECDD3; box-shadow: 0 0 22px rgba(255, 45, 85, 0.32); }
+:root[data-theme="crimson-cyan"] .rog-btn.primary { background: linear-gradient(135deg, #FF2D55, #BE123C); box-shadow: 0 0 28px rgba(255, 45, 85, 0.45); }
+:root[data-theme="crimson-cyan"] .rog-btn.primary:hover { box-shadow: 0 6px 34px rgba(255, 45, 85, 0.7); }
+:root[data-theme="crimson-cyan"] .rog-btn.outline { background: rgba(34, 211, 238, 0.08); color: #22D3EE; border-color: rgba(34, 211, 238, 0.55); }
+:root[data-theme="crimson-cyan"] .rog-btn.outline:hover { background: rgba(34, 211, 238, 0.18); color: #fff; box-shadow: 0 0 24px rgba(34, 211, 238, 0.4); }
+:root[data-theme="crimson-cyan"] .flt-btn.active { background: #FF2D55; border-color: #FF2D55; box-shadow: 0 0 16px rgba(255, 45, 85, 0.4); }
+:root[data-theme="crimson-cyan"] .lb-row { background: rgba(15, 20, 31, 0.92); }
+:root[data-theme="crimson-cyan"] .spec-tile { background: rgba(15, 20, 31, 0.9); border-top-color: #FF2D55; }
+:root[data-theme="crimson-cyan"] .spec-tile strong { color: #22D3EE; }
+:root[data-theme="crimson-cyan"] .strip-tile.no-img,
+:root[data-theme="crimson-cyan"] .drawer-card.no-img { background: radial-gradient(circle at 80% 18%, rgba(255,45,85,0.28), transparent 55%), radial-gradient(circle at 18% 85%, rgba(34,211,238,0.18), transparent 55%), linear-gradient(160deg, #1A2233, #090C13); }
+:root[data-theme="crimson-cyan"] .game-banner.no-img { background: radial-gradient(circle at 80% 20%, rgba(255,45,85,0.26), transparent 55%), radial-gradient(circle at 15% 85%, rgba(34,211,238,0.18), transparent 55%), linear-gradient(135deg, #182030, #080B12); }
+:root[data-theme="crimson-cyan"] .chk-pill.problema { background: rgba(255,45,85,0.16); color: #FDA4AF; border-color: rgba(255,45,85,0.45); }
+:root[data-theme="crimson-cyan"] .chk-pill.info { background: rgba(34,211,238,0.14); color: #67E8F9; border-color: rgba(34,211,238,0.38); }
+:root[data-theme="crimson-cyan"] .empty-showcase { border-color: rgba(255,45,85,0.38); background: rgba(18,23,35,0.55); }
+
 </style>
 </head>
 <body>
@@ -2280,6 +2317,28 @@ footer.rog-foot {
 
 <script>
 const RAW = /*__VONRYX_DATA__*/null;
+const IS_CRIMSON = RAW?.theme === 'crimson-cyan';
+const THEME_PRI = IS_CRIMSON ? '#FF2D55' : '#A855F7';
+const THEME_SEC = IS_CRIMSON ? '#22D3EE' : '#FF7A18';
+const THEME_TERT = IS_CRIMSON ? '#FF5C7C' : '#C084FC';
+const THEME_PRI_RGB = IS_CRIMSON ? '255,45,85' : '168,85,247';
+const THEME_SEC_RGB = IS_CRIMSON ? '34,211,238' : '255,122,24';
+const THEME_TERT_RGB = IS_CRIMSON ? '255,92,124' : '192,132,252';
+const THEME_TINT = IS_CRIMSON ? '#FECDD3' : '#E9D5FF';
+const THEME_SEC_TINT = IS_CRIMSON ? '#67E8F9' : '#FFB36B';
+const THEME_MUT_SVG = IS_CRIMSON ? '#8E9CB2' : '#A69CC4';
+
+if (IS_CRIMSON) {
+  document.documentElement.dataset.theme = 'crimson-cyan';
+  const secInfraEl = document.getElementById('sec-infra');
+  if (secInfraEl) secInfraEl.setAttribute('style', `--sec-accent:${THEME_PRI};--sec-accent2:${THEME_SEC};--stage-c:${THEME_PRI};`);
+  const secHubEl = document.getElementById('sec-hub');
+  if (secHubEl) secHubEl.setAttribute('style', `--sec-accent:${THEME_PRI};--sec-accent2:${THEME_SEC};`);
+  const logoEl = document.querySelector('.logo-mark');
+  if (logoEl) {
+    logoEl.innerHTML = `<defs><linearGradient id="rl" x1="18" y1="24" x2="56" y2="96" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#3c4654"/><stop offset="100%" stop-color="#0c0f15"/></linearGradient><linearGradient id="rr" x1="102" y1="24" x2="64" y2="96" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#2e3e4a"/><stop offset="100%" stop-color="#0b0e14"/></linearGradient><linearGradient id="rtr" x1="102" y1="24" x2="79" y2="32" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#3ec4de"/><stop offset="100%" stop-color="#26303d"/></linearGradient><filter id="rrg" x="-45%" y="-45%" width="190%" height="190%"><feGaussianBlur stdDeviation="3.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><polygon points="18,24 31,32 56,92 53,99" fill="url(#rl)"/><polygon points="18,24 41,24 36,32 31,32" fill="#738091"/><polygon points="41,24 60,65 60,83 36,32" fill="#211218"/><polygon points="102,24 89,32 64,92 67,99" fill="url(#rr)"/><polygon points="79,24 102,24 89,32 84,32" fill="url(#rtr)"/><polygon points="79,24 84,32 60,83 60,65" fill="#211218"/><polygon points="53,99 67,99 64,92 60,83 56,92" fill="#131720"/><path d="M79 24 L102 24 L82 68" stroke="#67e8f9" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" opacity="0.88"/><path class="v-beam-glow" pathLength="100" d="M60 83 L36 32" stroke="#ff2d55" stroke-width="5" stroke-linecap="round" filter="url(#rrg)"/><path class="v-beam-glow" pathLength="100" d="M60 83 L84 32" stroke="#ff2d55" stroke-width="5" stroke-linecap="round" filter="url(#rrg)"/><path class="v-beam" pathLength="100" d="M60 83 L36 32" stroke="#ff5c7c" stroke-width="2.8" stroke-linecap="round"/><path class="v-beam" pathLength="100" d="M60 83 L84 32" stroke="#ff5c7c" stroke-width="2.8" stroke-linecap="round"/>`;
+  }
+}
 
 const isPageReload = (() => {
   try {
@@ -2315,7 +2374,14 @@ function showToast(msg) {
 // =========================================================================
 // 0. DYNAMIC ADAPTER: VONRYX_DATA -> FULL SHOWCASE PAYLOAD
 // =========================================================================
-const GAME_PALETTES = [
+const GAME_PALETTES = IS_CRIMSON ? [
+  ['#FF2D55', '#22D3EE'],
+  ['#22D3EE', '#FF5C7C'],
+  ['#E11D48', '#38BDF8'],
+  ['#06B6D4', '#FF2D55'],
+  ['#FB7185', '#22D3EE'],
+  ['#0EA5E9', '#FDA4AF'],
+] : [
   ['#A855F7', '#FF7A18'],
   ['#FF7A18', '#C084FC'],
   ['#9333EA', '#FB923C'],
@@ -2339,10 +2405,37 @@ function formatSecLabel(sec) {
   const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
   return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
 }
+function gameplayStats(m) {
+  const tl = Array.isArray(m?.timeline) ? m.timeline : [];
+  const core = tl.length >= 5 ? tl.slice(1, -1) : tl;
+  const pos = core.filter(v => v > 0);
+  if (pos.length < 3) {
+    const avg = m?.gameplay_avg_fps ?? m?.avg_fps ?? 0;
+    const min = m?.min_fps ?? (pos.length ? Math.min(...pos) : (m?.low1_fps || 0));
+    const max = m?.max_fps ?? (pos.length ? Math.max(...pos) : avg);
+    return { avg, min, max, filtered: pos, spikesRemoved: 0 };
+  }
+  const sorted = [...pos].sort((a, b) => a - b);
+  const med = sorted[Math.floor(sorted.length / 2)];
+  const ceiling = Math.max(med * 1.85, med + 25);
+  const floor = med >= 15 ? Math.min(med * 0.25, 8) : 0;
+  const inGame = pos.filter(v => v > floor && v <= ceiling);
+  const used = inGame.length >= 3 ? inGame : pos;
+  const avg = used.reduce((a, b) => a + b, 0) / used.length;
+  return {
+    avg,
+    min: Math.min(...used),
+    max: Math.max(...used),
+    filtered: used,
+    spikesRemoved: pos.length - used.length,
+  };
+}
 function buildChartPoints(sess) {
   const m = sess.metrics || {};
-  const tl = Array.isArray(m.timeline) && m.timeline.length >= 2 ? m.timeline : [m.avg_fps || m.gpu_busy_pct || 0, m.avg_fps || m.gpu_busy_pct || 0];
   const isGpu = (m.avg_fps || 0) <= 0 && m.gpu_busy_pct != null;
+  const gs = !isGpu ? gameplayStats(m) : null;
+  const rawTl = Array.isArray(m.timeline) && m.timeline.length >= 2 ? m.timeline : [m.avg_fps || m.gpu_busy_pct || 0, m.avg_fps || m.gpu_busy_pct || 0];
+  const tl = !isGpu && gs && gs.filtered.length >= 3 ? gs.filtered : rawTl;
   const maxPts = 18;
   let sampled = tl;
   if (tl.length > maxPts) {
@@ -2352,7 +2445,8 @@ function buildChartPoints(sess) {
       return slice.reduce((a, b) => a + b, 0) / slice.length;
     });
   }
-  const lowRatio = !isGpu && m.avg_fps > 0 ? Math.min(0.98, Math.max(0.35, (m.low1_fps || m.avg_fps * 0.7) / m.avg_fps)) : 0;
+  const baseAvg = gs && gs.avg > 0 ? gs.avg : (m.avg_fps || 0);
+  const lowRatio = !isGpu && baseAvg > 0 ? Math.min(0.98, Math.max(0.35, (m.low1_fps || baseAvg * 0.7) / baseAvg)) : 0;
   const dur = m.duration_s || sampled.length * 10;
   return sampled.map((v, i) => {
     const t = (i / Math.max(1, sampled.length - 1)) * dur;
@@ -2388,23 +2482,23 @@ function buildData(D) {
     {
       id: 'sam',
       code: '01 · GPU & PCIe',
-      accent: '#A855F7',
+      accent: THEME_PRI,
       badge: rebarOk ? 'REBAR / SAM ATIVO' : 'GPU & BAR PCIe',
       title: rebarOk ? `Resizable BAR / SAM ${rebarGb} GB` : 'Placa de Vídeo & Resizable BAR',
       summary: `${gpu.name || 'Placa de vídeo'} (${vramGb || '—'} GB VRAM) · Driver ${gpu.driver_version || '—'} (${gpu.driver_date || '—'}).`,
       footLbl: `PCIe · ${shortGpu(gpu.name)}`,
       footStat: rebarOk ? `BAR ${rebarGb} GB Ativo` : (rebarMb ? `BAR ${rebarMb} MB` : `${vramGb} GB VRAM`),
       svg: `<svg viewBox="0 0 420 270" xmlns="http://www.w3.org/2000/svg">
-        <rect x="20" y="18" width="380" height="234" rx="8" fill="#0C0817" stroke="rgba(168,85,247,0.4)" stroke-width="1.3"/>
-        <rect x="92" y="34" width="236" height="52" rx="5" fill="#17112A" stroke="rgba(255,255,255,0.2)" stroke-width="1.2"/>
+        <rect x="20" y="18" width="380" height="234" rx="8" fill="${IS_CRIMSON ? '#080B13' : '#0C0817'}" stroke="rgba(${THEME_PRI_RGB},0.4)" stroke-width="1.3"/>
+        <rect x="92" y="34" width="236" height="52" rx="5" fill="${IS_CRIMSON ? '#111827' : '#17112A'}" stroke="rgba(255,255,255,0.2)" stroke-width="1.2"/>
         <text x="210" y="57" text-anchor="middle" fill="#fff" font-family="Chakra Petch" font-size="13.5" font-weight="700">${esc(shortCpu(cpu.name).toUpperCase())}</text>
-        <text x="210" y="74" text-anchor="middle" fill="#A69CC4" font-family="JetBrains Mono" font-size="9">${cpu.cores || 0}C / ${cpu.threads || 0}T · ${esc((hw.bios || '').slice(0, 26))}</text>
-        <path class="hcard-trace-flow" d="M 180 86 L 180 130 M 210 86 L 210 130 M 240 86 L 240 130" fill="none" stroke="#A855F7" stroke-width="3"/>
-        <rect x="52" y="130" width="316" height="22" rx="3" fill="#211238" stroke="#A855F7" stroke-width="1.5"/>
-        <text x="210" y="145" text-anchor="middle" fill="#E9D5FF" font-family="JetBrains Mono" font-size="9.5" font-weight="700">${rebarOk ? 'LARGE MEMORY RANGE · ' + rebarGb + ' GB DIRECT ACCESS' : 'PCIE BAR WINDOW · ' + (rebarMb || 256) + ' MB'}</text>
-        <rect x="52" y="162" width="316" height="72" rx="6" fill="rgba(168,85,247,0.13)" stroke="#A855F7" stroke-width="2"/>
+        <text x="210" y="74" text-anchor="middle" fill="${THEME_MUT_SVG}" font-family="JetBrains Mono" font-size="9">${cpu.cores || 0}C / ${cpu.threads || 0}T · ${esc((hw.bios || '').slice(0, 26))}</text>
+        <path class="hcard-trace-flow" d="M 180 86 L 180 130 M 210 86 L 210 130 M 240 86 L 240 130" fill="none" stroke="${THEME_PRI}" stroke-width="3"/>
+        <rect x="52" y="130" width="316" height="22" rx="3" fill="${IS_CRIMSON ? '#281019' : '#211238'}" stroke="${THEME_PRI}" stroke-width="1.5"/>
+        <text x="210" y="145" text-anchor="middle" fill="${THEME_TINT}" font-family="JetBrains Mono" font-size="9.5" font-weight="700">${rebarOk ? 'LARGE MEMORY RANGE · ' + rebarGb + ' GB DIRECT ACCESS' : 'PCIE BAR WINDOW · ' + (rebarMb || 256) + ' MB'}</text>
+        <rect x="52" y="162" width="316" height="72" rx="6" fill="rgba(${THEME_PRI_RGB},0.13)" stroke="${THEME_PRI}" stroke-width="2"/>
         <text x="210" y="194" text-anchor="middle" fill="#fff" font-family="Chakra Petch" font-size="17" font-weight="700">${esc(shortGpu(gpu.name).toUpperCase())}</text>
-        <text x="210" y="216" text-anchor="middle" fill="#FF7A18" font-family="JetBrains Mono" font-size="10" font-weight="700">${vramGb} GB VRAM · DRIVER ${esc(gpu.driver_date || 'ATUAL')}</text>
+        <text x="210" y="216" text-anchor="middle" fill="${THEME_SEC}" font-family="JetBrains Mono" font-size="10" font-weight="700">${vramGb} GB VRAM · DRIVER ${esc(gpu.driver_date || 'ATUAL')}</text>
       </svg>`,
       bars: [
         { label: 'Janela PCIe BAR da GPU', before: '256 MB', after: rebarOk ? `${rebarGb} GB` : `${rebarMb || 256} MB`, bPct: 14, aPct: rebarOk ? 100 : 18 },
@@ -2415,21 +2509,21 @@ function buildData(D) {
     {
       id: 'edid',
       code: '02 · Monitor',
-      accent: '#FF7A18',
+      accent: THEME_SEC,
       badge: 'DISPLAY & FLUÍDEZ',
       title: `${gpu.resolution || 'Display'} @ ${gpu.refresh_hz || 60} Hz`,
       summary: `Monitor operando em ${gpu.refresh_hz || 60} Hz${gpu.max_refresh_hz > gpu.refresh_hz ? ' (suporta até ' + gpu.max_refresh_hz + ' Hz)' : ' (taxa máxima nativa ativa)'}.`,
       footLbl: `${gpu.resolution || 'MONITOR'}`,
       footStat: `${gpu.refresh_hz || 60} Hz · ${byId.game_dvr?.status === 'ok' ? 'DVR OFF' : 'DVR ON'}`,
       svg: `<svg viewBox="0 0 420 270" xmlns="http://www.w3.org/2000/svg">
-        <rect x="20" y="18" width="380" height="234" rx="8" fill="#140D08" stroke="rgba(255,122,24,0.42)" stroke-width="1.3"/>
-        <rect x="46" y="42" width="328" height="128" rx="6" fill="#1F130B" stroke="#FF7A18" stroke-width="2.2"/>
-        <rect x="58" y="54" width="304" height="104" rx="3" fill="rgba(255,122,24,0.09)" stroke="rgba(255,122,24,0.35)" stroke-width="1"/>
+        <rect x="20" y="18" width="380" height="234" rx="8" fill="${IS_CRIMSON ? '#071118' : '#140D08'}" stroke="rgba(${THEME_SEC_RGB},0.42)" stroke-width="1.3"/>
+        <rect x="46" y="42" width="328" height="128" rx="6" fill="${IS_CRIMSON ? '#0C1B24' : '#1F130B'}" stroke="${THEME_SEC}" stroke-width="2.2"/>
+        <rect x="58" y="54" width="304" height="104" rx="3" fill="rgba(${THEME_SEC_RGB},0.09)" stroke="rgba(${THEME_SEC_RGB},0.35)" stroke-width="1"/>
         <text x="210" y="94" text-anchor="middle" fill="#fff" font-family="Chakra Petch" font-size="21" font-weight="700">${esc(gpu.resolution || '1920x1080')} @ ${gpu.refresh_hz || 60} HZ</text>
-        <text x="210" y="118" text-anchor="middle" fill="#FFB36B" font-family="JetBrains Mono" font-size="10.5" font-weight="700">MÁXIMO SUPORTADO: ${gpu.max_refresh_hz || gpu.refresh_hz || 60} HZ</text>
-        <text x="210" y="139" text-anchor="middle" fill="#A69CC4" font-family="JetBrains Mono" font-size="9.5">GAME DVR: ${byId.game_dvr?.status === 'ok' ? 'DESLIGADO (0 OVERHEAD)' : 'LIGADO'}</text>
-        <path class="hcard-trace-flow" d="M 90 198 L 330 198" fill="none" stroke="#FF7A18" stroke-width="2.5"/>
-        <rect x="95" y="210" width="230" height="26" rx="3" fill="rgba(255,122,24,0.16)" stroke="#FF7A18" stroke-width="1.2"/>
+        <text x="210" y="118" text-anchor="middle" fill="${THEME_SEC_TINT}" font-family="JetBrains Mono" font-size="10.5" font-weight="700">MÁXIMO SUPORTADO: ${gpu.max_refresh_hz || gpu.refresh_hz || 60} HZ</text>
+        <text x="210" y="139" text-anchor="middle" fill="${THEME_MUT_SVG}" font-family="JetBrains Mono" font-size="9.5">GAME DVR: ${byId.game_dvr?.status === 'ok' ? 'DESLIGADO (0 OVERHEAD)' : 'LIGADO'}</text>
+        <path class="hcard-trace-flow" d="M 90 198 L 330 198" fill="none" stroke="${THEME_SEC}" stroke-width="2.5"/>
+        <rect x="95" y="210" width="230" height="26" rx="3" fill="rgba(${THEME_SEC_RGB},0.16)" stroke="${THEME_SEC}" stroke-width="1.2"/>
         <text x="210" y="227" text-anchor="middle" fill="#fff" font-family="JetBrains Mono" font-size="9.5" font-weight="700">${byId.refresh?.status === 'ok' ? 'TAXA NATIVA MÁXIMA CONFIRMADA' : 'AJUSTAR HZ NO WINDOWS'}</text>
       </svg>`,
       bars: [
@@ -2441,21 +2535,21 @@ function buildData(D) {
     {
       id: 'vsr',
       code: '03 · Memória & BIOS',
-      accent: '#C084FC',
+      accent: THEME_TERT,
       badge: 'RAM & PLACA-MÃE',
       title: `${ram.total_gb || 0} GB ${ram.kind || 'RAM'} @ ${ram.configured_mts || 0} MT/s`,
       summary: `${hw.motherboard || 'Placa-mãe'} · BIOS ${hw.bios || '—'} · ${(ram.sticks || []).length} pente(s) instalado(s).`,
       footLbl: `${ram.kind || 'RAM'} · ${(ram.sticks || []).length} SLOTS`,
       footStat: `${ram.total_gb || 0} GB @ ${ram.configured_mts || 0} MT/s`,
       svg: `<svg viewBox="0 0 420 270" xmlns="http://www.w3.org/2000/svg">
-        <rect x="20" y="18" width="380" height="234" rx="8" fill="#100A1B" stroke="rgba(192,132,252,0.4)" stroke-width="1.3"/>
-        <g stroke="#C084FC" stroke-width="1.6" fill="rgba(168,85,247,0.18)">
+        <rect x="20" y="18" width="380" height="234" rx="8" fill="${IS_CRIMSON ? '#120A10' : '#100A1B'}" stroke="rgba(${THEME_TERT_RGB},0.4)" stroke-width="1.3"/>
+        <g stroke="${THEME_TERT}" stroke-width="1.6" fill="rgba(${THEME_PRI_RGB},0.18)">
           ${Array.from({ length: Math.min(4, Math.max(1, (ram.sticks || []).length)) }, (_, si) => `<rect x="${62 + si * 76}" y="46" width="60" height="86" rx="4"/>`).join('')}
         </g>
         <text x="210" y="162" text-anchor="middle" fill="#fff" font-family="Chakra Petch" font-size="18" font-weight="700">${ram.total_gb || 0} GB ${esc(ram.kind || '')} · ${ram.configured_mts || 0} MT/s</text>
-        <text x="210" y="182" text-anchor="middle" fill="#A69CC4" font-family="JetBrains Mono" font-size="9.5">${esc((hw.motherboard || '').slice(0, 46))}</text>
-        <rect x="64" y="204" width="292" height="28" rx="3" fill="rgba(168,85,247,0.18)" stroke="#A855F7" stroke-width="1.2"/>
-        <text x="210" y="222" text-anchor="middle" fill="#E9D5FF" font-family="JetBrains Mono" font-size="9.5" font-weight="700">${byId.ram_xmp?.status === 'ok' ? 'XMP / DOCP ATIVO · DUAL CHANNEL OK' : 'VERIFICAR PERFIL XMP / EXPO NA BIOS'}</text>
+        <text x="210" y="182" text-anchor="middle" fill="${THEME_MUT_SVG}" font-family="JetBrains Mono" font-size="9.5">${esc((hw.motherboard || '').slice(0, 46))}</text>
+        <rect x="64" y="204" width="292" height="28" rx="3" fill="rgba(${THEME_PRI_RGB},0.18)" stroke="${THEME_PRI}" stroke-width="1.2"/>
+        <text x="210" y="222" text-anchor="middle" fill="${THEME_TINT}" font-family="JetBrains Mono" font-size="9.5" font-weight="700">${byId.ram_xmp?.status === 'ok' ? 'XMP / DOCP ATIVO · DUAL CHANNEL OK' : 'VERIFICAR PERFIL XMP / EXPO NA BIOS'}</text>
       </svg>`,
       bars: [
         { label: 'Frequência da Memória', before: ram.kind === 'DDR5' ? '4800 MT/s' : '2133 MT/s', after: `${ram.configured_mts || 0} MT/s`, bPct: 58, aPct: byId.ram_xmp?.status === 'ok' ? 96 : 62 },
@@ -2493,11 +2587,15 @@ function buildData(D) {
     const first = ss[0], last = ss[ss.length - 1];
     const m = last.metrics || {};
     const isGpu = (m.avg_fps || 0) <= 0 && m.gpu_busy_pct != null;
+    const gsLast = !isGpu ? gameplayStats(m) : null;
+    const gsFirst = !isGpu && first ? gameplayStats(first.metrics || {}) : null;
+    const avgInGame = gsLast ? gsLast.avg : (m.avg_fps || 0);
+    const firstAvgInGame = gsFirst ? gsFirst.avg : (first?.metrics?.avg_fps || 0);
     const [accent, accent2] = GAME_PALETTES[idx % GAME_PALETTES.length];
     const primaryGenre = (g.genres && g.genres[0]) || g.launcher || 'Outros';
     const totalFrames = ss.reduce((acc, s) => acc + (s.metrics?.frames || 0), 0);
-    const diffPct = ss.length > 1 && !isGpu && first.metrics.avg_fps > 0
-      ? ((m.avg_fps - first.metrics.avg_fps) / first.metrics.avg_fps) * 100
+    const diffPct = ss.length > 1 && !isGpu && firstAvgInGame > 0
+      ? ((avgInGame - firstAvgInGame) / firstAvgInGame) * 100
       : (ss.length > 1 && isGpu && first.metrics.gpu_busy_pct > 0
           ? ((m.gpu_busy_pct - first.metrics.gpu_busy_pct) / first.metrics.gpu_busy_pct) * 100
           : null);
@@ -2505,17 +2603,19 @@ function buildData(D) {
     const verdict = isGpu
       ? `GPU ${fmtBR(m.gpu_busy_pct)}% · Gargalo ${m.bottleneck}`
       : (diffPct !== null && diffPct > 1
-          ? `+${fmtBR(diffPct)}% FPS · ${fmtBR(m.avg_fps)} FPS`
-          : `${fmtBR(m.avg_fps)} FPS · 1% Low ${fmtBR(m.low1_fps)}`);
+          ? `+${fmtBR(diffPct)}% FPS · ${fmtBR(avgInGame)} FPS`
+          : `${fmtBR(avgInGame)} FPS · 1% Low ${fmtBR(m.low1_fps)}`);
 
     const subParts = [g.launcher, g.developer, g.release_year].filter(Boolean);
+    const minFps = gsLast ? gsLast.min : (m.min_fps ?? m.low1_fps ?? 0);
+    const maxFps = gsLast ? gsLast.max : (m.max_fps ?? avgInGame);
     const kpis = isGpu ? [
       { val: m.gpu_busy_pct || 0, dec: 1, suf: '%', lbl: 'Uso Médio de GPU', sub: diffPct !== null ? `${diffPct >= 0 ? '+' : ''}${fmtBR(diffPct)}% vs. 1ª sessão` : 'Aproveitamento da placa' },
       { val: m.cpu_avg_pct || 0, dec: 1, suf: '%', lbl: 'Uso Médio de CPU', sub: `Gargalo: ${m.bottleneck}` },
       { val: m.vram_max_gb || 0, dec: 2, suf: ' GB', lbl: 'VRAM Máxima', sub: 'Pico medido na sessão' },
       { val: m.frames || 0, dec: 0, suf: '', lbl: 'Amostras Coletadas', sub: `${fmtBR((m.duration_s || 0) / 60)} min · Monitor sistema` }
     ] : [
-      { val: m.avg_fps || 0, dec: 1, suf: ' FPS', lbl: 'Média de FPS', sub: diffPct !== null ? `${diffPct >= 0 ? '+' : ''}${fmtBR(diffPct)}% vs. ${first.label || '1ª sessão'}` : `${last.label || 'Última sessão'}` },
+      { val: avgInGame, dec: 1, suf: ' FPS', lbl: 'Média In-Game', sub: `Mín ${fmtBR(minFps)} · Máx ${fmtBR(maxFps)} FPS${diffPct !== null ? ` (${diffPct >= 0 ? '+' : ''}${fmtBR(diffPct)}%)` : ''}` },
       { val: m.low1_fps || 0, dec: 1, suf: ' FPS', lbl: '1% Low', sub: `0,1% Low: ${fmtBR(m.low01_fps || 0)} FPS` },
       { val: m.avg_frametime_ms || 0, dec: 2, suf: ' ms', lbl: 'Frametime Médio', sub: `P99: ${fmtBR(m.p99_frametime_ms || 0, 2)} ms` },
       { val: m.stutters || 0, dec: 0, suf: '', lbl: 'Stutters', sub: `Gargalo: ${m.bottleneck}${m.gpu_busy_pct ? ' · GPU ' + fmtBR(m.gpu_busy_pct) + '%' : ''}` }
@@ -2524,9 +2624,10 @@ function buildData(D) {
     const modes = ss.map((s, si) => {
       const sm = s.metrics || {};
       const sg = (sm.avg_fps || 0) <= 0 && sm.gpu_busy_pct != null;
+      const sgs = !sg ? gameplayStats(sm) : null;
       return {
         name: s.label || `Sessão #${si + 1}`,
-        avg: sg ? (sm.gpu_busy_pct || 0) : (sm.avg_fps || 0),
+        avg: sg ? (sm.gpu_busy_pct || 0) : (sgs ? sgs.avg : (sm.avg_fps || 0)),
         low1: sg ? (sm.cpu_avg_pct || 0) : (sm.low1_fps || 0),
         lat: sg ? (sm.vram_max_gb || 0) : (sm.avg_frametime_ms || 0),
         unit: sg ? '%' : '',
@@ -2551,9 +2652,10 @@ function buildData(D) {
     const recipeBullets = ss.map((s, si) => {
       const sm = s.metrics || {};
       const sg = (sm.avg_fps || 0) <= 0 && sm.gpu_busy_pct != null;
+      const sgs = !sg ? gameplayStats(sm) : null;
       return `<strong>${esc(s.label || ('Sessão ' + (si + 1)))}:</strong> ` + (sg
         ? `GPU ${fmtBR(sm.gpu_busy_pct)}% · CPU ${fmtBR(sm.cpu_avg_pct || 0)}% · VRAM ${fmtBR(sm.vram_max_gb || 0, 2)} GB`
-        : `${fmtBR(sm.avg_fps)} FPS médio · 1% Low ${fmtBR(sm.low1_fps)} · ${fmtBR(sm.avg_frametime_ms, 2)} ms · ${sm.stutters} stutters`);
+        : `${fmtBR(sgs ? sgs.avg : sm.avg_fps)} FPS médio in-game (mín ${fmtBR(sgs ? sgs.min : sm.low1_fps)} / máx ${fmtBR(sgs ? sgs.max : sm.avg_fps)}) · 1% Low ${fmtBR(sm.low1_fps)} · ${fmtBR(sm.avg_frametime_ms, 2)} ms · ${sm.stutters} stutters`);
     });
 
     return {
@@ -2572,7 +2674,7 @@ function buildData(D) {
       story: `${g.genres?.length ? g.genres.join(' · ') + ' · ' : ''}${g.developer ? g.developer + ' · ' : ''}Telemetria real coletada pelo VONRYX${ss.length > 1 ? ' com comparativo interativo entre sessões.' : '.'}`,
       kpis,
       chartType: isGpu ? 'bf6' : 'line',
-      chartTitle: isGpu ? `Uso de GPU vs. CPU — ${last.label || 'Última sessão'}` : `Linha do Tempo de FPS — ${last.label || 'Última sessão'}`,
+      chartTitle: isGpu ? `Uso de GPU vs. CPU — ${last.label || 'Última sessão'}` : `Linha do Tempo de FPS In-Game — ${last.label || 'Última sessão'}`,
       chartData: buildChartPoints(last),
       modes,
       diagTitle: 'Análise de Telemetria',
@@ -2581,9 +2683,9 @@ function buildData(D) {
       recipeBullets,
       copyText: `${g.name} (${last.label || 'VONRYX'}): ` + (isGpu
         ? `GPU ${fmtBR(m.gpu_busy_pct)}% | CPU ${fmtBR(m.cpu_avg_pct || 0)}% | VRAM ${fmtBR(m.vram_max_gb || 0, 2)} GB`
-        : `${fmtBR(m.avg_fps)} FPS médio | 1% Low ${fmtBR(m.low1_fps)} | Frametime ${fmtBR(m.avg_frametime_ms, 2)} ms | ${m.stutters} stutters`),
+        : `${fmtBR(avgInGame)} FPS médio in-game (mín ${fmtBR(minFps)} / máx ${fmtBR(maxFps)}) | 1% Low ${fmtBR(m.low1_fps)} | Frametime ${fmtBR(m.avg_frametime_ms, 2)} ms | ${m.stutters} stutters`),
       isGpuMetric: isGpu,
-      bestAvg: isGpu ? (m.gpu_busy_pct || 0) : (m.avg_fps || 0),
+      bestAvg: isGpu ? (m.gpu_busy_pct || 0) : avgInGame,
       bestLow1: isGpu ? (m.cpu_avg_pct || 0) : (m.low1_fps || 0),
       bestLat: isGpu ? (m.vram_max_gb || 0) : (m.avg_frametime_ms || 0),
       frames: totalFrames,
@@ -2591,10 +2693,10 @@ function buildData(D) {
   });
 
   const chapters = [
-    { id: 'sec-hero', accent: '#A855F7', accent2: '#FF7A18' },
-    { id: 'sec-infra', accent: '#A855F7', accent2: '#FF7A18' },
+    { id: 'sec-hero', accent: THEME_PRI, accent2: THEME_SEC },
+    { id: 'sec-infra', accent: THEME_PRI, accent2: THEME_SEC },
     ...games.map(g => ({ id: g.id, accent: g.accent, accent2: g.accent2 })),
-    { id: 'sec-hub', accent: '#A855F7', accent2: '#FF7A18' }
+    { id: 'sec-hub', accent: THEME_PRI, accent2: THEME_SEC }
   ];
 
   return {
@@ -2659,12 +2761,12 @@ document.getElementById('hub-title').textContent = DATA.games.length ? `Ranking 
 document.getElementById('rog-foot').textContent = `VONRYX ${DATA.meta.version} // ${DATA.hardware.shortGpu} + ${DATA.hardware.shortCpu} · Gerado em ${new Date(RAW?.generated_at || Date.now()).toLocaleString('pt-BR')}`;
 
 document.getElementById('hero-kpis').innerHTML = `
-  <div class="kpi-box" style="--k-col:#A855F7;">
+  <div class="kpi-box" style="--k-col:${THEME_PRI};">
     <div class="kpi-num"><span class="countup" data-to="${DATA.meta.score}" data-dec="0">0</span> / 100</div>
     <div class="kpi-lbl">Nota de Saúde do PC</div>
     <div class="kpi-sub">${DATA.meta.probCount === 0 ? 'Nenhum gargalo crítico encontrado' : DATA.meta.probCount + ' ajuste(s) recomendado(s)'}</div>
   </div>
-  <div class="kpi-box" style="--k-col:#FF7A18;">
+  <div class="kpi-box" style="--k-col:${THEME_SEC};">
     <div class="kpi-num">${DATA.meta.rebarMb >= 1024 ? `<span class="countup" data-to="${DATA.meta.rebarMb}" data-dec="0">0</span> MB` : `<span class="countup" data-to="${DATA.hardware.hz}" data-dec="0">0</span> Hz`}</div>
     <div class="kpi-lbl">${DATA.meta.rebarMb >= 1024 ? 'Resizable BAR / SAM' : 'Taxa do Monitor'}</div>
     <div class="kpi-sub">${DATA.meta.rebarMb >= 1024 ? 'Acesso direto de ' + Math.round(DATA.meta.rebarMb/1024) + ' GB VRAM · ' + DATA.hardware.hz + ' Hz' : esc(DATA.hardware.monitor)}</div>
@@ -2674,7 +2776,7 @@ document.getElementById('hero-kpis').innerHTML = `
     <div class="kpi-lbl">Recorde de Média</div>
     <div class="kpi-sub">${bestFpsGame ? esc(bestFpsGame.short) + ' · 1% Low ' + fmtBR(bestFpsGame.bestLow1) : 'Meça um jogo para registrar'}</div>
   </div>
-  <div class="kpi-box" style="--k-col:#C084FC;">
+  <div class="kpi-box" style="--k-col:${THEME_TERT};">
     <div class="kpi-num">${totalFramesAll >= 1000000 ? `+<span class="countup" data-to="${(totalFramesAll / 1e6).toFixed(2)}" data-dec="2">0</span>M` : `<span class="countup" data-to="${totalFramesAll}" data-dec="0">0</span>`}</div>
     <div class="kpi-lbl">Frames Auditados</div>
     <div class="kpi-sub">${DATA.games.length} jogo(s) · 100% telemetria real</div>
@@ -3519,7 +3621,7 @@ window.addEventListener('scroll', () => {
       x: Math.random() * w, y: Math.random() * h,
       vx: (Math.random() - 0.5) * 0.42, vy: (Math.random() - 0.5) * 0.42,
       r: 1.5 + Math.random() * 1.7,
-      c: Math.random() > 0.38 ? '#A855F7' : '#FF7A18'
+      c: Math.random() > 0.38 ? THEME_PRI : THEME_SEC
     }));
   }
   resize();
@@ -3552,7 +3654,7 @@ window.addEventListener('scroll', () => {
         const dm = Math.hypot(p.x - mouse.x, p.y - mouse.y);
         if (dm < 170) {
           ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(mouse.x, mouse.y);
-          ctx.strokeStyle = '#FF7A18'; ctx.globalAlpha = (1 - dm / 170) * 0.28; ctx.lineWidth = 1; ctx.stroke();
+          ctx.strokeStyle = THEME_SEC; ctx.globalAlpha = (1 - dm / 170) * 0.28; ctx.lineWidth = 1; ctx.stroke();
         }
       }
     }

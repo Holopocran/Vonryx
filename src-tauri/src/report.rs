@@ -70,6 +70,7 @@ pub fn generate(games: &[crate::games::Game]) -> Result<PathBuf, String> {
     let data = serde_json::json!({
         "generated_at": chrono::Local::now().to_rfc3339(),
         "user_name": config.user_name,
+        "theme": config.theme,
         "app_version": env!("CARGO_PKG_VERSION"),
         "diagnosis": diagnosis,
         "games": game_reports,

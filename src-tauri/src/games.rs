@@ -413,6 +413,239 @@ fn uninstall_registry() -> Vec<Game> {
     out
 }
 
+/// Destino resolvido para abrir um jogo pelo VONRYX (URI oficial do launcher ou executável `.exe`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LaunchTarget {
+    Url(String),
+    Exe(PathBuf),
+}
+
+const EXE_SKIP_SUBSTRS: &[&str] = &[
+    "unins",
+    "setup",
+    "redist",
+    "vcredist",
+    "dxsetup",
+    "crash",
+    "report",
+    "updater",
+    "cleanup",
+    "benchmark",
+    "config",
+    "easyanticheat",
+    "eac_",
+    "battleye",
+    "beservice",
+    "webview",
+    "cefprocess",
+    "helper",
+    "server",
+    "dedicated",
+    "editor",
+    "modtool",
+    "7z",
+    "dotnet",
+    "physx",
+    "directx",
+];
+
+fn reg_gog_exe(gog_id: &str) -> Option<PathBuf> {
+    let sub = format!("SOFTWARE\\WOW6432Node\\GOG.com\\Games\\{gog_id}");
+    let k = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(&sub).ok()?;
+    let raw = k.get_value::<String, _>("exe").ok()?;
+    let p = PathBuf::from(raw.trim().trim_matches('"'));
+    p.is_file().then_some(p)
+}
+
+fn reg_uninstall_icon_exe(reg_sub: &str) -> Option<PathBuf> {
+    for root in [
+        "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
+        "SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
+    ] {
+        let Ok(k) = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(format!("{root}\\{reg_sub}")) else {
+            continue;
+        };
+        let Ok(icon) = k.get_value::<String, _>("DisplayIcon") else { continue };
+        let clean = icon.split(',').next().unwrap_or("").trim().trim_matches('"');
+        let low = clean.to_lowercase();
+        if low.ends_with(".exe") && !low.contains("unins") && !low.contains("setup") {
+            let p = PathBuf::from(clean);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+fn xbox_config_exe(dir: &Path) -> Option<PathBuf> {
+    let cfg = dir.join("MicrosoftGame.config");
+    let text = fs::read_to_string(&cfg).ok()?;
+    for line in text.lines() {
+        let low = line.to_lowercase();
+        if !low.contains("<executable") {
+            continue;
+        }
+        if let Some(pos) = low.find("name=\"") {
+            let rest = &line[pos + 6..];
+            if let Some(end) = rest.find('"') {
+                let rel = &rest[..end];
+                let cand = dir.join(rel);
+                if cand.is_file() {
+                    return Some(cand);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn collect_exes(dir: &Path, depth: u8, out: &mut Vec<(PathBuf, u8)>) {
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        let p = e.path();
+        if p.is_file() {
+            if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) {
+                out.push((p, depth));
+            }
+        } else if p.is_dir() && depth < 2 {
+            let dname = e.file_name().to_string_lossy().to_lowercase();
+            if matches!(
+                dname.as_str(),
+                "_commonredist" | "redist" | "directx" | "vcredist" | "support" | "installer" | "__installer" | "crashreport" | "easyanticheat" | "battleye"
+            ) {
+                continue;
+            }
+            collect_exes(&p, depth + 1, out);
+        }
+    }
+}
+
+fn find_best_exe(install_dir: &str, game_name: &str, prefer_launcher: bool) -> Option<PathBuf> {
+    let root = Path::new(install_dir);
+    if !root.is_dir() {
+        return None;
+    }
+    let mut found = Vec::new();
+    collect_exes(root, 0, &mut found);
+    if found.is_empty() {
+        return None;
+    }
+
+    let tokens: Vec<String> = game_name
+        .to_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|t| t.len() >= 3)
+        .map(String::from)
+        .collect();
+
+    let mut best: Option<(i64, PathBuf)> = None;
+    for (path, depth) in found {
+        let stem = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        if EXE_SKIP_SUBSTRS.iter().any(|s| stem.contains(s)) {
+            continue;
+        }
+        if !prefer_launcher && stem.contains("launcher") && !stem.starts_with("play") {
+            continue;
+        }
+
+        let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        let mut score: i64 = (size / (1024 * 1024)).min(150) as i64;
+        if depth == 0 {
+            score += 35;
+        } else if depth == 1 {
+            score += 15;
+        }
+        if prefer_launcher && stem.contains("launcher") {
+            score += 120;
+        }
+        if stem.starts_with("play") || stem.ends_with("shipping") {
+            score += 45;
+        }
+        let compact_stem: String = stem.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+        for tok in &tokens {
+            if compact_stem.contains(tok) {
+                score += 40;
+            }
+        }
+        if best.as_ref().is_none_or(|b| score > b.0) {
+            best = Some((score, path));
+        }
+    }
+    best.map(|(_, p)| p)
+}
+
+/// Resolve a melhor forma de abrir o jogo (protocolo nativo do launcher ou executável `.exe`).
+pub fn resolve_launch_target(game: &Game) -> Result<LaunchTarget, String> {
+    if let Some(exe) = &game.exe_path {
+        let p = PathBuf::from(exe);
+        if p.is_file() {
+            return Ok(LaunchTarget::Exe(p));
+        }
+    }
+    if let Some(appid) = game.id.strip_prefix("steam:") {
+        if !appid.is_empty() {
+            return Ok(LaunchTarget::Url(format!("steam://rungameid/{appid}")));
+        }
+    }
+    if let Some(app_name) = game.id.strip_prefix("epic:") {
+        if !app_name.is_empty() {
+            return Ok(LaunchTarget::Url(format!(
+                "com.epicgames.launcher://apps/{app_name}?action=launch&silent=true"
+            )));
+        }
+    }
+    if let Some(ubi_id) = game.id.strip_prefix("ubisoft:") {
+        if !ubi_id.is_empty() {
+            return Ok(LaunchTarget::Url(format!("uplay://launch/{ubi_id}/0")));
+        }
+    }
+    if let Some(gog_id) = game.id.strip_prefix("gog:") {
+        if let Some(exe) = reg_gog_exe(gog_id) {
+            return Ok(LaunchTarget::Exe(exe));
+        }
+        if let Some(exe) = find_best_exe(&game.install_dir, &game.name, false) {
+            return Ok(LaunchTarget::Exe(exe));
+        }
+        if !gog_id.is_empty() {
+            return Ok(LaunchTarget::Url(format!("goggalaxy://openGameView/{gog_id}")));
+        }
+    }
+    if game.id.starts_with("xbox:") {
+        let root = Path::new(&game.install_dir);
+        let content = root.join("Content");
+        for cand in [
+            content.join("gamelaunchhelper.exe"),
+            root.join("gamelaunchhelper.exe"),
+        ] {
+            if cand.is_file() {
+                return Ok(LaunchTarget::Exe(cand));
+            }
+        }
+        if let Some(exe) = xbox_config_exe(&content).or_else(|| xbox_config_exe(root)) {
+            return Ok(LaunchTarget::Exe(exe));
+        }
+    }
+    if let Some(reg_sub) = game.id.strip_prefix("reg:") {
+        let prefer_launcher = game.launcher == "Battle.net";
+        if prefer_launcher {
+            if let Some(exe) = find_best_exe(&game.install_dir, &game.name, true) {
+                return Ok(LaunchTarget::Exe(exe));
+            }
+        }
+        if let Some(exe) = reg_uninstall_icon_exe(reg_sub) {
+            return Ok(LaunchTarget::Exe(exe));
+        }
+    }
+    if let Some(exe) = find_best_exe(&game.install_dir, &game.name, game.launcher == "Rockstar") {
+        return Ok(LaunchTarget::Exe(exe));
+    }
+    Err(format!("Não foi possível localizar o executável de {}", game.name))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -447,5 +680,48 @@ mod tests {
         assert!(!g2.name.is_empty());
 
         assert!(build_custom_game("X", "C:\\caminho_que_nao_existe_vonryx").is_err());
+    }
+
+    #[test]
+    fn resolves_launch_targets_for_launchers_and_custom() {
+        let steam = Game {
+            id: "steam:292030".into(),
+            name: "The Witcher 3".into(),
+            launcher: "Steam".into(),
+            install_dir: String::new(),
+            cover_url: None,
+            hero_url: None,
+            exe_path: None,
+            custom: false,
+            genres: Vec::new(),
+            developer: None,
+            release_year: None,
+        };
+        assert_eq!(
+            resolve_launch_target(&steam).unwrap(),
+            LaunchTarget::Url("steam://rungameid/292030".into())
+        );
+
+        let epic = Game { id: "epic:Fortnite".into(), launcher: "Epic Games".into(), ..steam.clone() };
+        assert_eq!(
+            resolve_launch_target(&epic).unwrap(),
+            LaunchTarget::Url("com.epicgames.launcher://apps/Fortnite?action=launch&silent=true".into())
+        );
+
+        let ubi = Game { id: "ubisoft:5266".into(), launcher: "Ubisoft Connect".into(), ..steam.clone() };
+        assert_eq!(
+            resolve_launch_target(&ubi).unwrap(),
+            LaunchTarget::Url("uplay://launch/5266/0".into())
+        );
+
+        let exe = std::env::current_exe().unwrap();
+        let manual = Game {
+            id: "custom:1".into(),
+            launcher: "Manual".into(),
+            exe_path: Some(exe.to_string_lossy().into()),
+            custom: true,
+            ..steam
+        };
+        assert_eq!(resolve_launch_target(&manual).unwrap(), LaunchTarget::Exe(exe));
     }
 }

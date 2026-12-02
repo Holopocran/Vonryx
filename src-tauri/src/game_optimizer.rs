@@ -144,8 +144,29 @@ impl HwProfile {
     fn is_nvidia(&self) -> bool {
         self.vendor.eq_ignore_ascii_case("NVIDIA")
     }
+    fn is_intel(&self) -> bool {
+        self.vendor.eq_ignore_ascii_case("Intel")
+    }
     fn high_vram(&self) -> bool {
         self.vram_gb >= 11.5
+    }
+    /// GPUs integradas (Intel UHD/HD/Iris, AMD Radeon Graphics iGPU) ou dedicadas com pouca VRAM (< 5,5 GB).
+    fn is_integrated_or_low_end(&self) -> bool {
+        let g = self.gpu_name.to_lowercase();
+        let igpu = g.contains("uhd graphics")
+            || g.contains("hd graphics")
+            || g.contains("iris")
+            || g.contains("vega 8")
+            || g.contains("vega 7")
+            || g.contains("vega 6")
+            || g.contains("vega 3")
+            || g == "amd radeon(tm) graphics"
+            || g == "amd radeon graphics";
+        igpu || self.vram_gb < 5.5
+    }
+    /// Frame Generation só traz ganho real em GPUs dedicadas com >= 6 GB VRAM; em iGPU/baixa VRAM gera câmera lenta.
+    fn supports_frame_gen(&self) -> bool {
+        !self.is_integrated_or_low_end() && self.vram_gb >= 6.0
     }
     fn frostbite_threads(&self) -> u64 {
         // Sweet-spot comprovado em Frostbite (ex.: 8C/16T -> 12 threads, evita saturação de 100% na CPU)
@@ -189,6 +210,7 @@ struct Rule {
 #[derive(Debug, Clone, Copy)]
 enum DisplayKind {
     Raw,
+    QuotedRaw,
     Hz,
     OnOff01,
     OnOffBool,
@@ -201,7 +223,9 @@ enum DisplayKind {
     GtaFrameGen,
     GtaFsrQual,
     BfUpscaleQual,
+    W3AaMode,
     W3Fsr2,
+    W3Dlss,
     W3HairWorks,
     D4Fsr,
     CdUpscaleScale,
@@ -216,6 +240,7 @@ fn format_raw(raw: Option<&str>, kind: DisplayKind) -> String {
     let vl = v.to_lowercase();
     match kind {
         DisplayKind::Raw => v.to_string(),
+        DisplayKind::QuotedRaw => v.trim_matches('"').to_string(),
         DisplayKind::Hz => {
             if let Ok(f) = v.parse::<f64>() {
                 format!("{} Hz", f.round() as i64)
@@ -295,11 +320,30 @@ fn format_raw(raw: Option<&str>, kind: DisplayKind) -> String {
             "3" => "Desempenho".into(),
             _ => v.to_string(),
         },
-        DisplayKind::W3Fsr2 => match v {
+        DisplayKind::W3AaMode => match v {
             "0" => "Desligado".into(),
+            "1" => "FXAA".into(),
+            "5" => "AMD FSR 2".into(),
+            "6" => "NVIDIA DLSS".into(),
+            "7" => "Intel XeSS".into(),
+            _ => v.to_string(),
+        },
+        DisplayKind::W3Fsr2 => match v {
+            "0" => "Automático".into(),
+            "1" => "Nativo AA".into(),
+            "2" => "Qualidade".into(),
+            "3" => "Equilibrado".into(),
+            "4" => "Desempenho".into(),
+            "5" => "Desempenho Ultra".into(),
+            _ => v.to_string(),
+        },
+        DisplayKind::W3Dlss => match v {
+            "0" => "Automático".into(),
             "1" => "Qualidade".into(),
             "2" => "Equilibrado".into(),
             "3" => "Desempenho".into(),
+            "4" => "Desempenho Ultra".into(),
+            "5" => "DLAA".into(),
             _ => v.to_string(),
         },
         DisplayKind::W3HairWorks => match v {
@@ -713,35 +757,46 @@ fn build_spec(game: &Game, preset: Preset, hw: &HwProfile) -> Option<GameSpec> {
         let enhanced = docs.join("Rockstar Games").join("GTAV Enhanced").join("settings.xml");
         let legacy = docs.join("Rockstar Games").join("GTA V").join("settings.xml");
         let p = first_existing(&[enhanced.clone(), legacy]).or(Some(enhanced));
-        let (upscaler, fg, fsr_q, shadow_q, grass_q, rt_q, mblur) = match preset {
-            Preset::Fps => (
-                if hw.is_nvidia() { "2" } else { "3" },
-                if hw.is_nvidia() { "1" } else { "2" },
-                "2", "2", "1", "1", "0.000000",
-            ),
-            Preset::Quality => (
-                if hw.is_nvidia() { "2" } else { "3" },
-                if hw.is_nvidia() { "1" } else { "2" },
-                "3", "3", "3", "3", "0.000000",
-            ),
-            Preset::Recommended => (
-                if hw.is_nvidia() { "2" } else { "3" },
-                if hw.is_nvidia() { "1" } else { "2" },
-                "3",
-                if hw.high_vram() { "3" } else { "2" },
-                "2",
-                if hw.high_vram() { "2" } else { "1" },
-                "0.000000",
-            ),
+        let fg_on = if hw.supports_frame_gen() {
+            if hw.is_nvidia() { "1" } else { "2" }
+        } else {
+            "0"
+        };
+        let low_gpu = hw.is_integrated_or_low_end();
+        let (upscaler, fg, fsr_q, shadow_q, grass_q, rt_q, mblur) = if low_gpu {
+            match preset {
+                Preset::Fps => (if hw.is_nvidia() { "2" } else { "3" }, "0", "1", "0", "0", "0", "0.000000"),
+                Preset::Quality => (if hw.is_nvidia() { "2" } else { "3" }, "0", "2", "1", "1", "0", "0.000000"),
+                Preset::Recommended => (if hw.is_nvidia() { "2" } else { "3" }, "0", "1", "1", "0", "0", "0.000000"),
+            }
+        } else {
+            match preset {
+                Preset::Fps => (if hw.is_nvidia() { "2" } else { "3" }, fg_on, "2", "2", "1", "1", "0.000000"),
+                Preset::Quality => (if hw.is_nvidia() { "2" } else { "3" }, fg_on, "3", "3", "3", "3", "0.000000"),
+                Preset::Recommended => (
+                    if hw.is_nvidia() { "2" } else { "3" },
+                    fg_on,
+                    "3",
+                    if hw.high_vram() { "3" } else { "2" },
+                    "2",
+                    if hw.high_vram() { "2" } else { "1" },
+                    "0.000000",
+                ),
+            }
         };
         let mut rules = vec![
             rule("", "ResScalingType", "Upscaling", upscaler, DisplayKind::GtaUpscaler, "Ativa upscaling nativo ideal para sua GPU com ganho imediato de FPS"),
-            rule("", "FrameGenType", "Gerador de Quadros", fg, DisplayKind::GtaFrameGen, "Dobra a fluidez em direção à taxa máxima do monitor"),
+            rule("", "FrameGenType", "Gerador de Quadros", fg, DisplayKind::GtaFrameGen, if hw.supports_frame_gen() { "Dobra a fluidez em direção à taxa máxima do monitor" } else { "Desligado em GPU integrada/baixa VRAM para evitar câmera lenta" }),
             rule("", if hw.is_nvidia() { "dlssQuality" } else { "fsr3Quality" }, "Qualidade do Upscaling", fsr_q, DisplayKind::GtaFsrQual, "Equilíbrio entre nitidez e alto desempenho"),
             rule("", "ShadowQuality", "Qualidade das Sombras", shadow_q, DisplayKind::Tier03, "Reduz carga pesada de sombreamento em áreas urbanas"),
             rule("", "GrassQuality", "Qualidade da Grama", grass_q, DisplayKind::Tier03, "A grama no Ultra derruba o 1% Low em áreas rurais sem grande ganho visual"),
             rule("", "MotionBlurStrength", "Motion Blur", mblur, DisplayKind::FloatPct, "Remove borrão de movimento para imagem mais limpa"),
         ];
+        if low_gpu {
+            let (rw, rh) = if matches!(preset, Preset::Quality) { ("1600", "900") } else { ("1280", "720") };
+            rules.insert(0, rule("", "ScreenWidth", "Largura da Resolução", rw, DisplayKind::Raw, "Reduz pixels renderizados em GPU integrada para ganho massivo de FPS"));
+            rules.insert(1, rule("", "ScreenHeight", "Altura da Resolução", rh, DisplayKind::Raw, "Reduz pixels renderizados em GPU integrada (720p/900p)"));
+        }
         if p.as_ref().is_some_and(|x| x.to_string_lossy().contains("Enhanced")) {
             rules.push(rule("", "RTShadows_Quality", "Sombras Ray Tracing", rt_q, DisplayKind::Tier03, "Equilibra o peso do Ray Tracing mantendo os reflexos e iluminação global"));
         }
@@ -771,7 +826,6 @@ fn build_spec(game: &Game, preset: Preset, hw: &HwProfile) -> Option<GameSpec> {
         let mut rules = vec![
             rule("", "GstRender.FullscreenRefreshRate", "Taxa de atualização", format!("{hz}.000000"), DisplayKind::Hz, "Sincroniza o jogo com a taxa máxima do monitor"),
             rule("", "GstRender.VSyncMode", "V-Sync", "0", DisplayKind::OnOff01, "Elimina input lag no multiplayer competitivo"),
-            rule("", if hw.is_nvidia() { "GstRender.NvidiaLowLatency" } else { "GstRender.AMDLowLatency" }, if hw.is_nvidia() { "NVIDIA Reflex" } else { "AMD Anti-Lag" }, if hw.is_nvidia() { "2" } else { "1" }, DisplayKind::OnOff01, "Reduz latência entre comando e quadro exibido"),
             rule("", "GstRender.AMDNvidiaUpscalingQuality", "Qualidade do Upscaling", upsc_q, DisplayKind::BfUpscaleQual, "Mantém nitidez com folga de GPU em mapas 64/128 jogadores"),
             rule("", "GstRender.ShadowQuality", "Sombras", shadow, DisplayKind::Tier03, "Alivia o custo de CPU e GPU em combates intensos"),
             rule("", "GstRender.VolumetricQuality", "Qualidade Volumétrica", vol, DisplayKind::Tier03, "Fumaça e névoa volumétrica custam até 15% de FPS"),
@@ -780,6 +834,11 @@ fn build_spec(game: &Game, preset: Preset, hw: &HwProfile) -> Option<GameSpec> {
             rule("", "GstRender.ChromaticAberration", "Aberração Cromática", "0", DisplayKind::OnOff01, "Remove distorção nas bordas da tela"),
             rule("", "GstRender.LensDistortion", "Distorção de Lente", "0", DisplayKind::OnOff01, "Imagem mais limpa para mira"),
         ];
+        if hw.is_nvidia() {
+            rules.insert(2, rule("", "GstRender.NvidiaLowLatency", "NVIDIA Reflex", "2", DisplayKind::OnOff01, "Reduz latência entre comando e quadro exibido"));
+        } else if hw.is_amd() {
+            rules.insert(2, rule("", "GstRender.AMDLowLatency", "AMD Anti-Lag", "1", DisplayKind::OnOff01, "Reduz latência entre comando e quadro exibido"));
+        }
         if user_cfg.is_some() {
             rules.push(secondary_rule("Thread.ProcessorCount", "Threads CPU (user.cfg)", threads.clone(), "Evita gargalo de CPU em Frostbite deixando folga para o sistema"));
             rules.push(secondary_rule("Thread.MaxProcessorCount", "Máx. Threads CPU (user.cfg)", threads, "Limita threads de render ao ponto ótimo do seu processador"));
@@ -936,32 +995,86 @@ fn build_spec(game: &Game, preset: Preset, hw: &HwProfile) -> Option<GameSpec> {
         let dx12 = docs.join("The Witcher 3").join("dx12user.settings");
         let dx11 = docs.join("The Witcher 3").join("user.settings");
         let p = first_existing(&[dx12.clone(), dx11]).or(Some(dx12));
-        let (fsr_q, fg, hair, grass, shadow_q) = match preset {
-            Preset::Fps => ("2", "1", "0", "3000", "0"),
-            Preset::Quality => ("1", "1", "1", "6000", "2"),
-            Preset::Recommended => ("1", "1", "0", "4500", "1"),
+        let low_gpu = hw.is_integrated_or_low_end();
+        let fg = if hw.supports_frame_gen() { "1" } else { "0" };
+        // Valores oficiais do graphics.xml do The Witcher 3 Next-Gen:
+        // AAMode: 5=FSR2, 6=DLSS, 7=XeSS | FSR2Quality: 2=Qualidade, 3=Equilibrado, 4=Desempenho, 5=Desempenho Ultra
+        // DLSSQuality: 1=Qualidade, 2=Equilibrado, 3=Desempenho, 4=Desempenho Ultra
+        let (fsr_q, dlss_q, hair, grass, shadow_q, ssao) = if low_gpu {
+            match preset {
+                Preset::Fps => ("5", "4", "0", "800", "0", "0"),
+                Preset::Quality => ("3", "2", "0", "1600", "1", "1"),
+                Preset::Recommended => ("4", "3", "0", "1200", "0", "0"),
+            }
+        } else if hw.high_vram() {
+            match preset {
+                Preset::Fps => ("3", "2", "0", "3000", "0", "1"),
+                Preset::Quality => ("2", "1", "1", "6000", "2", "3"),
+                Preset::Recommended => ("2", "1", "0", "4500", "1", "2"),
+            }
+        } else {
+            match preset {
+                Preset::Fps => ("4", "3", "0", "2000", "0", "1"),
+                Preset::Quality => ("2", "1", "0", "4200", "2", "2"),
+                Preset::Recommended => ("3", "2", "0", "3000", "1", "1"),
+            }
         };
-        let mut rules = vec![
+        let mut rules = Vec::new();
+        if low_gpu {
+            let res = if matches!(preset, Preset::Quality) { "\"1600x900\"" } else { "\"1280x720\"" };
+            rules.push(rule(
+                "Viewport",
+                "Resolution",
+                "Resolução",
+                res,
+                DisplayKind::QuotedRaw,
+                "Em GPU integrada, baixar de 1080p para 720p/900p corta mais da metade dos pixels e pode dobrar o FPS",
+            ));
+        }
+        rules.extend([
             rule("Viewport", "VSync", "V-Sync", "false", DisplayKind::OnOffBool, "Elimina latência extra"),
-            rule("Rendering", "LimitFPS", "Limite de FPS", "0", DisplayKind::Raw, "Destrava taxa máxima de quadros"),
+            rule("Engine", "LimitFPS", "Limite de FPS", "0", DisplayKind::Raw, "Destrava o limite real de quadros em [Engine]"),
             rule("Rendering", "HairWorksLevel", "NVIDIA HairWorks", hair, DisplayKind::W3HairWorks, "HairWorks causa quedas bruscas em lobos e monstros sem ganho proporcional"),
-            rule("Rendering", "GrassDensity", "Densidade da Grama", grass, DisplayKind::Raw, "Equilibra vegetação exuberante com 1% Low alto em Velen e Toussaint"),
-            rule("Rendering", "CascadeShadowQuality", "Sombras em Cascata", shadow_q, DisplayKind::Tier03, "Reduz carga de CPU em Novigrad"),
-        ];
+            rule("Rendering", "GrassDensity", "Densidade da Grama", grass, DisplayKind::Raw, "Ajustada para a capacidade real da sua GPU, mantendo 1% Low estável"),
+            rule("Rendering", "CascadeShadowQuality", "Sombras em Cascata", shadow_q, DisplayKind::Tier03, "Reduz carga pesada de sombreamento em cidades e florestas"),
+        ]);
+        if low_gpu {
+            rules.push(rule("PostProcess", "SSAOEnabled", "Oclusão de Ambiente (SSAO)", ssao, DisplayKind::Tier03, "Remove HBAO+ pesado para ganhar FPS real em GPU integrada"));
+        }
+        let fg_reason = if hw.supports_frame_gen() {
+            "Geração de quadros fluida para GPUs dedicadas com folga de VRAM"
+        } else {
+            "Mantido desligado em GPU integrada/baixa VRAM (Frame Gen abaixo de 40 FPS causa câmera lenta)"
+        };
         if hw.is_nvidia() {
             rules.push(rule("Viewport", "ReflexMode", "NVIDIA Reflex", "2", DisplayKind::OnOff01, "Reduz latência em DX12"));
-            rules.push(rule("PostProcess", "DLSSQuality", "DLSS", fsr_q, DisplayKind::W3Fsr2, "Upscaling nativo NVIDIA"));
-            rules.push(rule("PostProcess", "DLSSGMode", "DLSS Frame Gen", fg, DisplayKind::OnOff01, "Geração de quadros DX12"));
+            rules.push(rule("PostProcess", "AAMode", "Modo de Upscaling", "6", DisplayKind::W3AaMode, "Ativa efetivamente o NVIDIA DLSS no lugar do TAAU/XeSS"));
+            rules.push(rule("PostProcess", "DLSSQuality", "Qualidade DLSS", dlss_q, DisplayKind::W3Dlss, "Upscaling nativo NVIDIA"));
+            rules.push(rule("PostProcess", "DLSSGMode", "DLSS Frame Gen", fg, DisplayKind::OnOff01, fg_reason));
+        } else if hw.is_intel() {
+            rules.push(rule("Viewport", "AMDAntiLag", "AMD Anti-Lag", "0", DisplayKind::OnOff01, "Recurso exclusivo AMD — mantido desligado em GPU Intel"));
+            rules.push(rule("PostProcess", "AAMode", "Modo de Upscaling", "5", DisplayKind::W3AaMode, "Ativa efetivamente o AMD FSR 2 (mais leve que XeSS em Intel UHD)"));
+            rules.push(rule("PostProcess", "FSR2Quality", "Qualidade FSR 2", fsr_q, DisplayKind::W3Fsr2, "Reduz resolução interna para ganhar FPS real em GPU Intel"));
+            rules.push(rule("PostProcess", "FSRFramegen", "FSR Frame Gen", fg, DisplayKind::OnOff01, fg_reason));
+            if low_gpu {
+                rules.push(rule("PostProcess", "XessFrameGeneration", "XeSS Frame Gen", "false", DisplayKind::OnOffBool, fg_reason));
+            }
         } else {
             rules.push(rule("Viewport", "AMDAntiLag", "AMD Anti-Lag", "1", DisplayKind::OnOff01, "Reduz latência em DX12"));
-            rules.push(rule("PostProcess", "FSR2Quality", "AMD FSR 2", fsr_q, DisplayKind::W3Fsr2, "Aumenta FPS mantendo nitidez das texturas"));
-            rules.push(rule("PostProcess", "FSRFramegen", "FSR Frame Gen", fg, DisplayKind::OnOff01, "Geração de quadros fluida para monitores de alta taxa"));
+            rules.push(rule("PostProcess", "AAMode", "Modo de Upscaling", "5", DisplayKind::W3AaMode, "Ativa efetivamente o AMD FSR 2"));
+            rules.push(rule("PostProcess", "FSR2Quality", "Qualidade FSR 2", fsr_q, DisplayKind::W3Fsr2, "Aumenta FPS mantendo nitidez das texturas"));
+            rules.push(rule("PostProcess", "FSRFramegen", "FSR Frame Gen", fg, DisplayKind::OnOff01, fg_reason));
         }
+        let summary = if low_gpu {
+            "Perfil leve para GPU integrada/baixa VRAM: ajusta resolução para 720p/900p, ativa FSR 2 real (AAMode=5), desliga SSAO/HairWorks e mantém Frame Gen desligado.".into()
+        } else {
+            "Ativa upscaling real (DLSS/FSR 2), destrava LimitFPS em [Engine] e elimina o peso do HairWorks em DX12.".into()
+        };
         return Some(GameSpec {
             primary_path: p,
             secondary_path: None,
             format: TargetFormat::IniSection,
-            summary: "Configura upscaling + Frame Gen para sua GPU e elimina o peso do HairWorks em DX12.".into(),
+            summary,
             rules,
         });
     }
@@ -1069,28 +1182,37 @@ fn build_spec(game: &Game, preset: Preset, hw: &HwProfile) -> Option<GameSpec> {
     // 13. Crimson Desert
     if n.contains("crimson desert") {
         let p = Some(local.join("Pearl Abyss").join("CD").join("save").join("user_engine_option_save.xml"));
-        let (scale, gfx_tpl) = match preset {
-            Preset::Fps => ("Balanced", "/OS_M_Windows::High.engineoptiongraphics"),
-            Preset::Quality => ("AA", "/OS_M_Windows::Cinematic.engineoptiongraphics"),
-            Preset::Recommended => (
-                if hw.high_vram() { "Quality" } else { "Balanced" },
-                if hw.high_vram() {
-                    "/OS_M_Windows::VeryHigh.engineoptiongraphics"
-                } else {
-                    "/OS_M_Windows::High.engineoptiongraphics"
-                },
-            ),
+        let fg_str = if hw.supports_frame_gen() { "True" } else { "False" };
+        let (scale, gfx_tpl) = if hw.is_integrated_or_low_end() {
+            match preset {
+                Preset::Fps => ("Performance", "/OS_M_Windows::Medium.engineoptiongraphics"),
+                Preset::Quality => ("Balanced", "/OS_M_Windows::High.engineoptiongraphics"),
+                Preset::Recommended => ("Performance", "/OS_M_Windows::Medium.engineoptiongraphics"),
+            }
+        } else {
+            match preset {
+                Preset::Fps => ("Balanced", "/OS_M_Windows::High.engineoptiongraphics"),
+                Preset::Quality => ("AA", "/OS_M_Windows::Cinematic.engineoptiongraphics"),
+                Preset::Recommended => (
+                    if hw.high_vram() { "Quality" } else { "Balanced" },
+                    if hw.high_vram() {
+                        "/OS_M_Windows::VeryHigh.engineoptiongraphics"
+                    } else {
+                        "/OS_M_Windows::High.engineoptiongraphics"
+                    },
+                ),
+            }
         };
         return Some(GameSpec {
             primary_path: p,
             secondary_path: None,
             format: TargetFormat::XmlCrimsonDesert,
-            summary: "Ativa Anti-Lag/Reflex + Frame Gen, desliga V-Sync e ajusta escala de upscaling/preset gráfico.".into(),
+            summary: "Ativa Anti-Lag/Reflex + Frame Gen (quando suportado), desliga V-Sync e ajusta escala de upscaling/preset gráfico.".into(),
             rules: vec![
                 rule("_value", "_enableVsync", "V-Sync", "Off", DisplayKind::OnOffText, "Evita trava artificial e reduz input lag"),
-                rule("_value", "_enableNvidiaReflex", "Baixa Latência (Anti-Lag / Reflex)", "True", DisplayKind::OnOffBool, "Diminui atraso de resposta com Frame Generation ativo"),
-                rule("_value", "_enableFrameGeneration", "Gerador de Quadros", "True", DisplayKind::OnOffBool, "Mantém fluidez elevada no mundo aberto"),
-                rule("_select", "_upscaleResolution", "Escala de Upscaling", scale, DisplayKind::CdUpscaleScale, "Trocar AA nativo por Qualidade aumenta bastante o FPS mantendo nitidez"),
+                rule("_value", "_enableNvidiaReflex", "Baixa Latência (Anti-Lag / Reflex)", "True", DisplayKind::OnOffBool, "Diminui atraso de resposta"),
+                rule("_value", "_enableFrameGeneration", "Gerador de Quadros", fg_str, DisplayKind::OnOffBool, if hw.supports_frame_gen() { "Mantém fluidez elevada no mundo aberto" } else { "Desligado em GPU integrada/baixa VRAM para evitar câmera lenta" }),
+                rule("_select", "_upscaleResolution", "Escala de Upscaling", scale, DisplayKind::CdUpscaleScale, "Trocar AA nativo por Upscaling aumenta bastante o FPS mantendo nitidez"),
                 rule("Template", "_graphicsOption", "Preset Gráfico Base", gfx_tpl, DisplayKind::CdPreset, "Equilibra fidelidade visual com 1% Low consistente"),
             ],
         });
@@ -1126,23 +1248,42 @@ fn build_spec(game: &Game, preset: Preset, hw: &HwProfile) -> Option<GameSpec> {
 
     // 15. Fallback genérico para qualquer jogo Unreal Engine (GameUserSettings.ini)
     if let Some(ue_ini) = find_unreal_config(game, &local) {
-        let (sg_shadow, sg_effects, sg_foliage, sg_pp) = match preset {
-            Preset::Fps => ("1", "1", "1", "1"),
-            Preset::Quality => ("3", "3", "3", "3"),
-            Preset::Recommended => ("2", "2", "2", "2"),
+        let low_gpu = hw.is_integrated_or_low_end();
+        let (sg_shadow, sg_effects, sg_foliage, sg_pp) = if low_gpu {
+            match preset {
+                Preset::Fps => ("0", "0", "0", "0"),
+                Preset::Quality => ("1", "1", "1", "1"),
+                Preset::Recommended => ("0", "1", "0", "1"),
+            }
+        } else {
+            match preset {
+                Preset::Fps => ("1", "1", "1", "1"),
+                Preset::Quality => ("3", "3", "3", "3"),
+                Preset::Recommended => ("2", "2", "2", "2"),
+            }
         };
+        let mut rules = vec![
+            rule("/Script/Engine.GameUserSettings", "bUseVSync", "V-Sync", "False", DisplayKind::OnOffBool, "Reduz latência e destrava a taxa de quadros"),
+            rule("ScalabilityGroups", "sg.ShadowQuality", "Sombras", sg_shadow, DisplayKind::Tier03, "Alto impacto no FPS em jogos Unreal Engine"),
+            rule("ScalabilityGroups", "sg.EffectsQuality", "Efeitos", sg_effects, DisplayKind::Tier03, "Reduz quedas em explosões e partículas"),
+            rule("ScalabilityGroups", "sg.FoliageQuality", "Folhagem", sg_foliage, DisplayKind::Tier03, "Estabiliza o 1% Low em ambientes externos"),
+            rule("ScalabilityGroups", "sg.PostProcessQuality", "Pós-processamento", sg_pp, DisplayKind::Tier03, "Menos custo de pós-processamento mantendo nitidez"),
+        ];
+        if low_gpu {
+            let (rw, rh) = if matches!(preset, Preset::Quality) { ("1600", "900") } else { ("1280", "720") };
+            rules.insert(0, rule("/Script/Engine.GameUserSettings", "ResolutionSizeX", "Largura da Resolução", rw, DisplayKind::Raw, "Reduz pixels renderizados em GPU integrada (720p/900p)"));
+            rules.insert(1, rule("/Script/Engine.GameUserSettings", "ResolutionSizeY", "Altura da Resolução", rh, DisplayKind::Raw, "Reduz carga gráfica para ganhar FPS real em GPU integrada"));
+        }
         return Some(GameSpec {
             primary_path: Some(ue_ini),
             secondary_path: None,
             format: TargetFormat::IniSection,
-            summary: "Detectado GameUserSettings.ini (Unreal Engine): otimiza V-Sync, sombras, efeitos e folhagem.".into(),
-            rules: vec![
-                rule("/Script/Engine.GameUserSettings", "bUseVSync", "V-Sync", "False", DisplayKind::OnOffBool, "Reduz latência e destrava a taxa de quadros"),
-                rule("ScalabilityGroups", "sg.ShadowQuality", "Sombras", sg_shadow, DisplayKind::Tier03, "Alto impacto no FPS em jogos Unreal Engine"),
-                rule("ScalabilityGroups", "sg.EffectsQuality", "Efeitos", sg_effects, DisplayKind::Tier03, "Reduz quedas em explosões e partículas"),
-                rule("ScalabilityGroups", "sg.FoliageQuality", "Folhagem", sg_foliage, DisplayKind::Tier03, "Estabiliza o 1% Low em ambientes externos"),
-                rule("ScalabilityGroups", "sg.PostProcessQuality", "Pós-processamento", sg_pp, DisplayKind::Tier03, "Menos custo de pós-processamento mantendo nitidez"),
-            ],
+            summary: if low_gpu {
+                "Detectado GameUserSettings.ini (Unreal Engine): ajusta resolução para 720p/900p e reduz sombras, efeitos e folhagem para GPU integrada.".into()
+            } else {
+                "Detectado GameUserSettings.ini (Unreal Engine): otimiza V-Sync, sombras, efeitos e folhagem.".into()
+            },
+            rules,
         });
     }
 
@@ -1194,13 +1335,22 @@ fn build_telemetry_tips(sessions: &[Session], hw: &HwProfile) -> Vec<String> {
         "Intel XeSS Qualidade"
     };
 
-    if m.bottleneck.eq_ignore_ascii_case("GPU") || m.gpu_busy_pct.unwrap_or(0.0) >= 88.0 {
+    if m.avg_fps > 0.0 && m.avg_fps < 35.0 {
+        tips.push(format!(
+            "FPS baixo na última sessão ({:.1} FPS médios · 1% Low {:.1}): reduza a resolução para 1280×720 (720p) com FSR 2 em Desempenho — isso corta mais de 55% da carga gráfica e pode dobrar a fluidez.",
+            m.avg_fps, m.low1_fps
+        ));
+    } else if m.bottleneck.eq_ignore_ascii_case("GPU") || m.gpu_busy_pct.unwrap_or(0.0) >= 88.0 {
         tips.push(format!(
             "Gargalo em GPU ({:.0}%): ativar {upscaler} e reduzir Sombras/Névoa Volumétrica de Ultra para Alto gera o maior ganho de FPS.",
             m.gpu_busy_pct.unwrap_or(95.0)
         ));
     } else if m.bottleneck.eq_ignore_ascii_case("CPU") || (m.avg_fps > 0.0 && m.gpu_busy_pct.unwrap_or(100.0) < 75.0) {
-        tips.push("Gargalo em CPU: reduza Densidade de Multidões, Distância de Visão e Ray Tracing (que também pesa na CPU).".into());
+        if hw.is_integrated_or_low_end() {
+            tips.push("Em GPU integrada, reduzir a resolução (720p/900p) e desativar SSAO/sombras pesadas gera o maior salto real de FPS.".into());
+        } else {
+            tips.push("Gargalo em CPU: reduza Densidade de Multidões, Distância de Visão e Ray Tracing (que também pesa na CPU).".into());
+        }
     } else {
         tips.push("Equilíbrio saudável entre CPU e GPU na última sessão medida.".into());
     }
@@ -1636,5 +1786,50 @@ mod tests {
             }
         }
         assert!(supported_found >= 1, "Deve detectar ao menos 1 jogo com perfil real instalado");
+    }
+
+    #[test]
+    fn witcher3_disables_frame_gen_and_scales_down_on_igpu() {
+        let igpu = HwProfile {
+            vendor: "Intel".into(),
+            gpu_name: "Intel(R) UHD Graphics 770".into(),
+            vram_gb: 2.0,
+            threads: 12,
+            refresh_hz: 75,
+        };
+        assert!(igpu.is_integrated_or_low_end());
+        assert!(!igpu.supports_frame_gen());
+
+        let w3 = Game {
+            id: "steam:292030".into(),
+            name: "The Witcher 3: Wild Hunt".into(),
+            launcher: "Steam".into(),
+            install_dir: String::new(),
+            cover_url: None,
+            hero_url: None,
+            exe_path: None,
+            custom: false,
+            genres: Vec::new(),
+            developer: None,
+            release_year: None,
+        };
+        let spec = build_spec(&w3, Preset::Recommended, &igpu).unwrap();
+        let val = |k: &str| {
+            spec.rules
+                .iter()
+                .find(|r| r.key == k)
+                .map(|r| r.target_raw.as_str())
+        };
+        assert_eq!(val("Resolution"), Some("\"1280x720\""));
+        assert_eq!(val("AAMode"), Some("5"));
+        assert_eq!(val("FSRFramegen"), Some("0"));
+        assert_eq!(val("AMDAntiLag"), Some("0"));
+        assert_eq!(val("HairWorksLevel"), Some("0"));
+        assert_eq!(val("GrassDensity"), Some("1200"));
+        assert_eq!(val("CascadeShadowQuality"), Some("0"));
+        assert_eq!(val("SSAOEnabled"), Some("0"));
+        assert_eq!(val("FSR2Quality"), Some("4"));
+        let lim = spec.rules.iter().find(|r| r.key == "LimitFPS").unwrap();
+        assert_eq!(lim.section, "Engine");
     }
 }

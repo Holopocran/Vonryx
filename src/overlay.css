@@ -13,10 +13,23 @@ html.is-overlay #root {
 
 .ov-root {
   --ov-pri: #a855f7;
+  --ov-pri-rgb: 168, 85, 247;
   --ov-sec: #ff7a18;
+  --ov-sec-rgb: 255, 122, 24;
   --ov-grn: #22c55e;
   --ov-txt: #f2effa;
+  --ov-txt-rgb: 242, 239, 250;
   --ov-mut: #9a91b3;
+  --ov-tint: #e9d5ff;
+  --ov-tint-2: #d8b4fe;
+  --ov-bg-toast: rgba(14, 11, 22, 0.9);
+  --ov-bg-pill: rgba(9, 7, 16, 0.86);
+  --ov-bg-strip: rgba(10, 7, 18, 0.88);
+  --ov-bg-card: rgba(9, 7, 16, 0.9);
+  --ov-bg-dock: rgba(9, 7, 16, 0.8);
+  --ov-bg-alert: rgba(24, 11, 34, 0.94);
+  --ov-line-rgb: 68, 54, 107;
+  --ov-badge-fg: #07050c;
   --ov-display: "Chakra Petch", "Segoe UI", sans-serif;
   --ov-mono: "JetBrains Mono", Consolas, monospace;
 
@@ -26,6 +39,27 @@ html.is-overlay #root {
   padding: 6px;
   pointer-events: none;
 }
+
+.ov-root[data-theme="crimson-cyan"] {
+  --ov-pri: #ff2d55;
+  --ov-pri-rgb: 255, 45, 85;
+  --ov-sec: #22d3ee;
+  --ov-sec-rgb: 34, 211, 238;
+  --ov-txt: #f1f5f9;
+  --ov-txt-rgb: 241, 245, 249;
+  --ov-mut: #8e9cb2;
+  --ov-tint: #fecdd3;
+  --ov-tint-2: #fda4af;
+  --ov-bg-toast: rgba(10, 13, 21, 0.9);
+  --ov-bg-pill: rgba(7, 9, 15, 0.86);
+  --ov-bg-strip: rgba(8, 11, 18, 0.88);
+  --ov-bg-card: rgba(7, 9, 15, 0.9);
+  --ov-bg-dock: rgba(7, 9, 15, 0.8);
+  --ov-bg-alert: rgba(26, 10, 17, 0.94);
+  --ov-line-rgb: 56, 72, 102;
+  --ov-badge-fg: #06070c;
+}
+
 .ov-root.pos-top-left     { align-items: flex-start; justify-content: flex-start; }
 .ov-root.pos-top-right    { align-items: flex-start; justify-content: flex-end; }
 .ov-root.pos-bottom-left  { align-items: flex-end;   justify-content: flex-start; }
@@ -48,8 +82,8 @@ html.is-overlay #root {
   animation: ovVBreath 2.2s ease-in-out infinite;
 }
 @keyframes ovVBreath {
-  0%, 100% { filter: drop-shadow(0 0 3px rgba(168, 85, 247, 0.45)); opacity: 0.86; }
-  50%      { filter: drop-shadow(0 0 8px rgba(168, 85, 247, 0.95)); opacity: 1; }
+  0%, 100% { opacity: 0.76; }
+  50%      { opacity: 1; }
 }
 
 .ov-rec-dot {
@@ -77,9 +111,9 @@ html.is-overlay #root {
   text-transform: uppercase;
   padding: 4px 8px;
   border-radius: 6px;
-  background: rgba(14, 11, 22, 0.9);
-  border: 1px solid rgba(168, 85, 247, 0.55);
-  color: #e9d5ff;
+  background: var(--ov-bg-toast);
+  border: 1px solid rgba(var(--ov-pri-rgb), 0.55);
+  color: var(--ov-tint);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
   animation: ovToastIn 0.2s ease both;
 }
@@ -97,8 +131,8 @@ html.is-overlay #root {
   height: 34px;
   padding: 0 13px 0 10px;
   border-radius: 99px;
-  background: rgba(9, 7, 16, 0.86);
-  border: 1px solid rgba(168, 85, 247, 0.38);
+  background: var(--ov-bg-pill);
+  border: 1px solid rgba(var(--ov-pri-rgb), 0.38);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   backdrop-filter: blur(12px);
   font-family: var(--ov-mono);
@@ -134,7 +168,7 @@ html.is-overlay #root {
   align-items: center;
   gap: 5px;
   font-size: 10.5px;
-  color: #d8b4fe;
+  color: var(--ov-tint-2);
 }
 
 /* ================= 02 · TELEMETRY STRIP ================= */
@@ -142,8 +176,8 @@ html.is-overlay #root {
   position: relative;
   width: 318px;
   border-radius: 12px;
-  background: rgba(10, 7, 18, 0.88);
-  border: 1px solid rgba(68, 54, 107, 0.78);
+  background: var(--ov-bg-strip);
+  border: 1px solid rgba(var(--ov-line-rgb), 0.78);
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.58);
   backdrop-filter: blur(14px);
   overflow: hidden;
@@ -208,9 +242,9 @@ html.is-overlay #root {
   font: 700 9.5px/1 var(--ov-mono);
   padding: 4px 7px;
   border-radius: 5px;
-  border: 1px solid rgba(168, 85, 247, 0.44);
-  background: rgba(168, 85, 247, 0.15);
-  color: #e9d5ff;
+  border: 1px solid rgba(var(--ov-pri-rgb), 0.44);
+  background: rgba(var(--ov-pri-rgb), 0.15);
+  color: var(--ov-tint);
   white-space: nowrap;
 }
 
@@ -218,8 +252,8 @@ html.is-overlay #root {
 .ov-03 {
   width: 216px;
   border-radius: 12px;
-  background: rgba(9, 7, 16, 0.9);
-  border: 1px solid rgba(68, 54, 107, 0.8);
+  background: var(--ov-bg-card);
+  border: 1px solid rgba(var(--ov-line-rgb), 0.8);
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.62);
   backdrop-filter: blur(14px);
   overflow: hidden;
@@ -246,7 +280,7 @@ html.is-overlay #root {
   align-items: center;
   gap: 5px;
   font: 700 10px/1 var(--ov-mono);
-  color: #d8b4fe;
+  color: var(--ov-tint-2);
 }
 .ov-03 .hero {
   padding: 9px 11px 8px;
@@ -295,12 +329,13 @@ html.is-overlay #root {
 }
 
 /* ================= 04 · STEALTH FLOATING ================= */
+/* Usa text-shadow nativo (sem CSS filter: drop-shadow) para evitar rastro/fantasma no WebView2 transparente */
 .ov-04 {
   display: inline-flex;
   flex-direction: column;
   gap: 2px;
-  padding: 2px 4px;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.96)) drop-shadow(0 0 6px rgba(0, 0, 0, 0.78));
+  padding: 4px 8px;
+  font-variant-numeric: tabular-nums;
 }
 .ov-04 .line1 {
   display: flex;
@@ -310,23 +345,27 @@ html.is-overlay #root {
 .ov-04 .fps {
   font: 700 26px/1 var(--ov-display);
   color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.98), 0 0 6px rgba(0, 0, 0, 0.9), 0 0 2px #000;
 }
 .ov-04 .fps small {
   font: 700 11px/1 var(--ov-mono);
   color: var(--ov-sec);
   margin-left: 3px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.98), 0 0 5px rgba(0, 0, 0, 0.9);
 }
 .ov-04 .ms {
   font: 700 12px/1 var(--ov-mono);
-  color: #e9d5ff;
+  color: var(--ov-tint);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.98), 0 0 5px rgba(0, 0, 0, 0.9);
 }
 .ov-04 .line2 {
   display: flex;
   align-items: center;
   gap: 9px;
   font: 700 10.5px/1.2 var(--ov-mono);
-  color: rgba(242, 239, 250, 0.9);
+  color: rgba(var(--ov-txt-rgb), 0.94);
   padding-left: 25px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.98), 0 0 5px rgba(0, 0, 0, 0.92), 0 0 2px #000;
 }
 .ov-04 .line2 b { color: #fff; }
 .ov-04 .line2 .tag-b { color: var(--ov-sec); }
@@ -344,17 +383,17 @@ html.is-overlay #root {
   height: 32px;
   padding: 0 12px 0 9px;
   border-radius: 10px;
-  background: rgba(9, 7, 16, 0.8);
-  border: 1px solid rgba(68, 54, 107, 0.7);
+  background: var(--ov-bg-dock);
+  border: 1px solid rgba(var(--ov-line-rgb), 0.7);
   backdrop-filter: blur(12px);
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48);
   font-family: var(--ov-mono);
   transition: border-color 0.25s, box-shadow 0.25s, background 0.25s;
 }
 .ov-05.alert .dock-main {
-  background: rgba(24, 11, 34, 0.94);
+  background: var(--ov-bg-alert);
   border-color: var(--ov-sec);
-  box-shadow: 0 0 22px rgba(255, 122, 24, 0.45), 0 8px 24px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 0 22px rgba(var(--ov-sec-rgb), 0.45), 0 8px 24px rgba(0, 0, 0, 0.6);
 }
 .ov-05 .fps {
   font: 700 16px/1 var(--ov-display);
@@ -368,8 +407,8 @@ html.is-overlay #root {
   gap: 8px;
   padding: 6px 10px;
   border-radius: 9px;
-  background: linear-gradient(90deg, rgba(168, 85, 247, 0.28), rgba(255, 122, 24, 0.26));
-  border: 1px solid rgba(255, 122, 24, 0.62);
+  background: linear-gradient(90deg, rgba(var(--ov-pri-rgb), 0.28), rgba(var(--ov-sec-rgb), 0.26));
+  border: 1px solid rgba(var(--ov-sec-rgb), 0.62);
   backdrop-filter: blur(12px);
   font: 700 10.5px/1.2 var(--ov-mono);
   color: #fff;
@@ -380,7 +419,7 @@ html.is-overlay #root {
   padding: 2px 6px;
   border-radius: 4px;
   background: var(--ov-sec);
-  color: #07050c;
+  color: var(--ov-badge-fg);
   font-size: 9.5px;
   letter-spacing: 0.08em;
 }

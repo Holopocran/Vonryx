@@ -6,8 +6,9 @@ use crate::store::{self, Session};
 use crate::telemetry::{self, SysSample, SysSampler};
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, BufWriter, Write};
+use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -17,9 +18,12 @@ use std::time::{Duration, Instant};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const FILE_SHARE_ALL: u32 = 0x1 | 0x2 | 0x4;
 const SESSION_NAME: &str = "VONRYX";
 /// Processo do jogo precisa usar pelo menos isso de RAM para ser considerado "carregado".
 const MIN_GAME_MEM: u64 = 400 * 1024 * 1024;
+/// Limite reduzido quando o usuário clicou explicitamente em "Jogar" pelo VONRYX (cobre jogos leves/indies).
+const LAUNCHED_MIN_GAME_MEM: u64 = 64 * 1024 * 1024;
 /// Sessões com menos frames que isso são descartadas (ex.: abriu e fechou o jogo).
 const MIN_FRAMES: usize = 600;
 
@@ -245,6 +249,9 @@ struct Active {
     exe: String,
     pid: u32,
     csv: PathBuf,
+    stop_file: Option<PathBuf>,
+    done_file: Option<PathBuf>,
+    helper_script: Option<PathBuf>,
     child: Option<Child>,
     reader_handle: Option<JoinHandle<()>>,
     live_tracker: Option<Arc<Mutex<LiveTracker>>>,
@@ -254,12 +261,124 @@ struct Active {
     started_at: String,
 }
 
+fn ps_single_quote(s: &str) -> String {
+    s.replace('\'', "''")
+}
+
+/// Gera o script PowerShell elevado que roda o PresentMon em `--output_stdout`, grava o CSV com
+/// `FileShare.ReadWrite | Delete` (permitindo leitura ao vivo pelo overlay sem lock exclusivo) e
+/// encerra o PresentMon de forma limpa (também elevado) quando o jogo fecha ou `stop_file` aparece.
+fn build_elevated_relay_script(
+    pm: &std::path::Path,
+    pid: u32,
+    csv: &std::path::Path,
+    stop_file: &std::path::Path,
+    done_file: &std::path::Path,
+) -> String {
+    let pm_q = ps_single_quote(&pm.to_string_lossy());
+    let csv_q = ps_single_quote(&csv.to_string_lossy());
+    let stop_q = ps_single_quote(&stop_file.to_string_lossy());
+    let done_q = ps_single_quote(&done_file.to_string_lossy());
+    format!(
+        r#"$ErrorActionPreference = 'SilentlyContinue'
+$pm = '{pm_q}'
+$targetPid = {pid}
+$csv = '{csv_q}'
+$stopFile = '{stop_q}'
+$doneFile = '{done_q}'
+$session = '{SESSION_NAME}'
+
+$psi = New-Object System.Diagnostics.ProcessStartInfo
+$psi.FileName = $pm
+$psi.Arguments = "--process_id $targetPid --output_stdout --session_name $session --stop_existing_session --terminate_on_proc_exit --no_console_stats --no_track_input --set_circular_buffer_size 16384 --v2_metrics"
+$psi.UseShellExecute = $false
+$psi.RedirectStandardOutput = $true
+$psi.RedirectStandardError = $true
+$psi.CreateNoWindow = $true
+
+$proc = New-Object System.Diagnostics.Process
+$proc.StartInfo = $psi
+if (-not $proc.Start()) {{
+  try {{ [System.IO.File]::WriteAllText($doneFile, 'start_failed') }} catch {{}}
+  exit 1
+}}
+try {{ $proc.BeginErrorReadLine() }} catch {{}}
+
+$share = [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete
+$fs = New-Object System.IO.FileStream($csv, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, $share)
+$sw = New-Object System.IO.StreamWriter($fs, [System.Text.UTF8Encoding]::new($false))
+$sw.AutoFlush = $false
+
+$watcher = [powershell]::Create()
+[void]$watcher.AddScript({{
+  param($pmPath, $tPid, $sFile, $sess, $pmProc)
+  while (-not $pmProc.HasExited) {{
+    Start-Sleep -Milliseconds 300
+    $shouldStop = Test-Path -LiteralPath $sFile
+    if (-not $shouldStop) {{
+      try {{ [void][System.Diagnostics.Process]::GetProcessById($tPid) }} catch {{ $shouldStop = $true }}
+    }}
+    if ($shouldStop) {{
+      try {{
+        $t = Start-Process -FilePath $pmPath -ArgumentList '--terminate_existing_session','--session_name',$sess -WindowStyle Hidden -PassThru
+        if ($t) {{ [void]$t.WaitForExit(1500) }}
+      }} catch {{}}
+      if (-not $pmProc.HasExited) {{
+        Start-Sleep -Milliseconds 300
+        if (-not $pmProc.HasExited) {{ try {{ $pmProc.Kill() }} catch {{}} }}
+      }}
+      break
+    }}
+  }}
+}}).AddArgument($pm).AddArgument($targetPid).AddArgument($stopFile).AddArgument($session).AddArgument($proc)
+$watchHandle = $watcher.BeginInvoke()
+
+try {{
+  $lastFlush = [System.Diagnostics.Stopwatch]::StartNew()
+  $lines = 0
+  while ($null -ne ($line = $proc.StandardOutput.ReadLine())) {{
+    $sw.WriteLine($line)
+    $lines++
+    if ($lines -eq 1 -or $lastFlush.ElapsedMilliseconds -ge 250) {{
+      $sw.Flush()
+      $lastFlush.Restart()
+    }}
+  }}
+}} finally {{
+  try {{ $sw.Flush(); $sw.Dispose() }} catch {{}}
+  try {{ $fs.Dispose() }} catch {{}}
+  try {{ if (-not $proc.HasExited) {{ $proc.Kill() }} }} catch {{}}
+  try {{ $watcher.EndInvoke($watchHandle); $watcher.Dispose() }} catch {{}}
+  try {{ [System.IO.File]::WriteAllText($doneFile, 'ok') }} catch {{}}
+  try {{ Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force }} catch {{}}
+}}
+"#
+    )
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LaunchMode {
+    /// "Jogar e medir": força medição deste jogo ao abrir (mesmo com auto_monitor desligado)
+    Measure,
+    /// "Jogar" (sem medir): ignora este jogo no monitor automático até ele fechar
+    NoMeasure,
+}
+
+struct LaunchIntent {
+    game_id: String,
+    mode: LaunchMode,
+    at: Instant,
+    seen_pid: Option<u32>,
+}
+
 #[derive(Default)]
 pub struct Capture {
     active: Option<Active>,
     last_error: String,
-    /// Jogos ignorados até fecharem (usuário parou a captura manualmente)
+    /// Jogos ignorados até fecharem (usuário parou a captura manualmente ou escolheu "Jogar" sem medir)
     skip_pid: Option<u32>,
+    /// Intenção explícita do usuário ao clicar em "Jogar" ou "Jogar e medir"
+    launch_intent: Option<LaunchIntent>,
 }
 
 pub type Shared = Arc<Mutex<Capture>>;
@@ -365,7 +484,7 @@ impl Capture {
         }
         let csv = store::dir("captures").join(format!("{}_{}.csv", pid, chrono::Local::now().format("%Y%m%d_%H%M%S")));
 
-        let (child, reader_handle, live_tracker) = if elevated() {
+        let (child, reader_handle, live_tracker, stop_file, done_file, helper_script, uac_declined) = if elevated() {
             // Modo elevado: usa --output_stdout para receber os frames em tempo real (sem lock exclusivo no CSV)
             // --no_track_input evita flood de ETW de mouses 1000-8000Hz estourando o buffer circular do PresentMon
             // --set_circular_buffer_size 16384 dá 8x mais folga contra perda de eventos em jogos 144-240+ FPS.
@@ -408,44 +527,52 @@ impl Capture {
                     let _ = w.flush();
                 }
             });
-            (Some(ch), Some(handle), Some(tracker))
+            (Some(ch), Some(handle), Some(tracker), None, None, None, false)
         } else {
-            // Sem privilégio: pede elevação só para o PresentMon (1 clique no UAC) gravando em arquivo.
-            let args = [
-                "--process_id".to_string(), pid.to_string(),
-                "--output_file".into(), csv.to_string_lossy().into(),
-                "--session_name".into(), SESSION_NAME.into(),
-                "--stop_existing_session".into(),
-                "--terminate_on_proc_exit".into(),
-                "--no_console_stats".into(),
-                "--no_track_input".into(),
-                "--set_circular_buffer_size".into(), "16384".into(),
-                "--v2_metrics".into(),
-            ];
-            let quoted: Vec<String> = args.iter().map(|a| format!("'\"{}\"'", a.replace('\'', "''"))).collect();
+            // Sem privilégio: pede elevação via helper PowerShell (1 clique no UAC) que roda o PresentMon
+            // com `--output_stdout` e grava o CSV com `FileShare.ReadWrite | Delete`, permitindo que o
+            // overlay leia o FPS ao vivo sem lock exclusivo e que o PresentMon encerre limpo ao fechar o jogo.
+            let stop_p = csv.with_extension("stop");
+            let done_p = csv.with_extension("done");
+            let script_p = csv.with_extension("ps1");
+            let script = build_elevated_relay_script(&pm, pid, &csv, &stop_p, &done_p);
+            std::fs::write(&script_p, script)
+                .map_err(|e| format!("Falha ao preparar captura elevada: {e}"))?;
+
+            let script_q = ps_single_quote(&script_p.to_string_lossy());
             let ps = format!(
-                "Start-Process -FilePath '{}' -ArgumentList {} -Verb RunAs -WindowStyle Hidden",
-                pm.display(),
-                quoted.join(",")
+                "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File','\"{script_q}\"' -Verb RunAs -WindowStyle Hidden"
             );
-            Command::new("powershell")
+            let status = Command::new("powershell")
                 .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps])
                 .creation_flags(CREATE_NO_WINDOW)
                 .status()
                 .map_err(|e| format!("Falha ao pedir elevação: {e}"))?;
-            (None, None, None)
+            if !status.success() {
+                let _ = std::fs::remove_file(&script_p);
+                (None, None, None, None, None, None, true)
+            } else {
+                (None, None, None, Some(stop_p), Some(done_p), Some(script_p), false)
+            }
         };
-        self.last_error.clear();
+        if uac_declined {
+            self.last_error = "Permissão de administrador recusada — medindo apenas GPU/CPU/VRAM".into();
+        } else {
+            self.last_error.clear();
+        }
         self.active = Some(Active {
             game,
             exe,
             pid,
             csv,
+            stop_file,
+            done_file,
+            helper_script,
             child,
             reader_handle,
             live_tracker,
             sampler: Some(SysSampler::start()),
-            fallback_active: false,
+            fallback_active: uac_declined,
             started: Instant::now(),
             started_at: chrono::Local::now().to_rfc3339(),
         });
@@ -456,34 +583,49 @@ impl Capture {
     fn finish(&mut self) -> Option<Result<Session, String>> {
         let mut a = self.active.take()?;
         let pm = presentmon_path();
-        // Pede encerramento limpo via ETW para o PresentMon encerrar e fechar stdout/CSV sem truncar
-        let _ = Command::new(&pm)
-            .args(["--terminate_existing_session", "--session_name", SESSION_NAME])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .status();
-        if let Some(c) = a.child.as_mut() {
-            let deadline = Instant::now() + Duration::from_secs(2);
+        if let Some(stop_p) = &a.stop_file {
+            // Modo não-elevado: sinaliza o helper PowerShell elevado para encerrar o PresentMon e fechar o CSV
+            let _ = std::fs::write(stop_p, b"stop");
+            let deadline = Instant::now() + Duration::from_secs(4);
             while Instant::now() < deadline {
-                if c.try_wait().ok().flatten().is_some() {
+                if a.done_file.as_ref().is_some_and(|d| d.exists()) {
                     break;
                 }
                 std::thread::sleep(Duration::from_millis(100));
             }
-            if c.try_wait().ok().flatten().is_none() {
-                let _ = c.kill();
-                let _ = c.wait();
-            }
         } else {
-            std::thread::sleep(Duration::from_millis(700));
+            // Modo elevado: pede encerramento limpo via ETW para o PresentMon encerrar e fechar stdout/CSV sem truncar
+            let _ = Command::new(&pm)
+                .args(["--terminate_existing_session", "--session_name", SESSION_NAME])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .creation_flags(CREATE_NO_WINDOW)
+                .status();
+            if let Some(c) = a.child.as_mut() {
+                let deadline = Instant::now() + Duration::from_secs(2);
+                while Instant::now() < deadline {
+                    if c.try_wait().ok().flatten().is_some() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                if c.try_wait().ok().flatten().is_none() {
+                    let _ = c.kill();
+                    let _ = c.wait();
+                }
+            } else {
+                std::thread::sleep(Duration::from_millis(700));
+            }
         }
         if let Some(h) = a.reader_handle.take() {
             let _ = h.join();
         }
         let sys_sum = a.sampler.take().map(|s| s.stop()).unwrap_or_default();
         let result = (|| {
-            let pm_res = File::open(&a.csv)
+            let pm_res = OpenOptions::new()
+                .read(true)
+                .share_mode(FILE_SHARE_ALL)
+                .open(&a.csv)
                 .map_err(|_| {
                     if elevated() {
                         "Nenhum dado capturado".to_string()
@@ -535,6 +677,15 @@ impl Capture {
             Ok(s)
         })();
         let _ = std::fs::remove_file(&a.csv);
+        if let Some(p) = &a.stop_file {
+            let _ = std::fs::remove_file(p);
+        }
+        if let Some(p) = &a.done_file {
+            let _ = std::fs::remove_file(p);
+        }
+        if let Some(p) = &a.helper_script {
+            let _ = std::fs::remove_file(p);
+        }
         if let Err(e) = &result {
             self.last_error = e.clone();
         }
@@ -593,6 +744,43 @@ pub fn stop_manual(cap: &Shared) -> Option<Result<Session, String>> {
     c.finish()
 }
 
+/// Se o jogo especificado já estiver aberto, inicia a captura imediatamente e retorna `Ok(true)`.
+pub fn start_if_running(cap: &Shared, game: &Game) -> Result<bool, String> {
+    let mut sys = System::new().map_err(|e| format!("Falha ao consultar processos: {e}"))?;
+    sys.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet).with_memory(),
+    );
+    let list = [game.clone()];
+    let Some((g, exe, pid, _)) = find_running(&sys, &list) else {
+        return Ok(false);
+    };
+    let mut c = cap.lock().unwrap();
+    c.skip_pid = None;
+    c.launch_intent = None;
+    c.start(g, exe, pid)?;
+    Ok(true)
+}
+
+/// Registra se o jogo recém-iniciado pelo VONRYX deve ser medido (`measure = true`) ou aberto sem medição (`false`).
+pub fn note_launched(cap: &Shared, game_id: &str, measure: bool) {
+    let mut c = cap.lock().unwrap();
+    if measure {
+        c.skip_pid = None;
+    }
+    c.launch_intent = Some(LaunchIntent {
+        game_id: game_id.to_string(),
+        mode: if measure {
+            LaunchMode::Measure
+        } else {
+            LaunchMode::NoMeasure
+        },
+        at: Instant::now(),
+        seen_pid: None,
+    });
+}
+
 /// Encerra qualquer captura ativa ao sair do aplicativo.
 pub fn shutdown(cap: &Shared) {
     let mut c = cap.lock().unwrap();
@@ -648,16 +836,54 @@ where
                 continue;
             }
 
-            // Monitoramento automático só quando elevado (evita um UAC a cada jogo aberto)
-            if !store::load_config().auto_monitor || !elevated() {
+            // Monitora se (auto_monitor ligado e elevado) OU se o usuário clicou em "Jogar e medir"
+            let auto_allowed = store::load_config().auto_monitor && elevated();
+            let pending_measure = {
+                let mut c = cap.lock().unwrap();
+                if let Some(intent) = &c.launch_intent {
+                    let expired = intent.at.elapsed() > Duration::from_secs(120);
+                    if expired && intent.seen_pid.is_none() {
+                        c.launch_intent = None;
+                    }
+                }
+                c.launch_intent
+                    .as_ref()
+                    .is_some_and(|i| i.mode == LaunchMode::Measure)
+            };
+            if !auto_allowed && !pending_measure {
                 continue;
             }
             sys.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
             let list = games.lock().unwrap().clone();
             if let Some((g, exe, pid, mem)) = find_running(&sys, &list) {
                 let mut c = cap.lock().unwrap();
-                if c.skip_pid == Some(pid) || mem < MIN_GAME_MEM {
+                let intent_mode = c
+                    .launch_intent
+                    .as_ref()
+                    .filter(|i| i.game_id == g.id)
+                    .map(|i| i.mode);
+
+                // Usuário clicou em "Jogar" (sem medir): ignora este processo até o jogo fechar
+                if intent_mode == Some(LaunchMode::NoMeasure) {
+                    if let Some(i) = c.launch_intent.as_mut() {
+                        i.seen_pid = Some(pid);
+                    }
+                    c.skip_pid = Some(pid);
                     continue;
+                }
+
+                // Se auto_monitor não está permitido, só captura o jogo explicitamente aberto com "Jogar e medir"
+                if !auto_allowed && intent_mode != Some(LaunchMode::Measure) {
+                    continue;
+                }
+
+                let is_forced = intent_mode == Some(LaunchMode::Measure);
+                let min_mem = if is_forced { LAUNCHED_MIN_GAME_MEM } else { MIN_GAME_MEM };
+                if c.skip_pid == Some(pid) || mem < min_mem {
+                    continue;
+                }
+                if is_forced {
+                    c.launch_intent = None;
                 }
                 match c.start(g, exe, pid) {
                     Ok(()) => {}
@@ -667,8 +893,69 @@ where
                 drop(c);
                 on_change(st);
             } else {
-                cap.lock().unwrap().skip_pid = None;
+                let mut c = cap.lock().unwrap();
+                c.skip_pid = None;
+                if c.launch_intent
+                    .as_ref()
+                    .is_some_and(|i| i.mode == LaunchMode::NoMeasure && i.seen_pid.is_some())
+                {
+                    c.launch_intent = None;
+                }
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn note_launched_sets_measure_and_no_measure_intents() {
+        let cap = Arc::new(Mutex::new(Capture::default()));
+        note_launched(&cap, "steam:292030", false);
+        {
+            let g = cap.lock().unwrap();
+            let i = g.launch_intent.as_ref().unwrap();
+            assert_eq!(i.game_id, "steam:292030");
+            assert_eq!(i.mode, LaunchMode::NoMeasure);
+        }
+
+        cap.lock().unwrap().skip_pid = Some(9999);
+        note_launched(&cap, "steam:292030", true);
+        {
+            let g = cap.lock().unwrap();
+            assert_eq!(g.skip_pid, None);
+            let i = g.launch_intent.as_ref().unwrap();
+            assert_eq!(i.mode, LaunchMode::Measure);
+        }
+    }
+
+    #[test]
+    fn elevated_relay_script_parses_in_powershell() {
+        let tmp = std::env::temp_dir().join("vonryx_relay_parse_test.ps1");
+        let script = build_elevated_relay_script(
+            std::path::Path::new(r"C:\Program Files\VONRYX\presentmon.exe"),
+            12345,
+            std::path::Path::new(r"C:\Users\O'Brien\AppData\Local\VONRYX\captures\12345.csv"),
+            std::path::Path::new(r"C:\Users\O'Brien\AppData\Local\VONRYX\captures\12345.stop"),
+            std::path::Path::new(r"C:\Users\O'Brien\AppData\Local\VONRYX\captures\12345.done"),
+        );
+        std::fs::write(&tmp, &script).unwrap();
+        let check = format!(
+            "$t=$null;$e=$null;[void][System.Management.Automation.Language.Parser]::ParseFile('{}',[ref]$t,[ref]$e); if($e.Count -gt 0){{ $e | ForEach-Object {{ Write-Error $_.Message }}; exit 1 }}",
+            ps_single_quote(&tmp.to_string_lossy())
+        );
+        let out = Command::new("powershell")
+            .args(["-NoProfile", "-Command", &check])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .unwrap();
+        let _ = std::fs::remove_file(&tmp);
+        assert!(
+            out.status.success(),
+            "PowerShell parse error: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
 }
