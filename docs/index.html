@@ -446,13 +446,19 @@
   document.querySelectorAll("#ov-tabs button").forEach((b) => b.addEventListener("click", () => renderOv(b.dataset.ov)));
   renderOv("01");
 
+  function setLandingTheme(t) {
+    const theme = t === "crimson-cyan" ? "crimson-cyan" : "purple-orange";
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem("vonryx-lab-theme", theme); } catch {}
+    document.querySelectorAll("[data-set-theme]").forEach((b) => b.classList.toggle("on", b.dataset.setTheme === theme));
+  }
   document.querySelectorAll("[data-set-theme]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const t = btn.dataset.setTheme;
-      document.documentElement.dataset.theme = t;
-      document.querySelectorAll("[data-set-theme]").forEach((b) => b.classList.toggle("on", b === btn));
-    });
+    btn.addEventListener("click", () => setLandingTheme(btn.dataset.setTheme));
   });
+  try {
+    const saved = localStorage.getItem("vonryx-lab-theme");
+    if (saved === "crimson-cyan") setLandingTheme(saved);
+  } catch {}
 
   // Busca automaticamente a última release publicada no GitHub
   fetch("https://api.github.com/repos/Holopocran/Vonryx/releases/latest")

@@ -1082,6 +1082,7 @@
   function applyTheme(t) {
     const a = THEME_ASSETS[t] || THEME_ASSETS["purple-orange"];
     document.documentElement.dataset.theme = t;
+    try { localStorage.setItem("vonryx-lab-theme", t); } catch {}
     document.querySelectorAll("[data-set-theme]").forEach((b) => b.classList.toggle("on", b.dataset.setTheme === t));
     document.getElementById("gallery-theme-label").textContent = a.label;
     document.getElementById("palette-theme-label").textContent = a.paletteLabel;
@@ -1204,7 +1205,12 @@
   });
 
   initSwatches();
-  applyTheme("purple-orange");
+  let savedLabTheme = "purple-orange";
+  try {
+    const s = localStorage.getItem("vonryx-lab-theme");
+    if (s === "crimson-cyan") savedLabTheme = s;
+  } catch {}
+  applyTheme(savedLabTheme);
 
   const lb = document.getElementById("lightbox");
   const lbImg = lb.querySelector("img");

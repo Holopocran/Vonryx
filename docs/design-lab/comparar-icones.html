@@ -4,26 +4,20 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>VONRYX — Comparador de Ícones (Arquivo Design Lab)</title>
+<link rel="stylesheet" href="lab-fx.css" />
 <style>
-  :root {
-    --bg-void: #07050c; --bg-carbon: #0e0b16; --bg-panel: #141022; --bg-panel-2: #1c1630;
-    --line: #2a2142; --line-hi: #44366b; --txt: #f2effa; --mut: #9a91b3;
-    --pri: #a855f7; --sec: #ff7a18; --grn: #22c55e;
-  }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { background: var(--bg-void); color: var(--txt); font: 14px/1.5 "Segoe UI", Inter, system-ui, sans-serif; min-height: 100vh; padding-bottom: 72px; }
-  .laser-bar { height: 2px; background: linear-gradient(90deg, var(--pri), var(--sec)); box-shadow: 0 0 14px rgba(168,85,247,0.65); position: sticky; top: 0; z-index: 50; }
+  body { font: 14px/1.5 "Segoe UI", Inter, system-ui, sans-serif; min-height: 100vh; padding-bottom: 72px; }
   .wrap { max-width: 1320px; margin: 0 auto; padding: 26px 24px 0; }
   header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
   .kicker { font: 700 11px/1 Consolas, monospace; letter-spacing: 0.24em; text-transform: uppercase; color: var(--pri); margin-bottom: 6px; }
   h1 { font-size: 28px; font-weight: 800; }
-  h1 b { color: var(--pri); }
   .sub { color: var(--mut); font-size: 13px; margin-top: 4px; }
-  .controls { display: flex; gap: 8px; flex-wrap: wrap; }
-  .pill-btn { border: 1px solid var(--line-hi); background: var(--bg-panel); color: var(--mut); padding: 7px 13px; border-radius: 8px; font: 600 12px/1 "Segoe UI", sans-serif; cursor: pointer; transition: 0.15s; text-decoration: none; }
-  .pill-btn:hover { color: var(--txt); border-color: #6752a3; }
-  .pill-btn.active { background: rgba(168,85,247,0.2); border-color: var(--pri); color: #fff; }
-  section { margin-top: 26px; background: linear-gradient(180deg, rgba(28,22,48,0.85), rgba(14,11,22,0.94)); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .pill-btn { border: 1px solid var(--line-hi); background: var(--bg-panel); color: var(--mut); padding: 7px 13px; border-radius: 8px; font: 600 12px/1 "Segoe UI", sans-serif; cursor: pointer; transition: background-color var(--lab-ease), border-color 0.2s, color 0.2s; text-decoration: none; }
+  .pill-btn:hover { color: var(--txt); border-color: var(--pri); }
+  .pill-btn.active { background: rgba(var(--pri-rgb), 0.22); border-color: var(--pri); color: #fff; }
+  section { margin-top: 26px; background: linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.01)), var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; transition: background-color var(--lab-ease), border-color var(--lab-ease); }
   .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
   .sec-head h2 { font: 700 12px/1 Consolas, monospace; letter-spacing: 0.18em; text-transform: uppercase; color: var(--mut); }
   .sec-head small { color: var(--mut); font-size: 12px; }
@@ -32,13 +26,12 @@
   @media (max-width: 1180px) { .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   @media (max-width: 680px)  { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
-  .icon-card { background: var(--bg-carbon); border: 1px solid var(--line); border-radius: 12px; padding: 14px 10px 12px; display: flex; flex-direction: column; align-items: center; gap: 9px; cursor: pointer; transition: 0.15s; position: relative; }
-  .icon-card:hover { border-color: var(--line-hi); transform: translateY(-2px); }
-  .icon-card.selected { border-color: var(--pri); box-shadow: 0 0 0 1px rgba(168,85,247,0.5), 0 10px 28px rgba(168,85,247,0.2); }
-  .badge-num { position: absolute; top: 8px; left: 8px; font: 700 10px/1 Consolas, monospace; padding: 3px 6px; border-radius: 5px; background: rgba(255,255,255,0.06); color: var(--mut); border: 1px solid var(--line); }
-  .icon-card.selected .badge-num { background: rgba(168,85,247,0.24); border-color: rgba(168,85,247,0.6); color: #e9d5ff; }
+  .icon-card { background: var(--bg-carbon); border: 1px solid var(--line); border-radius: 12px; padding: 14px 10px 12px; display: flex; flex-direction: column; align-items: center; gap: 9px; cursor: pointer; position: relative; }
+  .icon-card.selected { border-color: var(--pri); box-shadow: 0 0 0 1px rgba(var(--pri-rgb), 0.5), 0 10px 28px rgba(var(--pri-rgb), 0.22); }
+  .badge-num { position: absolute; top: 8px; left: 8px; font: 700 10px/1 Consolas, monospace; padding: 3px 6px; border-radius: 5px; background: rgba(255,255,255,0.06); color: var(--mut); border: 1px solid var(--line); z-index: 6; }
+  .icon-card.selected .badge-num { background: rgba(var(--pri-rgb), 0.24); border-color: rgba(var(--pri-rgb), 0.6); color: var(--pri-tint); }
   .stage { width: 132px; height: 132px; border-radius: 12px; display: flex; align-items: center; justify-content: center; }
-  .stage.bg-void { background: #07050c; border: 1px solid #1d162f; }
+  .stage.bg-void { background: var(--bg-void); border: 1px solid var(--line); }
   .stage.bg-light { background: #eef1f6; border: 1px solid #d5dbe6; }
   .stage.bg-check {
     background-image: linear-gradient(45deg, #211a33 25%, transparent 25%), linear-gradient(-45deg, #211a33 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #211a33 75%), linear-gradient(-45deg, transparent 75%, #211a33 75%);
@@ -55,8 +48,8 @@
   .tb-label { font: 700 10px/1 Consolas, monospace; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.65; width: 120px; }
   .tb-center { display: flex; align-items: center; gap: 6px; }
   .tb-slot { width: 40px; height: 40px; border-radius: 6px; display: flex; align-items: center; justify-content: center; position: relative; cursor: pointer; }
-  .tb-slot.pinned::after { content: ""; position: absolute; bottom: 2px; width: 14px; height: 3px; border-radius: 99px; background: var(--sec); }
-  .tb-slot.active-pick { outline: 1px solid rgba(168,85,247,0.75); }
+  .tb-slot.pinned::after { content: ""; position: absolute; bottom: 2px; width: 14px; height: 3px; border-radius: 99px; background: var(--sec); transition: background-color var(--lab-ease); }
+  .tb-slot.active-pick { outline: 1px solid rgba(var(--pri-rgb), 0.78); }
   .tb-slot img { width: 26px; height: 26px; display: block; }
   .tb-dummy { width: 24px; height: 24px; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 11px; }
   .tb-tray { display: flex; align-items: center; gap: 9px; }
@@ -69,8 +62,8 @@
   .ladder th { font: 700 11px/1 Consolas, monospace; color: var(--mut); text-transform: uppercase; }
   .ladder td:first-child, .ladder th:first-child { text-align: left; font-weight: 700; width: 220px; }
   .ladder tr:last-child td { border-bottom: none; }
-  .ladder tr.selected-row { background: rgba(168,85,247,0.1); }
-  .px-box { display: inline-flex; align-items: center; justify-content: center; padding: 6px; border-radius: 8px; background: #07050c; border: 1px solid #241c38; }
+  .ladder tr.selected-row { background: rgba(var(--pri-rgb), 0.12); }
+  .px-box { display: inline-flex; align-items: center; justify-content: center; padding: 6px; border-radius: 8px; background: var(--bg-void); border: 1px solid var(--line); }
   .light-samples .px-box { background: #eef1f6; border-color: #d4dae5; }
 </style>
 </head>
@@ -88,6 +81,10 @@
       <button class="pill-btn active" onclick="setStageBg('bg-void', this)">Fundo Void</button>
       <button class="pill-btn" onclick="setStageBg('bg-light', this)">Fundo Claro</button>
       <button class="pill-btn" onclick="setStageBg('bg-check', this)">Transparência</button>
+      <div class="lab-theme-switch" role="group" aria-label="Alternar tema">
+        <button type="button" class="on" data-lab-theme="purple-orange">★ Roxo &amp; Laranja</button>
+        <button type="button" data-lab-theme="crimson-cyan">Vermelho &amp; Ciano</button>
+      </div>
     </div>
   </header>
 
@@ -188,6 +185,10 @@ function renderAll() {
     </tbody>`;
 }
 renderAll();
+</script>
+<script src="lab-fx.js"></script>
+<script>
+  window.VonryxLab.bindFocus("#heroCards", ".icon-card");
 </script>
 </body>
 </html>

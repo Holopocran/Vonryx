@@ -4,24 +4,19 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>VONRYX — Laboratório de Animações Monolith V</title>
+<link rel="stylesheet" href="lab-fx.css" />
 <style>
-  :root {
-    --bg-void: #07050c; --bg-carbon: #0e0b16; --bg-panel: #141022; --line: #2a2142; --line-hi: #44366b;
-    --txt: #f2effa; --mut: #9a91b3; --pri: #a855f7; --sec: #ff7a18; --grn: #22c55e;
-  }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { background: var(--bg-void); color: var(--txt); font: 14px/1.5 "Segoe UI", Inter, sans-serif; min-height: 100vh; padding-bottom: 64px; }
-  .laser-bar { height: 2px; background: linear-gradient(90deg, var(--pri), var(--sec)); box-shadow: 0 0 14px rgba(168,85,247,0.65); }
+  body { font: 14px/1.5 "Segoe UI", Inter, sans-serif; min-height: 100vh; padding-bottom: 64px; }
   .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 24px 0; }
   header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
   .kicker { font: 700 11px/1 Consolas, monospace; letter-spacing: 0.24em; text-transform: uppercase; color: var(--pri); margin-bottom: 6px; }
   h1 { font-size: 26px; font-weight: 800; }
-  h1 b { color: var(--pri); }
   .sub { color: var(--mut); font-size: 13px; margin-top: 4px; }
-  .btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 15px; border-radius: 9px; border: 1px solid rgba(168,85,247,0.5); background: linear-gradient(135deg, var(--pri), #7e22ce); color: #fff; font: 700 12px/1 "Segoe UI", sans-serif; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; text-decoration: none; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 15px; border-radius: 9px; border: 1px solid rgba(var(--pri-rgb), 0.55); background: linear-gradient(135deg, var(--pri), var(--sec)); color: #fff; font: 700 12px/1 "Segoe UI", sans-serif; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; text-decoration: none; transition: background var(--lab-ease), border-color var(--lab-ease); }
   .btn.ghost { background: var(--bg-panel); border-color: var(--line-hi); color: var(--txt); text-transform: none; letter-spacing: 0.02em; }
   .grid { display: grid; grid-template-columns: 1fr; gap: 18px; }
-  .card { background: linear-gradient(180deg, rgba(28,22,48,0.9), rgba(14,11,22,0.96)); border: 1px solid var(--line); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  .card { background: linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.01)), var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 14px; transition: background-color var(--lab-ease), border-color var(--lab-ease); }
   .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
   .card-head h2 { font: 700 11px/1 Consolas, monospace; letter-spacing: 0.18em; text-transform: uppercase; color: var(--mut); }
   .card-head span { font-size: 12px; color: var(--mut); }
@@ -53,22 +48,22 @@
   .splash-row { display: grid; grid-template-columns: 1fr 220px; gap: 16px; }
   @media (max-width: 720px) { .splash-row { grid-template-columns: 1fr; } }
   .splash-stage {
-    height: 300px; border-radius: 12px; border: 1px solid #281f3d;
-    background: linear-gradient(90deg, rgba(255,255,255,0.022) 1px, transparent 1px) 0 0 / 36px 36px, linear-gradient(0deg, rgba(255,255,255,0.022) 1px, transparent 1px) 0 0 / 36px 36px, radial-gradient(460px 260px at 85% 15%, rgba(168,85,247,0.16), transparent 68%), radial-gradient(420px 260px at 15% 88%, rgba(255,122,24,0.11), transparent 70%), #07050c;
+    height: 300px; border-radius: 12px; border: 1px solid var(--line);
+    background: linear-gradient(90deg, rgba(255,255,255,0.022) 1px, transparent 1px) 0 0 / 36px 36px, linear-gradient(0deg, rgba(255,255,255,0.022) 1px, transparent 1px) 0 0 / 36px 36px, radial-gradient(460px 260px at 85% 15%, rgba(var(--pri-rgb), 0.18), transparent 68%), radial-gradient(420px 260px at 15% 88%, rgba(var(--sec-rgb), 0.13), transparent 70%), var(--bg-void);
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
   }
-  .static-ref { height: 300px; border-radius: 12px; border: 1px solid #281f3d; background: #07050c; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; text-align: center; }
+  .static-ref { height: 300px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg-void); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; text-align: center; }
   .static-ref img { width: 134px; height: 134px; display: block; }
   .static-ref small { font: 11px Consolas, monospace; color: var(--mut); text-transform: uppercase; }
   .splash-word { font-weight: 800; font-size: 20px; letter-spacing: 0.36em; padding-left: 0.36em; opacity: 0; transform: translateY(6px); animation: wordIn 0.7s cubic-bezier(0.22,1,0.36,1) 0.95s forwards; }
-  .splash-word b { color: var(--pri); }
+  .splash-word b { color: var(--pri); text-shadow: 0 0 14px rgba(var(--pri-rgb), 0.72); }
   .splash-sub { font: 11px Consolas, monospace; color: var(--mut); letter-spacing: 0.16em; text-transform: uppercase; opacity: 0; animation: wordIn 0.6s ease 1.25s forwards; }
   @keyframes wordIn { to { opacity: 1; transform: none; } }
 
   .loading-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   @media (max-width: 640px) { .loading-compare { grid-template-columns: 1fr; } }
-  .score-demo { height: 236px; border-radius: 12px; border: 1px solid #241c38; background: #07050c; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 14px; }
-  .demo-tag { font: 700 10px/1 Consolas, monospace; letter-spacing: 0.14em; text-transform: uppercase; color: var(--sec); padding: 4px 8px; border-radius: 99px; border: 1px solid rgba(255,122,24,0.3); background: rgba(255,122,24,0.08); }
+  .score-demo { height: 236px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg-void); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 14px; }
+  .demo-tag { font: 700 10px/1 Consolas, monospace; letter-spacing: 0.14em; text-transform: uppercase; color: var(--sec); padding: 4px 8px; border-radius: 99px; border: 1px solid rgba(var(--sec-rgb), 0.35); background: rgba(var(--sec-rgb), 0.1); transition: color var(--lab-ease), border-color var(--lab-ease), background-color var(--lab-ease); }
   .scan-label { font: 700 10.5px Consolas, monospace; letter-spacing: 0.18em; text-transform: uppercase; color: var(--mut); }
 
   .v-monolith .v-orbit-glow { stroke-dasharray: 28 72; animation: vOrbit 3.1s linear infinite, vOrbitColor 5.2s ease-in-out infinite; }
@@ -77,13 +72,13 @@
   @keyframes vOrbit { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -100; } }
   @keyframes vOrbitCore { from { stroke-dashoffset: -3; } to { stroke-dashoffset: -103; } }
   @keyframes vOrbitTip { from { stroke-dashoffset: -18; } to { stroke-dashoffset: -118; } }
-  @keyframes vOrbitColor { 0%, 100% { stroke: #a855f7; } 50% { stroke: #ff7a18; } }
+  @keyframes vOrbitColor { 0%, 100% { stroke: var(--pri); } 50% { stroke: var(--sec); } }
 
   .beam-tile { position: relative; width: 118px; height: 118px; border-radius: 28px; display: flex; align-items: center; justify-content: center; isolation: isolate; }
   .beam-halo { position: absolute; inset: -4px; border-radius: 30px; overflow: hidden; filter: blur(11px); opacity: 0.7; z-index: 0; pointer-events: none; }
   .beam-border { position: absolute; inset: 0; border-radius: 28px; overflow: hidden; z-index: 1; pointer-events: none; }
-  .beam-rotator { position: absolute; inset: -55%; background: conic-gradient(from 0deg, rgba(42,33,66,0.88) 0deg, #a855f7 62deg, #e9d5ff 88deg, rgba(42,33,66,0.88) 124deg, rgba(42,33,66,0.88) 180deg, #ff7a18 242deg, #ffd7b5 268deg, rgba(42,33,66,0.88) 304deg); animation: spin360 3.6s linear infinite; }
-  .beam-inner { position: absolute; inset: 2.5px; border-radius: 25.5px; background: linear-gradient(180deg, #1b1530 0%, #0e0b16 48%, #07050c 100%); z-index: 2; }
+  .beam-rotator { position: absolute; inset: -55%; background: conic-gradient(from 0deg, rgba(42,33,66,0.88) 0deg, var(--pri) 62deg, var(--pri-tint) 88deg, rgba(42,33,66,0.88) 124deg, rgba(42,33,66,0.88) 180deg, var(--sec) 242deg, var(--sec-tint) 268deg, rgba(42,33,66,0.88) 304deg); animation: spin360 3.6s linear infinite; }
+  .beam-inner { position: absolute; inset: 2.5px; border-radius: 25.5px; background: linear-gradient(180deg, var(--panel2) 0%, var(--bg2) 48%, var(--bg) 100%); z-index: 2; }
   .beam-slot { position: relative; z-index: 3; }
 </style>
 </head>
@@ -96,9 +91,13 @@
       <h1>VON<b>RYX</b> — Ignição &amp; Loader 2B</h1>
       <p class="sub">Versão final arquivada na paleta roxo (#a855f7) + reflexo laranja (#ff7a18).</p>
     </div>
-    <div style="display:flex; gap:10px;">
+    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
       <a class="btn ghost" href="index.html">← Hub</a>
       <button class="btn" onclick="replayAll()">↻ Repetir ignição</button>
+      <div class="lab-theme-switch" role="group" aria-label="Alternar tema">
+        <button type="button" class="on" data-lab-theme="purple-orange">★ Roxo &amp; Laranja</button>
+        <button type="button" data-lab-theme="crimson-cyan">Vermelho &amp; Ciano</button>
+      </div>
     </div>
   </header>
 
@@ -107,10 +106,10 @@
       <div class="card-head">
         <h2>01 · Ignição de Entrada (Splash ~1.6s) vs. Ícone Estático Final</h2>
       </div>
-      <div class="splash-row">
+      <div class="splash-row" id="splashRow">
         <div class="splash-stage" id="splashStage"></div>
         <div class="static-ref">
-          <img src="icones/04-roxo-laranja/preview-256.png" alt="Ícone final" />
+          <img id="staticRefImg" src="icones/04-roxo-laranja/preview-256.png" alt="Ícone final" />
           <small>Ícone estático final</small>
         </div>
       </div>
@@ -120,7 +119,7 @@
       <div class="card-head">
         <h2>02 · Loading do Diagnóstico — 2A (Contorno) vs. 2B Escolhida (Border-Beam + V Pulsando)</h2>
       </div>
-      <div class="loading-compare">
+      <div class="loading-compare" id="loadingCompare">
         <div class="score-demo">
           <span class="demo-tag">2A · Contorno do V</span>
           <div id="loadingOrbitSlot"></div>
@@ -141,28 +140,44 @@
   </div>
 </div>
 
+<script src="lab-fx.js"></script>
 <script>
 let uid = 0;
+function getMonolithColors() {
+  const isCrimson = document.documentElement.dataset.theme === "crimson-cyan";
+  return isCrimson ? {
+    pri: "#ff2d55", priMid: "#fb7185", priTint: "#ffe4e8",
+    sec: "#22d3ee", secMid: "#67e8f9", secTint: "#cffafe",
+    topR0: "#3ec4de", topR1: "#2d5466", rim0: "#3e5573", rim1: "#1c2738",
+    edge: "rgba(103,232,249,0.65)", icon: "icones/04-obsidian-monolith/preview-256.png",
+  } : {
+    pri: "#a855f7", priMid: "#c084fc", priTint: "#f3e8ff",
+    sec: "#ff7a18", secMid: "#ff9442", secTint: "#ffd2a6",
+    topR0: "#df8947", topR1: "#6e4b52", rim0: "#63518f", rim1: "#2e2447",
+    edge: "rgba(255,166,94,0.58)", icon: "icones/04-roxo-laranja/preview-256.png",
+  };
+}
 function monolithSVG(size, modeClass, withBadge = false, withOrbit = false) {
   const id = "vm" + (++uid);
+  const c = getMonolithColors();
   const bg = withBadge ? `<rect x="4" y="4" width="112" height="112" rx="26" fill="url(#${id}_tile)" stroke="url(#${id}_rim)" stroke-width="1.8" />` : "";
   const orbitMarkup = withOrbit ? `
-    <path class="v-orbit-glow" pathLength="100" d="M60 65 L79 24 L102 24 L67 99 L53 99 L18 24 L41 24 Z" stroke="#a855f7" stroke-width="4.4" stroke-linejoin="round" stroke-linecap="round" fill="none" filter="url(#${id}_coreGlow)" />
-    <path class="v-orbit-core" pathLength="100" d="M60 65 L79 24 L102 24 L67 99 L53 99 L18 24 L41 24 Z" stroke="#a855f7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+    <path class="v-orbit-glow" pathLength="100" d="M60 65 L79 24 L102 24 L67 99 L53 99 L18 24 L41 24 Z" stroke="${c.pri}" stroke-width="4.4" stroke-linejoin="round" stroke-linecap="round" fill="none" filter="url(#${id}_coreGlow)" />
+    <path class="v-orbit-core" pathLength="100" d="M60 65 L79 24 L102 24 L67 99 L53 99 L18 24 L41 24 Z" stroke="${c.pri}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
     <path class="v-orbit-tip" pathLength="100" d="M60 65 L79 24 L102 24 L67 99 L53 99 L18 24 L41 24 Z" stroke="#ffffff" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" fill="none" />
   ` : "";
   return `
   <svg class="v-monolith ${modeClass}" width="${size}" height="${size}" viewBox="0 0 120 120" fill="none">
     <defs>
       <linearGradient id="${id}_tile" x1="60" y1="4" x2="60" y2="116" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#1e1733"/><stop offset="45%" stop-color="#0f0b1a"/><stop offset="100%" stop-color="#07050c"/></linearGradient>
-      <linearGradient id="${id}_rim" x1="60" y1="4" x2="60" y2="116" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#63518f"/><stop offset="42%" stop-color="#2e2447"/><stop offset="100%" stop-color="#181226"/></linearGradient>
+      <linearGradient id="${id}_rim" x1="60" y1="4" x2="60" y2="116" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${c.rim0}"/><stop offset="42%" stop-color="${c.rim1}"/><stop offset="100%" stop-color="#181226"/></linearGradient>
       <linearGradient id="${id}_metalL" x1="18" y1="24" x2="56" y2="96" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#423959"/><stop offset="48%" stop-color="#201a30"/><stop offset="100%" stop-color="#0f0c17"/></linearGradient>
       <linearGradient id="${id}_metalR" x1="102" y1="24" x2="64" y2="96" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#46323e"/><stop offset="32%" stop-color="#20192e"/><stop offset="100%" stop-color="#0e0b16"/></linearGradient>
       <linearGradient id="${id}_topL" x1="18" y1="24" x2="41" y2="32" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#7b6f99"/><stop offset="100%" stop-color="#312945"/></linearGradient>
-      <linearGradient id="${id}_topR" x1="102" y1="24" x2="79" y2="32" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#df8947"/><stop offset="42%" stop-color="#6e4b52"/><stop offset="100%" stop-color="#2f2742"/></linearGradient>
-      <linearGradient id="${id}_accentTop" x1="79" y1="24" x2="102" y2="24" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#a6817a" stop-opacity="0.35"/><stop offset="65%" stop-color="#ff9442" stop-opacity="0.85"/><stop offset="100%" stop-color="#ffd2a6" stop-opacity="0.96"/></linearGradient>
-      <linearGradient id="${id}_accentSide" x1="102" y1="24" x2="79" y2="74" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#ffba7a" stop-opacity="0.92"/><stop offset="45%" stop-color="#ff7a18" stop-opacity="0.52"/><stop offset="100%" stop-color="#ff7a18" stop-opacity="0"/></linearGradient>
-      <radialGradient id="${id}_coreWash" cx="60" cy="68" r="34" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#a855f7" stop-opacity="0.48"/><stop offset="65%" stop-color="#a855f7" stop-opacity="0.16"/><stop offset="100%" stop-color="#a855f7" stop-opacity="0"/></radialGradient>
+      <linearGradient id="${id}_topR" x1="102" y1="24" x2="79" y2="32" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${c.topR0}"/><stop offset="42%" stop-color="${c.topR1}"/><stop offset="100%" stop-color="#2f2742"/></linearGradient>
+      <linearGradient id="${id}_accentTop" x1="79" y1="24" x2="102" y2="24" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${c.sec}" stop-opacity="0.35"/><stop offset="65%" stop-color="${c.secMid}" stop-opacity="0.85"/><stop offset="100%" stop-color="${c.secTint}" stop-opacity="0.96"/></linearGradient>
+      <linearGradient id="${id}_accentSide" x1="102" y1="24" x2="79" y2="74" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${c.secTint}" stop-opacity="0.92"/><stop offset="45%" stop-color="${c.sec}" stop-opacity="0.52"/><stop offset="100%" stop-color="${c.sec}" stop-opacity="0"/></linearGradient>
+      <radialGradient id="${id}_coreWash" cx="60" cy="68" r="34" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${c.pri}" stop-opacity="0.48"/><stop offset="65%" stop-color="${c.pri}" stop-opacity="0.16"/><stop offset="100%" stop-color="${c.pri}" stop-opacity="0"/></radialGradient>
       <filter id="${id}_coreGlow" x="-45%" y="-45%" width="190%" height="190%"><feGaussianBlur stdDeviation="3.6" result="b1"/><feGaussianBlur stdDeviation="1.3" result="b2"/><feMerge><feMergeNode in="b1"/><feMergeNode in="b2"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
     </defs>
     ${bg}
@@ -175,24 +190,33 @@ function monolithSVG(size, modeClass, withBadge = false, withOrbit = false) {
     <polygon class="v-inner-wash" points="41,24 60,65 79,24 84,32 60,83 36,32" fill="url(#${id}_coreWash)" />
     <polygon points="53,99 67,99 64,92 60,83 56,92" fill="#1a142b" />
     <path d="M79 24 L102 24" stroke="url(#${id}_accentTop)" stroke-width="1.25" stroke-linecap="round" />
-    <path d="M102 24 L89 32 L84 32" stroke="rgba(255,166,94,0.58)" stroke-width="1" fill="none" />
+    <path d="M102 24 L89 32 L84 32" stroke="${c.edge}" stroke-width="1" fill="none" />
     <path d="M102 24 L79 74" stroke="url(#${id}_accentSide)" stroke-width="1.25" stroke-linecap="round" />
-    <circle class="v-core-spark" cx="60" cy="83" r="4" fill="#a855f7" filter="url(#${id}_coreGlow)" />
-    <path class="v-beam-glow" pathLength="100" d="M60 83 L36 32" stroke="#a855f7" stroke-width="4.2" stroke-linecap="round" filter="url(#${id}_coreGlow)" />
-    <path class="v-beam-glow" pathLength="100" d="M60 83 L84 32" stroke="#a855f7" stroke-width="4.2" stroke-linecap="round" filter="url(#${id}_coreGlow)" />
-    <path class="v-beam" pathLength="100" d="M60 83 L36 32" stroke="#c084fc" stroke-width="2.2" stroke-linecap="round" />
-    <path class="v-beam" pathLength="100" d="M60 83 L84 32" stroke="#c084fc" stroke-width="2.2" stroke-linecap="round" />
-    <path class="v-beam" pathLength="100" d="M60 83 L36 32" stroke="#f3e8ff" stroke-width="0.9" stroke-linecap="round" />
-    <path class="v-beam" pathLength="100" d="M60 83 L84 32" stroke="#f3e8ff" stroke-width="0.9" stroke-linecap="round" />
+    <circle class="v-core-spark" cx="60" cy="83" r="4" fill="${c.pri}" filter="url(#${id}_coreGlow)" />
+    <path class="v-beam-glow" pathLength="100" d="M60 83 L36 32" stroke="${c.pri}" stroke-width="4.2" stroke-linecap="round" filter="url(#${id}_coreGlow)" />
+    <path class="v-beam-glow" pathLength="100" d="M60 83 L84 32" stroke="${c.pri}" stroke-width="4.2" stroke-linecap="round" filter="url(#${id}_coreGlow)" />
+    <path class="v-beam" pathLength="100" d="M60 83 L36 32" stroke="${c.priMid}" stroke-width="2.2" stroke-linecap="round" />
+    <path class="v-beam" pathLength="100" d="M60 83 L84 32" stroke="${c.priMid}" stroke-width="2.2" stroke-linecap="round" />
+    <path class="v-beam" pathLength="100" d="M60 83 L36 32" stroke="${c.priTint}" stroke-width="0.9" stroke-linecap="round" />
+    <path class="v-beam" pathLength="100" d="M60 83 L84 32" stroke="${c.priTint}" stroke-width="0.9" stroke-linecap="round" />
     ${orbitMarkup}
   </svg>`;
 }
+function renderSlots() {
+  const c = getMonolithColors();
+  const refImg = document.getElementById("staticRefImg");
+  if (refImg) refImg.src = c.icon;
+  document.getElementById("loadingOrbitSlot").innerHTML = monolithSVG(112, "mode-pulse", false, true);
+  document.getElementById("loadingBeamSlot").innerHTML  = monolithSVG(92, "mode-pulse", false, false);
+}
 function replayAll() {
   document.getElementById("splashStage").innerHTML = `${monolithSVG(134, "mode-ignite", true)}<div class="splash-word">VON<b>RYX</b></div><div class="splash-sub">Telemetria &amp; Diagnóstico</div>`;
+  renderSlots();
 }
-document.getElementById("loadingOrbitSlot").innerHTML = monolithSVG(112, "mode-pulse", false, true);
-document.getElementById("loadingBeamSlot").innerHTML  = monolithSVG(92, "mode-pulse", false, false);
+window.addEventListener("vonryx-theme-change", replayAll);
 replayAll();
+window.VonryxLab.bindFocus("#splashRow", ".splash-stage, .static-ref");
+window.VonryxLab.bindFocus("#loadingCompare", ".score-demo");
 </script>
 </body>
 </html>

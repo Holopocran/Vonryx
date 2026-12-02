@@ -1,0 +1,155 @@
+(function initVonryxDesignLabFx() {
+  const STORAGE_KEY = "vonryx-lab-theme";
+  const PAL = {
+    "purple-orange": { pri: [168, 85, 247], sec: [255, 122, 24] },
+    "crimson-cyan":  { pri: [255, 45, 85],  sec: [34, 211, 238] },
+  };
+
+  function getSavedTheme() {
+    try {
+      const t = localStorage.getItem(STORAGE_KEY);
+      return t === "crimson-cyan" ? "crimson-cyan" : "purple-orange";
+    } catch {
+      return "purple-orange";
+    }
+  }
+
+  function applyLabTheme(t) {
+    const theme = t === "crimson-cyan" ? "crimson-cyan" : "purple-orange";
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem(STORAGE_KEY, theme); } catch {}
+    document.querySelectorAll("[data-lab-theme]").forEach((b) => {
+      b.classList.toggle("on", b.dataset.labTheme === theme);
+    });
+    window.dispatchEvent(new CustomEvent("vonryx-theme-change", { detail: { theme } }));
+  }
+
+  window.VonryxLab = {
+    applyTheme: applyLabTheme,
+    getTheme: () => document.documentElement.dataset.theme || "purple-orange",
+    bindFocus(containerSel, itemSel) {
+      const container = document.querySelector(containerSel);
+      if (!container) return;
+      const attach = () => {
+        const items = Array.from(container.querySelectorAll(itemSel));
+        items.forEach((item) => {
+          if (item.dataset.labFocusBound) return;
+          item.dataset.labFocusBound = "1";
+          item.classList.add("lab-focus-item");
+          const glow = document.createElement("span");
+          glow.className = "lab-glow";
+          glow.setAttribute("aria-hidden", "true");
+          item.appendChild(glow);
+          item.addEventListener("mouseenter", () => container.classList.add("lab-has-focus"));
+          item.addEventListener("mouseleave", () => {
+            if (!Array.from(container.querySelectorAll(itemSel)).some((el) => el.matches(":hover"))) {
+              container.classList.remove("lab-has-focus");
+            }
+          });
+          item.addEventListener("mousemove", (e) => {
+            const r = item.getBoundingClientRect();
+            item.style.setProperty("--mx", `${e.clientX - r.left}px`);
+            item.style.setProperty("--my", `${e.clientY - r.top}px`);
+          });
+        });
+      };
+      attach();
+      if (!container.dataset.labObsBound) {
+        container.dataset.labObsBound = "1";
+        container.addEventListener("mouseleave", () => container.classList.remove("lab-has-focus"));
+        new MutationObserver(attach).observe(container, { childList: true });
+      }
+    },
+  };
+
+  function setupBackdrop() {
+    if (!document.querySelector(".lab-cyber-grid")) {
+      const grid = document.createElement("div");
+      grid.className = "lab-cyber-grid";
+      grid.setAttribute("aria-hidden", "true");
+      document.body.prepend(grid);
+    }
+    let canvas = document.getElementById("lab-bg-particles");
+    if (!canvas) {
+      canvas = document.createElement("canvas");
+      canvas.id = "lab-bg-particles";
+      canvas.setAttribute("aria-hidden", "true");
+      document.body.prepend(canvas);
+    }
+    const ctx = canvas.getContext("2d");
+    const initTheme = getSavedTheme();
+    applyLabTheme(initTheme);
+
+    let curPri = [...PAL[initTheme].pri];
+    let curSec = [...PAL[initTheme].sec];
+    let w = 0, h = 0, pts = [], mouse = { x: -999, y: -999 };
+    const isTouch = matchMedia("(pointer: coarse)").matches;
+
+    function resize() {
+      w = canvas.width = window.innerWidth;
+      h = canvas.height = window.innerHeight;
+      const count = w <= 768 ? 22 : 48;
+      pts = Array.from({ length: count }, () => ({
+        x: Math.random() * w, y: Math.random() * h,
+        vx: (Math.random() - 0.5) * 0.44, vy: (Math.random() - 0.5) * 0.44,
+        r: 1.4 + Math.random() * 1.8,
+        usePri: Math.random() > 0.38,
+      }));
+    }
+    resize();
+    window.addEventListener("resize", resize);
+    if (!isTouch) {
+      window.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
+      window.addEventListener("mouseleave", () => { mouse.x = mouse.y = -999; });
+    }
+
+    function draw() {
+      if (!document.hidden) {
+        const target = PAL[document.documentElement.dataset.theme] || PAL["purple-orange"];
+        for (let k = 0; k < 3; k++) {
+          curPri[k] += (target.pri[k] - curPri[k]) * 0.08;
+          curSec[k] += (target.sec[k] - curSec[k]) * 0.08;
+        }
+        const cPri = `rgb(${curPri[0]|0},${curPri[1]|0},${curPri[2]|0})`;
+        const cSec = `rgb(${curSec[0]|0},${curSec[1]|0},${curSec[2]|0})`;
+        ctx.clearRect(0, 0, w, h);
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          p.x += p.vx; p.y += p.vy;
+          if (p.x < 0 || p.x > w) p.vx *= -1;
+          if (p.y < 0 || p.y > h) p.vy *= -1;
+          const col = p.usePri ? cPri : cSec;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fillStyle = col; ctx.globalAlpha = 0.62; ctx.fill();
+          for (let j = i + 1; j < pts.length; j++) {
+            const q = pts[j], d = Math.hypot(p.x - q.x, p.y - q.y);
+            if (d < 138) {
+              ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
+              ctx.strokeStyle = col; ctx.globalAlpha = (1 - d / 138) * 0.16; ctx.lineWidth = 0.85; ctx.stroke();
+            }
+          }
+          if (!isTouch) {
+            const dm = Math.hypot(p.x - mouse.x, p.y - mouse.y);
+            if (dm < 175) {
+              ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(mouse.x, mouse.y);
+              ctx.strokeStyle = cSec; ctx.globalAlpha = (1 - dm / 175) * 0.3; ctx.lineWidth = 1; ctx.stroke();
+            }
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+      requestAnimationFrame(draw);
+    }
+    requestAnimationFrame(draw);
+
+    document.querySelectorAll("[data-lab-theme]").forEach((btn) => {
+      btn.addEventListener("click", () => applyLabTheme(btn.dataset.labTheme));
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", setupBackdrop);
+  } else {
+    setupBackdrop();
+  }
+})();

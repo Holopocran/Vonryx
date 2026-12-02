@@ -4,45 +4,57 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>VONRYX — Design Lab (Documentos de Comparação)</title>
+<link rel="stylesheet" href="lab-fx.css" />
 <style>
   @font-face { font-family: "Chakra Petch"; font-weight: 700; src: url("../../public/fonts/ChakraPetch-700-latin.woff2") format("woff2"); }
   @font-face { font-family: "JetBrains Mono"; font-weight: 700; src: url("../../public/fonts/JetBrainsMono-700-latin.woff2") format("woff2"); }
   @font-face { font-family: "Inter"; font-weight: 500; src: url("../../public/fonts/Inter-500-latin.woff2") format("woff2"); }
-  :root {
-    --bg: #07050c; --panel: #141022; --panel2: #1c1630; --line: #2a2142; --line-hi: #44366b;
-    --txt: #f2effa; --mut: #9a91b3; --pri: #a855f7; --sec: #ff7a18;
-  }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { background: var(--bg); color: var(--txt); font: 14px/1.5 Inter, "Segoe UI", sans-serif; min-height: 100vh; }
-  .laser { height: 2px; background: linear-gradient(90deg, var(--pri), var(--sec)); box-shadow: 0 0 14px rgba(168,85,247,0.65); }
-  .wrap { max-width: 980px; margin: 0 auto; padding: 42px 24px 64px; }
+  body { font: 14px/1.5 Inter, "Segoe UI", sans-serif; min-height: 100vh; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 34px 24px 68px; }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    margin-bottom: 26px; padding-bottom: 16px; border-bottom: 1px solid var(--line);
+    transition: border-color var(--lab-ease);
+  }
+  .back {
+    text-decoration: none; color: var(--mut); font: 600 12px/1 "JetBrains Mono", Consolas, monospace;
+    padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg2);
+    transition: border-color var(--lab-ease), color 0.2s, background-color var(--lab-ease);
+  }
+  .back:hover { border-color: var(--pri); color: var(--txt); }
   .kicker { font: 700 11px/1 "JetBrains Mono", Consolas, monospace; letter-spacing: 0.24em; text-transform: uppercase; color: var(--pri); margin-bottom: 8px; }
-  h1 { font: 700 32px/1.1 "Chakra Petch", sans-serif; }
-  h1 b { color: var(--pri); }
-  .sub { color: var(--mut); margin-top: 6px; margin-bottom: 28px; }
-  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  h1 { font: 700 36px/1.08 "Chakra Petch", sans-serif; }
+  .sub { color: var(--mut); margin-top: 8px; margin-bottom: 28px; transition: color var(--lab-ease); }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
   @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
   a.card {
     text-decoration: none; color: inherit;
-    background: linear-gradient(180deg, rgba(28,22,48,0.9), rgba(14,11,22,0.96));
-    border: 1px solid var(--line); border-radius: 14px; padding: 20px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.01)), var(--panel);
+    border: 1px solid var(--line); border-radius: 16px; padding: 22px;
     display: flex; flex-direction: column; gap: 10px;
-    transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
   }
-  a.card:hover { border-color: var(--pri); transform: translateY(-2px); box-shadow: 0 14px 34px rgba(168,85,247,0.18); }
-  .num { font: 700 10px/1 "JetBrains Mono", monospace; letter-spacing: 0.16em; color: var(--sec); text-transform: uppercase; }
+  .num { font: 700 10px/1 "JetBrains Mono", monospace; letter-spacing: 0.16em; color: var(--sec); text-transform: uppercase; transition: color var(--lab-ease); }
   .card h2 { font: 700 19px/1.2 "Chakra Petch", sans-serif; }
-  .card p { font-size: 13px; color: var(--mut); flex: 1; }
-  .go { font: 700 11px/1 "JetBrains Mono", monospace; color: #d8b4fe; margin-top: 6px; }
+  .card p { font-size: 13px; color: var(--mut); flex: 1; transition: color var(--lab-ease); }
+  .go { font: 700 11px/1 "JetBrains Mono", monospace; color: var(--pri-tint); margin-top: 6px; transition: color var(--lab-ease), transform 0.25s ease; }
+  a.card:hover .go { transform: translateX(4px); color: #fff; }
 </style>
 </head>
 <body>
 <div class="laser"></div>
 <div class="wrap">
+  <div class="topbar">
+    <a class="back" href="../index.html">← Site Oficial VONRYX</a>
+    <div class="lab-theme-switch" role="group" aria-label="Alternar tema">
+      <button type="button" class="on" data-lab-theme="purple-orange">★ Roxo &amp; Laranja (Oficial)</button>
+      <button type="button" data-lab-theme="crimson-cyan">Vermelho &amp; Ciano (Clássico)</button>
+    </div>
+  </div>
   <div class="kicker">Arquivo Permanente · Identidade Visual</div>
   <h1>VON<b>RYX</b> — Design Lab</h1>
-  <p class="sub">Todos os comparadores interativos e referências visuais criados para ícones, animações e overlays do app.</p>
-  <div class="grid">
+  <p class="sub">Todos os comparadores interativos e referências visuais criados para ícones, animações, overlays e Brand Kit do app.</p>
+  <div class="grid" id="hub-grid">
     <a class="card" href="comparar-icones.html">
       <span class="num">01 · Ícones</span>
       <h2>Comparador Real de Ícones</h2>
@@ -64,10 +76,14 @@
     <a class="card" href="brand-kit.html">
       <span class="num">04 · Brand Kit &amp; Artes</span>
       <h2>Brand Kit Visual · Tiny Workers · Motion-Freeze</h2>
-      <p>Guia completo de identidade visual (paletas copiáveis, tipografia, tokens, instalador) + galeria em alta resolução das artes conceituais do VONRYX.</p>
+      <p>Brand Board animado (Swiss Bento), paletas copiáveis, tipografia, tokens, instalador e galeria em alta resolução das artes conceituais do VONRYX.</p>
       <span class="go">Abrir Brand Kit →</span>
     </a>
   </div>
 </div>
+<script src="lab-fx.js"></script>
+<script>
+  window.VonryxLab.bindFocus("#hub-grid", "a.card");
+</script>
 </body>
 </html>
