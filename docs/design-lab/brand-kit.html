@@ -256,51 +256,51 @@
   <section>
     <div class="sec-head">
       <h2>01 · Galeria Criativa — Brand Kit · Tiny Workers · Motion-Freeze</h2>
-      <span>Clique em qualquer arte para ampliar em tela cheia</span>
+      <span id="gallery-theme-label">Tema ativo: Roxo &amp; Laranja (Oficial) · Clique para ampliar</span>
     </div>
     <div class="art-grid">
       <article class="art-card">
-        <div class="art-media" data-zoom="brand-kit/vonryx-brand-kit.jpg">
-          <img src="brand-kit/vonryx-brand-kit.jpg" alt="VONRYX Brand Kit Visual — Prancha Bento Grid" />
+        <div class="art-media" id="zoom-brand" data-zoom="brand-kit/vonryx-brand-kit.jpg">
+          <img id="img-brand" src="brand-kit/vonryx-brand-kit.jpg" alt="VONRYX Brand Kit Visual — Prancha Bento Grid" />
           <span class="art-badge">Brand Kit Visual</span>
           <span class="art-zoom-hint">Clique p/ ampliar</span>
         </div>
         <div class="art-foot">
           <div>
             <h3>Brand Kit Visual — Prancha de Identidade</h3>
-            <p>Apresentação comercial em bento-grid com o emblema Obsidian Monolith #04, paleta oficial Violeta-Obsidiana / Roxo Ultravioleta / Laranja Solar, tipografia Chakra Petch + JetBrains Mono, overlay HUD e variações de ícone.</p>
+            <p id="desc-brand">Apresentação comercial em bento-grid com o emblema Obsidian Monolith #04, paleta oficial Violeta-Obsidiana / Roxo Ultravioleta / Laranja Solar, tipografia Chakra Petch + JetBrains Mono, overlay HUD e variações de ícone.</p>
           </div>
-          <a class="dl-btn" href="brand-kit/vonryx-brand-kit.jpg" download="vonryx-brand-kit.jpg">Baixar JPG</a>
+          <a class="dl-btn" id="dl-brand" href="brand-kit/vonryx-brand-kit.jpg" download="vonryx-brand-kit.jpg">Baixar JPG</a>
         </div>
       </article>
 
       <article class="art-card">
-        <div class="art-media" data-zoom="brand-kit/vonryx-tiny-workers.jpg">
-          <img src="brand-kit/vonryx-tiny-workers.jpg" alt="VONRYX Tiny Workers — Diorama Isométrico Tilt-Shift" />
+        <div class="art-media" id="zoom-workers" data-zoom="brand-kit/vonryx-tiny-workers.jpg">
+          <img id="img-workers" src="brand-kit/vonryx-tiny-workers.jpg" alt="VONRYX Tiny Workers — Diorama Isométrico Tilt-Shift" />
           <span class="art-badge">Tiny Workers</span>
           <span class="art-zoom-hint">Clique p/ ampliar</span>
         </div>
         <div class="art-foot">
           <div>
             <h3>Tiny Workers — Diorama Miniatura Isométrico</h3>
-            <p>Mini-engenheiros com capacetes roxos e laranjas em andaimes e guindastes polindo as facetas de obsidiana, soldando o núcleo laser ultravioleta do V e calibrando telemetria 144 FPS sobre hardware gamer.</p>
+            <p id="desc-workers">Mini-engenheiros com capacetes roxos e laranjas em andaimes e guindastes polindo as facetas de obsidiana, soldando o núcleo laser ultravioleta do V e calibrando telemetria 144 FPS sobre hardware gamer.</p>
           </div>
-          <a class="dl-btn" href="brand-kit/vonryx-tiny-workers.jpg" download="vonryx-tiny-workers.jpg">Baixar JPG</a>
+          <a class="dl-btn" id="dl-workers" href="brand-kit/vonryx-tiny-workers.jpg" download="vonryx-tiny-workers.jpg">Baixar JPG</a>
         </div>
       </article>
 
       <article class="art-card">
-        <div class="art-media" data-zoom="brand-kit/vonryx-motion-freeze.jpg">
-          <img src="brand-kit/vonryx-motion-freeze.jpg" alt="VONRYX Motion-Freeze — Fotografia Cinética Congelada" />
+        <div class="art-media" id="zoom-freeze" data-zoom="brand-kit/vonryx-motion-freeze.jpg">
+          <img id="img-freeze" src="brand-kit/vonryx-motion-freeze.jpg" alt="VONRYX Motion-Freeze — Fotografia Cinética Congelada" />
           <span class="art-badge">Motion-Freeze</span>
           <span class="art-zoom-hint">Clique p/ ampliar</span>
         </div>
         <div class="art-foot">
           <div>
             <h3>Motion-Freeze — Energia Cinética Congelada</h3>
-            <p>Captura de alta velocidade (1/8000s) congelando fragmentos de obsidiana, fitas líquidas de plasma ultravioleta (#A855F7) e laranja solar (#FF7A18) e curvas holográficas de frametime orbitando o Monolith V.</p>
+            <p id="desc-freeze">Captura de alta velocidade (1/8000s) congelando fragmentos de obsidiana, fitas líquidas de plasma ultravioleta (#A855F7) e laranja solar (#FF7A18) e curvas holográficas de frametime orbitando o Monolith V.</p>
           </div>
-          <a class="dl-btn" href="brand-kit/vonryx-motion-freeze.jpg" download="vonryx-motion-freeze.jpg">Baixar JPG</a>
+          <a class="dl-btn" id="dl-freeze" href="brand-kit/vonryx-motion-freeze.jpg" download="vonryx-motion-freeze.jpg">Baixar JPG</a>
         </div>
       </article>
     </div>
@@ -315,7 +315,7 @@
     <div class="logo-grid">
       <div class="card lockup">
         <div class="lockup-stage">
-          <img src="icones/04-roxo-laranja/master-1024.png" alt="Ícone Oficial VONRYX" width="82" height="82" style="border-radius:18px;box-shadow:0 12px 32px rgba(168,85,247,0.28);" />
+          <img id="logo-master" src="icones/04-roxo-laranja/master-1024.png" alt="Ícone Oficial VONRYX" width="82" height="82" style="border-radius:18px;box-shadow:0 12px 32px rgba(var(--pri-rgb),0.32);" />
           <span class="lockup-word">VON<b>RYX</b></span>
         </div>
         <div class="lockup-meta"><span>Assinatura Horizontal Principal</span><span>Dark Surface</span></div>
@@ -323,17 +323,17 @@
 
       <div class="card lockup">
         <div class="lockup-stage">
-          <svg width="76" height="76" viewBox="0 0 120 120" fill="none" aria-label="VONRYX Vetor">
-            <polygon points="18,24 31,32 56,92 53,99" fill="#3a3152" />
-            <polygon points="18,24 41,24 36,32 31,32" fill="#776b96" />
-            <polygon points="41,24 60,65 60,83 36,32" fill="#1d1430" />
-            <polygon points="102,24 89,32 64,92 67,99" fill="#3e2d3b" />
-            <polygon points="79,24 102,24 89,32 84,32" fill="#df8947" />
-            <polygon points="79,24 84,32 60,83 60,65" fill="#1d1430" />
-            <polygon points="53,99 67,99 64,92 60,83 56,92" fill="#1c152e" />
-            <path d="M79 24 L102 24 L84 64" stroke="#ff9842" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" />
-            <path d="M60 83 L36 32 M60 83 L84 32" stroke="#a855f7" stroke-width="6.5" stroke-linecap="round" opacity="0.72" />
-            <path d="M60 83 L36 32 M60 83 L84 32" stroke="#e9d5ff" stroke-width="2.6" stroke-linecap="round" />
+          <svg id="logo-svg" width="76" height="76" viewBox="0 0 120 120" fill="none" aria-label="VONRYX Vetor">
+            <polygon data-p="l1" points="18,24 31,32 56,92 53,99" fill="#3a3152" />
+            <polygon data-p="l2" points="18,24 41,24 36,32 31,32" fill="#776b96" />
+            <polygon data-p="l3" points="41,24 60,65 60,83 36,32" fill="#1d1430" />
+            <polygon data-p="r1" points="102,24 89,32 64,92 67,99" fill="#3e2d3b" />
+            <polygon data-p="r2" points="79,24 102,24 89,32 84,32" fill="#df8947" />
+            <polygon data-p="r3" points="79,24 84,32 60,83 60,65" fill="#1d1430" />
+            <polygon data-p="b1" points="53,99 67,99 64,92 60,83 56,92" fill="#1c152e" />
+            <path data-p="edge" d="M79 24 L102 24 L84 64" stroke="#ff9842" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" />
+            <path data-p="glow" d="M60 83 L36 32 M60 83 L84 32" stroke="#a855f7" stroke-width="6.5" stroke-linecap="round" opacity="0.72" />
+            <path data-p="core" d="M60 83 L36 32 M60 83 L84 32" stroke="#e9d5ff" stroke-width="2.6" stroke-linecap="round" />
           </svg>
         </div>
         <div class="lockup-meta"><span>Símbolo Vetorial SVG</span><span>Overlay · Favicon · Splash</span></div>
@@ -345,7 +345,7 @@
             <polygon points="18,24 41,24 60,65 79,24 102,24 67,99 53,99" fill="#0e0b16" />
             <path d="M60 83 L36 32 M60 83 L84 32" stroke="#f4f2f8" stroke-width="4" stroke-linecap="round" />
           </svg>
-          <span class="lockup-word" style="color:#0e0b16;font-size:26px;">VON<b style="color:#7e22ce;">RYX</b></span>
+          <span class="lockup-word" style="color:#0e0b16;font-size:26px;">VON<b id="light-ryx" style="color:#7e22ce;">RYX</b></span>
         </div>
         <div class="lockup-meta"><span>Versão Fundo Claro</span><span>Documentos · Impressão</span></div>
       </div>
@@ -445,7 +445,7 @@
             <img src="../../src-tauri/nsis/header.bmp" alt="Header NSIS 150x57" width="150" />
             <small style="display:block;color:var(--mut);font:600 10px/1.4 var(--mono);margin-top:6px;">header.bmp (150×57)</small>
             <div style="margin-top:16px;display:flex;align-items:center;gap:10px;">
-              <img src="icones/04-roxo-laranja/preview-48.png" alt="ICO 48px" width="44" height="44" style="border-radius:9px;" />
+              <img id="ico-preview-48" src="icones/04-roxo-laranja/preview-48.png" alt="ICO 48px" width="44" height="44" style="border-radius:9px;" />
               <small style="color:var(--mut);font:600 10.5px/1.4 var(--mono);">icon.ico (DIB32 16–64px<br>+ PNG 256px)</small>
             </div>
           </div>
@@ -456,7 +456,7 @@
         <div class="kicker">HUD &amp; Ações Primárias</div>
         <div style="margin-top:14px;">
           <div class="ov-demo">
-            <img src="icones/04-roxo-laranja/preview-24.png" alt="" width="18" height="18" style="border-radius:4px;" />
+            <img id="ov-mini-ico" src="icones/04-roxo-laranja/preview-24.png" alt="" width="18" height="18" style="border-radius:4px;" />
             <span class="fps">144<em>FPS</em></span>
             <span class="sep"></span>
             <span class="kv">1% <b>112</b></span>
@@ -481,6 +481,33 @@
 <div class="toast" id="toast">Copiado!</div>
 
 <script>
+  const THEME_ASSETS = {
+    "purple-orange": {
+      label: "Tema ativo: Roxo & Laranja (Oficial) · Clique para ampliar",
+      brand: "brand-kit/vonryx-brand-kit.jpg",
+      workers: "brand-kit/vonryx-tiny-workers.jpg",
+      freeze: "brand-kit/vonryx-motion-freeze.jpg",
+      brandDesc: "Apresentação comercial em bento-grid com o emblema Obsidian Monolith #04, paleta oficial Violeta-Obsidiana / Roxo Ultravioleta / Laranja Solar, tipografia Chakra Petch + JetBrains Mono, overlay HUD e variações de ícone.",
+      workersDesc: "Mini-engenheiros com capacetes roxos e laranjas em andaimes e guindastes polindo as facetas de obsidiana, soldando o núcleo laser ultravioleta do V e calibrando telemetria 144 FPS sobre hardware gamer.",
+      freezeDesc: "Captura de alta velocidade (1/8000s) congelando fragmentos de obsidiana, fitas líquidas de plasma ultravioleta (#A855F7) e laranja solar (#FF7A18) e curvas holográficas de frametime orbitando o Monolith V.",
+      iconDir: "icones/04-roxo-laranja",
+      lightRyx: "#7e22ce",
+      svg: { l1: "#3a3152", l2: "#776b96", l3: "#1d1430", r1: "#3e2d3b", r2: "#df8947", r3: "#1d1430", b1: "#1c152e", edge: "#ff9842", glow: "#a855f7", core: "#e9d5ff" },
+    },
+    "crimson-cyan": {
+      label: "Tema ativo: Vermelho & Ciano (Clássico) · Clique para ampliar",
+      brand: "brand-kit/vonryx-brand-kit-crimson.jpg",
+      workers: "brand-kit/vonryx-tiny-workers-crimson.jpg",
+      freeze: "brand-kit/vonryx-motion-freeze-crimson.jpg",
+      brandDesc: "Apresentação comercial em bento-grid na paleta clássica Carbono Profundo / Vermelho Carmesim (#FF2D55) / Ciano Elétrico (#22D3EE), tipografia Chakra Petch + JetBrains Mono, overlay HUD e variações de ícone.",
+      workersDesc: "Mini-engenheiros com capacetes carmesim e ciano em andaimes e guindastes polindo as facetas de carbono, soldando o núcleo laser vermelho do V e instalando o chanfro metálico ciano elétrico.",
+      freezeDesc: "Captura de alta velocidade (1/8000s) congelando fragmentos de carbono/obsidiana, fitas líquidas de plasma carmesim (#FF2D55) e ciano elétrico (#22D3EE) e curvas holográficas de frametime orbitando o Monolith V.",
+      iconDir: "icones/04-obsidian-monolith",
+      lightRyx: "#e11d48",
+      svg: { l1: "#343e4c", l2: "#707e90", l3: "#211218", r1: "#2a3946", r2: "#3ec4de", r3: "#211218", b1: "#161b24", edge: "#67e8f9", glow: "#ff2d55", core: "#ffe4e8" },
+    },
+  };
+
   const toast = document.getElementById("toast");
   let tt;
   function showToast(msg) {
@@ -490,11 +517,42 @@
     tt = setTimeout(() => toast.classList.remove("show"), 1800);
   }
 
-  document.querySelectorAll("[data-set-theme]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.documentElement.dataset.theme = btn.dataset.setTheme;
-      document.querySelectorAll("[data-set-theme]").forEach((b) => b.classList.toggle("on", b === btn));
+  function applyTheme(t) {
+    const a = THEME_ASSETS[t] || THEME_ASSETS["purple-orange"];
+    document.documentElement.dataset.theme = t;
+    document.querySelectorAll("[data-set-theme]").forEach((b) => b.classList.toggle("on", b.dataset.setTheme === t));
+    document.getElementById("gallery-theme-label").textContent = a.label;
+
+    const pairs = [
+      ["brand", a.brand, a.brandDesc],
+      ["workers", a.workers, a.workersDesc],
+      ["freeze", a.freeze, a.freezeDesc],
+    ];
+    for (const [key, src, desc] of pairs) {
+      document.getElementById(`img-${key}`).src = src;
+      document.getElementById(`zoom-${key}`).dataset.zoom = src;
+      const dl = document.getElementById(`dl-${key}`);
+      dl.href = src;
+      dl.download = src.split("/").pop();
+      document.getElementById(`desc-${key}`).textContent = desc;
+    }
+
+    document.getElementById("logo-master").src = `${a.iconDir}/master-1024.png`;
+    document.getElementById("ico-preview-48").src = `${a.iconDir}/preview-48.png`;
+    document.getElementById("ov-mini-ico").src = `${a.iconDir}/preview-24.png`;
+    document.getElementById("light-ryx").style.color = a.lightRyx;
+
+    const svg = document.getElementById("logo-svg");
+    Object.entries(a.svg).forEach(([part, color]) => {
+      const el = svg.querySelector(`[data-p="${part}"]`);
+      if (!el) return;
+      if (el.tagName.toLowerCase() === "path") el.setAttribute("stroke", color);
+      else el.setAttribute("fill", color);
     });
+  }
+
+  document.querySelectorAll("[data-set-theme]").forEach((btn) => {
+    btn.addEventListener("click", () => applyTheme(btn.dataset.setTheme));
   });
 
   document.querySelectorAll("[data-copy]").forEach((el) => {
