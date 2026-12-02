@@ -120,3 +120,35 @@ h1 b {
   border-color: rgba(var(--pri-rgb), 0.92) !important;
   box-shadow: 0 22px 54px rgba(0, 0, 0, 0.66), 0 0 0 1.5px rgba(var(--pri-rgb), 0.7), 0 0 34px rgba(var(--pri-rgb), 0.34) !important;
 }
+
+/* Smooth 600ms crossfade utility (same as Brand Kit) */
+.xfade { position: relative; display: block; overflow: hidden; }
+.xfade img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.xfade .layer-alt {
+  position: absolute; inset: 0;
+  opacity: 0; pointer-events: none;
+  transition: opacity var(--lab-ease), transform 0.35s ease;
+}
+.xfade .layer-base { transition: transform 0.35s ease; }
+[data-theme="crimson-cyan"] .xfade .layer-alt { opacity: 1; }
+
+/* Dual-theme live palette chips strip */
+.lab-pal-strip {
+  display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-top: 12px;
+}
+.lab-pal-pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 5px 10px; border-radius: 99px;
+  background: var(--panel); border: 1px solid var(--line);
+  font: 700 10.5px/1 "JetBrains Mono", Consolas, monospace; color: var(--mut);
+  transition: background-color var(--lab-ease), border-color var(--lab-ease), color var(--lab-ease);
+}
+.lab-pal-dot {
+  position: relative; width: 10px; height: 10px; border-radius: 50%; overflow: hidden; flex: none;
+  box-shadow: 0 0 8px rgba(var(--pri-rgb), 0.5);
+}
+.lab-pal-dot i { position: absolute; inset: 0; }
+.lab-pal-dot i.alt { opacity: 0; transition: opacity var(--lab-ease); }
+[data-theme="crimson-cyan"] .lab-pal-dot i.alt { opacity: 1; }
+

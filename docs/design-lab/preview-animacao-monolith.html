@@ -48,12 +48,20 @@
   .splash-row { display: grid; grid-template-columns: 1fr 220px; gap: 16px; }
   @media (max-width: 720px) { .splash-row { grid-template-columns: 1fr; } }
   .splash-stage {
+    position: relative;
     height: 300px; border-radius: 12px; border: 1px solid var(--line);
-    background: linear-gradient(90deg, rgba(255,255,255,0.022) 1px, transparent 1px) 0 0 / 36px 36px, linear-gradient(0deg, rgba(255,255,255,0.022) 1px, transparent 1px) 0 0 / 36px 36px, radial-gradient(460px 260px at 85% 15%, rgba(var(--pri-rgb), 0.18), transparent 68%), radial-gradient(420px 260px at 15% 88%, rgba(var(--sec-rgb), 0.13), transparent 70%), var(--bg-void);
+    background: linear-gradient(90deg, rgba(255,255,255,0.022) 1px, transparent 1px) 0 0 / 36px 36px, linear-gradient(0deg, rgba(255,255,255,0.022) 1px, transparent 1px) 0 0 / 36px 36px, radial-gradient(460px 260px at 85% 15%, rgba(168,85,247,0.18), transparent 68%), radial-gradient(420px 260px at 15% 88%, rgba(255,122,24,0.13), transparent 70%), var(--bg-void);
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
   }
+  .splash-stage::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+    background: radial-gradient(460px 260px at 85% 15%, rgba(255,45,85,0.2), transparent 68%), radial-gradient(420px 260px at 15% 88%, rgba(34,211,238,0.15), transparent 70%);
+    opacity: 0; transition: opacity var(--lab-ease);
+  }
+  [data-theme="crimson-cyan"] .splash-stage::before { opacity: 1; }
+  .splash-stage > * { position: relative; z-index: 1; }
   .static-ref { height: 300px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg-void); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; text-align: center; }
-  .static-ref img { width: 134px; height: 134px; display: block; }
+  .static-ref .xfade { width: 134px; height: 134px; border-radius: 26px; }
   .static-ref small { font: 11px Consolas, monospace; color: var(--mut); text-transform: uppercase; }
   .splash-word { font-weight: 800; font-size: 20px; letter-spacing: 0.36em; padding-left: 0.36em; opacity: 0; transform: translateY(6px); animation: wordIn 0.7s cubic-bezier(0.22,1,0.36,1) 0.95s forwards; }
   .splash-word b { color: var(--pri); text-shadow: 0 0 14px rgba(var(--pri-rgb), 0.72); }
@@ -77,7 +85,9 @@
   .beam-tile { position: relative; width: 118px; height: 118px; border-radius: 28px; display: flex; align-items: center; justify-content: center; isolation: isolate; }
   .beam-halo { position: absolute; inset: -4px; border-radius: 30px; overflow: hidden; filter: blur(11px); opacity: 0.7; z-index: 0; pointer-events: none; }
   .beam-border { position: absolute; inset: 0; border-radius: 28px; overflow: hidden; z-index: 1; pointer-events: none; }
-  .beam-rotator { position: absolute; inset: -55%; background: conic-gradient(from 0deg, rgba(42,33,66,0.88) 0deg, var(--pri) 62deg, var(--pri-tint) 88deg, rgba(42,33,66,0.88) 124deg, rgba(42,33,66,0.88) 180deg, var(--sec) 242deg, var(--sec-tint) 268deg, rgba(42,33,66,0.88) 304deg); animation: spin360 3.6s linear infinite; }
+  .beam-rotator { position: absolute; inset: -55%; background: conic-gradient(from 0deg, rgba(42,33,66,0.88) 0deg, #a855f7 62deg, #e9d5ff 88deg, rgba(42,33,66,0.88) 124deg, rgba(42,33,66,0.88) 180deg, #ff7a18 242deg, #ffd7b5 268deg, rgba(42,33,66,0.88) 304deg); animation: spin360 3.6s linear infinite; }
+  .beam-rotator::after { content: ""; position: absolute; inset: 0; background: conic-gradient(from 0deg, rgba(34,46,70,0.88) 0deg, #ff2d55 62deg, #fecdd3 88deg, rgba(34,46,70,0.88) 124deg, rgba(34,46,70,0.88) 180deg, #22d3ee 242deg, #cffafe 268deg, rgba(34,46,70,0.88) 304deg); opacity: 0; transition: opacity var(--lab-ease); }
+  [data-theme="crimson-cyan"] .beam-rotator::after { opacity: 1; }
   .beam-inner { position: absolute; inset: 2.5px; border-radius: 25.5px; background: linear-gradient(180deg, var(--panel2) 0%, var(--bg2) 48%, var(--bg) 100%); z-index: 2; }
   .beam-slot { position: relative; z-index: 3; }
 </style>
@@ -89,7 +99,7 @@
     <div>
       <div class="kicker">Design Lab · Animações do Monolith V</div>
       <h1>VON<b>RYX</b> — Ignição &amp; Loader 2B</h1>
-      <p class="sub">Versão final arquivada na paleta roxo (#a855f7) + reflexo laranja (#ff7a18).</p>
+      <p class="sub" id="animSub">Paleta ativa: Roxo Ultravioleta (#a855f7) + Laranja Solar (#ff7a18).</p>
     </div>
     <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
       <a class="btn ghost" href="index.html">← Hub</a>
@@ -109,8 +119,11 @@
       <div class="splash-row" id="splashRow">
         <div class="splash-stage" id="splashStage"></div>
         <div class="static-ref">
-          <img id="staticRefImg" src="icones/04-roxo-laranja/preview-256.png" alt="Ícone final" />
-          <small>Ícone estático final</small>
+          <span class="xfade">
+            <img class="layer-base" src="icones/04-roxo-laranja/preview-256.png" alt="Ícone Roxo &amp; Laranja" />
+            <img class="layer-alt" src="icones/04-obsidian-monolith/preview-256.png" alt="Ícone Vermelho &amp; Ciano" />
+          </span>
+          <small id="staticRefLabel">Ícone estático · Roxo &amp; Laranja</small>
         </div>
       </div>
     </div>
@@ -203,9 +216,13 @@ function monolithSVG(size, modeClass, withBadge = false, withOrbit = false) {
   </svg>`;
 }
 function renderSlots() {
-  const c = getMonolithColors();
-  const refImg = document.getElementById("staticRefImg");
-  if (refImg) refImg.src = c.icon;
+  const isCrimson = document.documentElement.dataset.theme === "crimson-cyan";
+  const sub = document.getElementById("animSub");
+  const refLbl = document.getElementById("staticRefLabel");
+  if (sub) sub.textContent = isCrimson
+    ? "Paleta ativa: Vermelho Carmesim (#ff2d55) + Ciano Elétrico (#22d3ee)."
+    : "Paleta ativa: Roxo Ultravioleta (#a855f7) + Laranja Solar (#ff7a18).";
+  if (refLbl) refLbl.textContent = isCrimson ? "Ícone estático · Vermelho & Ciano" : "Ícone estático · Roxo & Laranja";
   document.getElementById("loadingOrbitSlot").innerHTML = monolithSVG(112, "mode-pulse", false, true);
   document.getElementById("loadingBeamSlot").innerHTML  = monolithSVG(92, "mode-pulse", false, false);
 }

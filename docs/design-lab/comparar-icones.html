@@ -74,7 +74,7 @@
     <div>
       <div class="kicker">Design Lab · Arquivo de Ícones</div>
       <h1>VON<b>RYX</b> — Comparador Real de Ícones</h1>
-      <p class="sub">Todas as 7 versões (anterior, 01–05 originais e a versão final escolhida 04 Roxo &amp; Laranja).</p>
+      <p class="sub" id="iconsSub">Todas as 7 versões — destaque sincronizado com o tema ativo (★ Roxo &amp; Laranja).</p>
     </div>
     <div class="controls">
       <a class="pill-btn" href="index.html">← Hub</a>
@@ -189,6 +189,19 @@ renderAll();
 <script src="lab-fx.js"></script>
 <script>
   window.VonryxLab.bindFocus("#heroCards", ".icon-card");
+  function syncIconsTheme(theme) {
+    const cc = theme === "crimson-cyan";
+    selected = cc ? "04" : "★";
+    const sub = document.getElementById("iconsSub");
+    if (sub) {
+      sub.textContent = cc
+        ? "Todas as 7 versões — tema Vermelho & Ciano ativo (destacando 04 Monolith Clássico)."
+        : "Todas as 7 versões — tema ★ Roxo & Laranja ativo (destacando ★ Monolith Final).";
+    }
+    renderAll();
+  }
+  window.addEventListener("vonryx-theme-change", (e) => syncIconsTheme(e.detail.theme));
+  syncIconsTheme(window.VonryxLab.getTheme());
 </script>
 </body>
 </html>

@@ -35,7 +35,13 @@
   input[type="range"] { accent-color: var(--pri); width: 86px; cursor: pointer; }
 
   .game-stage { position: relative; width: 100%; height: 410px; border-radius: 14px; border: 1px solid var(--line-hi); overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,0.65); margin-bottom: 24px; transition: border-color var(--lab-ease); }
-  .scene-dark { background: radial-gradient(ellipse 460px 260px at 72% 38%, rgba(var(--pri-rgb), 0.26), transparent 65%), radial-gradient(ellipse 420px 240px at 26% 68%, rgba(var(--sec-rgb), 0.20), transparent 65%), linear-gradient(180deg, #090b16 0%, #121528 48%, #0a0912 100%); }
+  .scene-dark { background: radial-gradient(ellipse 460px 260px at 72% 38%, rgba(168,85,247,0.26), transparent 65%), radial-gradient(ellipse 420px 240px at 26% 68%, rgba(255,122,24,0.20), transparent 65%), linear-gradient(180deg, #090b16 0%, #121528 48%, #0a0912 100%); }
+  .scene-dark::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+    background: radial-gradient(ellipse 460px 260px at 72% 38%, rgba(255,45,85,0.28), transparent 65%), radial-gradient(ellipse 420px 240px at 26% 68%, rgba(34,211,238,0.22), transparent 65%), linear-gradient(180deg, #070b14 0%, #101626 48%, #070910 100%);
+    opacity: 0; transition: opacity var(--lab-ease);
+  }
+  [data-theme="crimson-cyan"] .scene-dark::before { opacity: 1; }
   .scene-bright { background: radial-gradient(ellipse 520px 220px at 30% 20%, rgba(255,255,255,0.92), transparent 65%), linear-gradient(180deg, #9cc4e8 0%, #dbeafe 46%, #cbd5e1 47%, #e2e8f0 100%); }
   .scene-vivid { background: radial-gradient(ellipse 480px 280px at 64% 34%, rgba(251,146,60,0.72), transparent 62%), linear-gradient(180deg, #31153a 0%, #862e3c 44%, #1a241c 46%, #0c1410 100%); }
   .game-grid-floor { position: absolute; inset: 48% 0 0 0; background: linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px) 0 0 / 54px 54px, linear-gradient(0deg, rgba(255,255,255,0.05) 1px, transparent 1px) 0 0 / 54px 54px; transform: perspective(360px) rotateX(62deg); transform-origin: top center; opacity: 0.45; pointer-events: none; }
@@ -131,7 +137,7 @@
     <div>
       <div class="kicker">Design Lab · Overlays</div>
       <h1>VON<b>RYX</b> — Laboratório dos 5 Overlays</h1>
-      <p class="sub">Todos os 5 estilos implementados e selecionáveis nos Ajustes do app (atalhos: Alt+Shift+O e Alt+Shift+P).</p>
+      <p class="sub" id="ovSub">Todos os 5 estilos na paleta ativa (★ Roxo &amp; Laranja) · Atalhos no app: Alt+Shift+O e Alt+Shift+P.</p>
     </div>
     <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
       <a class="pill-btn" href="index.html">← Hub</a>
@@ -245,7 +251,16 @@ setInterval(() => {
   }
   renderOverlay();
 }, 550);
-window.addEventListener("vonryx-theme-change", renderOverlay);
+function syncOvSub() {
+  const sub = document.getElementById("ovSub");
+  if (!sub) return;
+  const cc = document.documentElement.dataset.theme === "crimson-cyan";
+  sub.textContent = cc
+    ? "Todos os 5 estilos na paleta Vermelho & Ciano (Clássico) · Atalhos no app: Alt+Shift+O e Alt+Shift+P."
+    : "Todos os 5 estilos na paleta ★ Roxo & Laranja (Oficial) · Atalhos no app: Alt+Shift+O e Alt+Shift+P.";
+}
+window.addEventListener("vonryx-theme-change", () => { syncOvSub(); renderOverlay(); });
+syncOvSub();
 renderCatalog(); renderOverlay();
 window.VonryxLab.bindFocus("#catalog", ".cat-card");
 </script>
