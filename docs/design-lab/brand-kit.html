@@ -171,7 +171,7 @@
   .lockup-meta { display: flex; justify-content: space-between; font: 600 11px/1 var(--mono); color: var(--mut); }
 
   /* Palette */
-  .swatch-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  .swatch-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
   @media (max-width: 900px) { .swatch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .swatch {
     border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--panel);
@@ -356,50 +356,9 @@
   <section>
     <div class="sec-head">
       <h2>03 · Paleta de Cores (Clique para copiar HEX)</h2>
-      <span>Tema Oficial Roxo &amp; Laranja + Tema Clássico Vermelho &amp; Ciano</span>
+      <span id="palette-theme-label">Paleta Oficial · Roxo &amp; Laranja</span>
     </div>
-    <div class="swatch-grid">
-      <button class="swatch" data-copy="#07050C">
-        <div class="swatch-chip" style="background:#07050C;border-bottom:1px solid #2a2142;"></div>
-        <div class="swatch-body"><b>Obsidian Void</b><code>#07050C</code><small>Fundo principal</small></div>
-      </button>
-      <button class="swatch" data-copy="#141022">
-        <div class="swatch-chip" style="background:#141022;border-bottom:1px solid #2a2142;"></div>
-        <div class="swatch-body"><b>Obsidian Panel</b><code>#141022</code><small>Cards e superfícies</small></div>
-      </button>
-      <button class="swatch" data-copy="#A855F7">
-        <div class="swatch-chip" style="background:linear-gradient(135deg,#A855F7,#C084FC);"></div>
-        <div class="swatch-body"><b>Ultraviolet Core ★</b><code>#A855F7</code><small>Primária oficial</small></div>
-      </button>
-      <button class="swatch" data-copy="#FF7A18">
-        <div class="swatch-chip" style="background:linear-gradient(135deg,#FF7A18,#FF9842);"></div>
-        <div class="swatch-body"><b>Solar Orange ★</b><code>#FF7A18</code><small>Secundária / destaque</small></div>
-      </button>
-      <button class="swatch" data-copy="#22C55E">
-        <div class="swatch-chip" style="background:#22C55E;"></div>
-        <div class="swatch-body"><b>Optimal Green</b><code>#22C55E</code><small>Status OK / ganhos</small></div>
-      </button>
-      <button class="swatch" data-copy="#F2EFFA">
-        <div class="swatch-chip" style="background:#F2EFFA;"></div>
-        <div class="swatch-body"><b>Ice Lavender</b><code>#F2EFFA</code><small>Texto principal</small></div>
-      </button>
-      <button class="swatch" data-copy="#9A91B3">
-        <div class="swatch-chip" style="background:#9A91B3;"></div>
-        <div class="swatch-body"><b>Muted Slate</b><code>#9A91B3</code><small>Rótulos e subtítulos</small></div>
-      </button>
-      <button class="swatch" data-copy="#2A2142">
-        <div class="swatch-chip" style="background:#2A2142;"></div>
-        <div class="swatch-body"><b>Hairline Violet</b><code>#2A2142</code><small>Bordas e divisórias</small></div>
-      </button>
-      <button class="swatch" data-copy="#FF2D55">
-        <div class="swatch-chip" style="background:#FF2D55;"></div>
-        <div class="swatch-body"><b>Crimson Laser</b><code>#FF2D55</code><small>Tema clássico (primária)</small></div>
-      </button>
-      <button class="swatch" data-copy="#22D3EE">
-        <div class="swatch-chip" style="background:#22D3EE;"></div>
-        <div class="swatch-body"><b>Electric Cyan</b><code>#22D3EE</code><small>Tema clássico (secundária)</small></div>
-      </button>
-    </div>
+    <div class="swatch-grid" id="swatch-grid"></div>
   </section>
 
   <!-- 4. TYPOGRAPHY -->
@@ -438,12 +397,12 @@
         <div class="kicker">Ativos NSIS (v0.2.2)</div>
         <div class="installer-preview" style="margin-top:14px;">
           <div>
-            <img src="../../src-tauri/nsis/sidebar.bmp" alt="Sidebar NSIS 164x314" width="132" />
-            <small style="display:block;color:var(--mut);font:600 10px/1.4 var(--mono);margin-top:6px;">sidebar.bmp (164×314)</small>
+            <img id="nsis-sidebar-img" src="../../src-tauri/nsis/sidebar.bmp" alt="Sidebar NSIS 164x314" width="132" />
+            <small style="display:block;color:var(--mut);font:600 10px/1.4 var(--mono);margin-top:6px;">sidebar (164×314)</small>
           </div>
           <div>
-            <img src="../../src-tauri/nsis/header.bmp" alt="Header NSIS 150x57" width="150" />
-            <small style="display:block;color:var(--mut);font:600 10px/1.4 var(--mono);margin-top:6px;">header.bmp (150×57)</small>
+            <img id="nsis-header-img" src="../../src-tauri/nsis/header.bmp" alt="Header NSIS 150x57" width="150" />
+            <small style="display:block;color:var(--mut);font:600 10px/1.4 var(--mono);margin-top:6px;">header (150×57)</small>
             <div style="margin-top:16px;display:flex;align-items:center;gap:10px;">
               <img id="ico-preview-48" src="icones/04-roxo-laranja/preview-48.png" alt="ICO 48px" width="44" height="44" style="border-radius:9px;" />
               <small style="color:var(--mut);font:600 10.5px/1.4 var(--mono);">icon.ico (DIB32 16–64px<br>+ PNG 256px)</small>
@@ -484,6 +443,7 @@
   const THEME_ASSETS = {
     "purple-orange": {
       label: "Tema ativo: Roxo & Laranja (Oficial) · Clique para ampliar",
+      paletteLabel: "Paleta Oficial · Roxo & Laranja",
       brand: "brand-kit/vonryx-brand-kit.jpg",
       workers: "brand-kit/vonryx-tiny-workers.jpg",
       freeze: "brand-kit/vonryx-motion-freeze.jpg",
@@ -491,20 +451,45 @@
       workersDesc: "Mini-engenheiros com capacetes roxos e laranjas em andaimes e guindastes polindo as facetas de obsidiana, soldando o núcleo laser ultravioleta do V e calibrando telemetria 144 FPS sobre hardware gamer.",
       freezeDesc: "Captura de alta velocidade (1/8000s) congelando fragmentos de obsidiana, fitas líquidas de plasma ultravioleta (#A855F7) e laranja solar (#FF7A18) e curvas holográficas de frametime orbitando o Monolith V.",
       iconDir: "icones/04-roxo-laranja",
+      nsisSidebar: "../../src-tauri/nsis/sidebar.bmp",
+      nsisHeader: "../../src-tauri/nsis/header.bmp",
       lightRyx: "#7e22ce",
       svg: { l1: "#3a3152", l2: "#776b96", l3: "#1d1430", r1: "#3e2d3b", r2: "#df8947", r3: "#1d1430", b1: "#1c152e", edge: "#ff9842", glow: "#a855f7", core: "#e9d5ff" },
+      swatches: [
+        { name: "Obsidian Void", hex: "#07050C", role: "Fundo principal", bg: "#07050C", border: "#2a2142" },
+        { name: "Obsidian Panel", hex: "#141022", role: "Cards e superfícies", bg: "#141022", border: "#2a2142" },
+        { name: "Ultraviolet Core ★", hex: "#A855F7", role: "Primária oficial", bg: "linear-gradient(135deg,#A855F7,#C084FC)" },
+        { name: "Solar Orange ★", hex: "#FF7A18", role: "Secundária / destaque", bg: "linear-gradient(135deg,#FF7A18,#FF9842)" },
+        { name: "Optimal Green", hex: "#22C55E", role: "Status OK / ganhos", bg: "#22C55E" },
+        { name: "Ice Lavender", hex: "#F2EFFA", role: "Texto principal", bg: "#F2EFFA" },
+        { name: "Muted Slate", hex: "#9A91B3", role: "Rótulos e subtítulos", bg: "#9A91B3" },
+        { name: "Hairline Violet", hex: "#2A2142", role: "Bordas e divisórias", bg: "#2A2142" },
+      ],
     },
     "crimson-cyan": {
       label: "Tema ativo: Vermelho & Ciano (Clássico) · Clique para ampliar",
+      paletteLabel: "Paleta Clássica · Vermelho & Ciano",
       brand: "brand-kit/vonryx-brand-kit-crimson.jpg",
       workers: "brand-kit/vonryx-tiny-workers-crimson.jpg",
       freeze: "brand-kit/vonryx-motion-freeze-crimson.jpg",
-      brandDesc: "Apresentação comercial em bento-grid na paleta clássica Carbono Profundo / Vermelho Carmesim (#FF2D55) / Ciano Elétrico (#22D3EE), tipografia Chakra Petch + JetBrains Mono, overlay HUD e variações de ícone.",
+      brandDesc: "Apresentação comercial em bento-grid 1:1 na paleta clássica Carbono Profundo / Vermelho Carmesim (#FF2D55) / Ciano Elétrico (#22D3EE), tipografia Chakra Petch + JetBrains Mono, overlay HUD e variações de ícone.",
       workersDesc: "Mini-engenheiros com capacetes carmesim e ciano em andaimes e guindastes polindo as facetas de carbono, soldando o núcleo laser vermelho do V e instalando o chanfro metálico ciano elétrico.",
       freezeDesc: "Captura de alta velocidade (1/8000s) congelando fragmentos de carbono/obsidiana, fitas líquidas de plasma carmesim (#FF2D55) e ciano elétrico (#22D3EE) e curvas holográficas de frametime orbitando o Monolith V.",
       iconDir: "icones/04-obsidian-monolith",
+      nsisSidebar: "brand-kit/sidebar-crimson.png",
+      nsisHeader: "brand-kit/header-crimson.png",
       lightRyx: "#e11d48",
       svg: { l1: "#343e4c", l2: "#707e90", l3: "#211218", r1: "#2a3946", r2: "#3ec4de", r3: "#211218", b1: "#161b24", edge: "#67e8f9", glow: "#ff2d55", core: "#ffe4e8" },
+      swatches: [
+        { name: "Carbon Void", hex: "#06070C", role: "Fundo principal", bg: "#06070C", border: "#222e46" },
+        { name: "Carbon Panel", hex: "#0F1420", role: "Cards e superfícies", bg: "#0F1420", border: "#222e46" },
+        { name: "Crimson Laser ★", hex: "#FF2D55", role: "Primária clássica", bg: "linear-gradient(135deg,#FF2D55,#FB7185)" },
+        { name: "Electric Cyan ★", hex: "#22D3EE", role: "Secundária / destaque", bg: "linear-gradient(135deg,#22D3EE,#67E8F9)" },
+        { name: "Optimal Green", hex: "#22C55E", role: "Status OK / ganhos", bg: "#22C55E" },
+        { name: "Ice Slate", hex: "#F1F5F9", role: "Texto principal", bg: "#F1F5F9" },
+        { name: "Muted Steel", hex: "#8E9CB2", role: "Rótulos e subtítulos", bg: "#8E9CB2" },
+        { name: "Hairline Slate", hex: "#222E46", role: "Bordas e divisórias", bg: "#222E46" },
+      ],
     },
   };
 
@@ -517,11 +502,28 @@
     tt = setTimeout(() => toast.classList.remove("show"), 1800);
   }
 
+  function renderSwatches(list) {
+    const grid = document.getElementById("swatch-grid");
+    grid.innerHTML = list.map((s) => `
+      <button class="swatch" data-copy="${s.hex}">
+        <div class="swatch-chip" style="background:${s.bg};${s.border ? `border-bottom:1px solid ${s.border};` : ""}"></div>
+        <div class="swatch-body"><b>${s.name}</b><code>${s.hex}</code><small>${s.role}</small></div>
+      </button>
+    `).join("");
+    grid.querySelectorAll("[data-copy]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const val = el.dataset.copy;
+        navigator.clipboard?.writeText(val).then(() => showToast(`Cor ${val} copiada!`)).catch(() => showToast(val));
+      });
+    });
+  }
+
   function applyTheme(t) {
     const a = THEME_ASSETS[t] || THEME_ASSETS["purple-orange"];
     document.documentElement.dataset.theme = t;
     document.querySelectorAll("[data-set-theme]").forEach((b) => b.classList.toggle("on", b.dataset.setTheme === t));
     document.getElementById("gallery-theme-label").textContent = a.label;
+    document.getElementById("palette-theme-label").textContent = a.paletteLabel;
 
     const pairs = [
       ["brand", a.brand, a.brandDesc],
@@ -540,6 +542,8 @@
     document.getElementById("logo-master").src = `${a.iconDir}/master-1024.png`;
     document.getElementById("ico-preview-48").src = `${a.iconDir}/preview-48.png`;
     document.getElementById("ov-mini-ico").src = `${a.iconDir}/preview-24.png`;
+    document.getElementById("nsis-sidebar-img").src = a.nsisSidebar;
+    document.getElementById("nsis-header-img").src = a.nsisHeader;
     document.getElementById("light-ryx").style.color = a.lightRyx;
 
     const svg = document.getElementById("logo-svg");
@@ -549,18 +553,15 @@
       if (el.tagName.toLowerCase() === "path") el.setAttribute("stroke", color);
       else el.setAttribute("fill", color);
     });
+
+    renderSwatches(a.swatches);
   }
 
   document.querySelectorAll("[data-set-theme]").forEach((btn) => {
     btn.addEventListener("click", () => applyTheme(btn.dataset.setTheme));
   });
 
-  document.querySelectorAll("[data-copy]").forEach((el) => {
-    el.addEventListener("click", () => {
-      const val = el.dataset.copy;
-      navigator.clipboard?.writeText(val).then(() => showToast(`Cor ${val} copiada!`)).catch(() => showToast(val));
-    });
-  });
+  applyTheme("purple-orange");
 
   const lb = document.getElementById("lightbox");
   const lbImg = lb.querySelector("img");
