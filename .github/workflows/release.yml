@@ -25,6 +25,26 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Extract release notes from CHANGELOG.md
+        id: notes
+        shell: pwsh
+        run: |
+          $pkg = Get-Content -Raw 'src-tauri/tauri.conf.json' | ConvertFrom-Json
+          $ver = [regex]::Escape($pkg.version)
+          $body = "VONRYX v$($pkg.version) — consulte o CHANGELOG.md para os detalhes desta versão."
+          if (Test-Path 'CHANGELOG.md') {
+            $md = Get-Content -Raw 'CHANGELOG.md'
+            $pattern = "(?ms)^## \[$ver\][^\r\n]*\r?\n(.*?)(?=^## \[|\z)"
+            if ($md -match $pattern) {
+              $extracted = $Matches[1].Trim()
+              if ($extracted) { $body = $extracted }
+            }
+          }
+          $eof = "VONRYX_EOF_$([guid]::NewGuid().ToString('N'))"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "body<<$eof"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value $body
+          Add-Content -Path $env:GITHUB_OUTPUT -Value $eof
+
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -56,7 +76,7 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: 'VONRYX v__VERSION__'
-          releaseBody: 'Consulte as novidades desta versão. Usuários com VONRYX instalado recebem a atualização automaticamente.'
+          releaseBody: ${{ steps.notes.outputs.body }}
           # Cria como rascunho (draft) para você revisar antes de publicar — zero risco de release acidental
           releaseDraft: true
           prerelease: false
