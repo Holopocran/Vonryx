@@ -176,7 +176,14 @@ pnpm tauri build
 ---
 
 ## Documentação Adicional
-- [**Changelog (v0.2.0 / v0.1.0)**](CHANGELOG.md)
+- [**Changelog (v0.2.2 / v0.2.1 / v0.2.0 / v0.1.0)**](CHANGELOG.md)
 - [**Arquitetura Técnica Completa**](docs/ARQUITETURA.md)
 - [**Histórico Consolidado, Decisões e Roadmap**](docs/HISTORICO_E_DECISOES.md)
 - [**Design Lab (Ícones, Animações e Overlays)**](docs/design-lab/index.html)
+- [**Segurança, Privacidade & Política de Assinatura**](SECURITY.md)
+
+---
+
+## Licença & Privacidade
+- Distribuído sob a licença [**MIT**](LICENSE) (código aberto, aprovado pela OSI). Inclui [Intel PresentMon](src-tauri/binaries/PRESENTMON_LICENSE.txt) (licença MIT).
+- **Zero telemetria externa:** todos os diagnósticos, backups e sessões ficam 100% locais em `%LOCALAPPDATA%\VONRYX\`. Consulte [SECURITY.md](SECURITY.md) para detalhes da política de privacidade e assinatura de código.
