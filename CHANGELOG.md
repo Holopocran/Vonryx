@@ -2,6 +2,15 @@
 
 Todas as mudanças relevantes de cada versão do **VONRYX**.
 
+## [0.2.1] - 2026-12-02
+
+### Melhorias
+- **Atualização 100% automática e silenciosa:** o VONRYX agora aplica atualizações verificadas (Ed25519) automaticamente em segundo plano (`installMode: "quiet"` `/S /UPDATE /R`) e reinicia sozinho sem exigir clique.
+- **Proteção durante partidas:** se uma atualização chegar enquanto um jogo estiver sendo medido, a instalação aguarda o encerramento da sessão e aplica automaticamente logo após salvar os dados de FPS.
+- **Feedback visual na barra de título e em Ajustes:** exibe o aviso *"Aplicando atualização vX.Y.Z automaticamente…"* durante o processo.
+
+---
+
 ## [0.2.0] - 2026-12-01
 
 ### Novidades

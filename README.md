@@ -2,7 +2,7 @@
 
 > **Diagnóstico de PC, Telemetria de FPS In-Game, Overlay Anti-Cheat Safe, Otimizador 1-Clique (Windows + Jogos), Auto-Update Assinado e Gerador de Showcase Interativo.**
 
-Versão atual: **`0.2.0`** · Plataforma: **Windows 10/11 (x64)** · Stack: **Tauri 2 (Rust 2024) + React 19 + TypeScript + Vite 8 + Intel PresentMon 2.6.0**
+Versão atual: **`0.2.1`** · Plataforma: **Windows 10/11 (x64)** · Stack: **Tauri 2 (Rust 2024) + React 19 + TypeScript + Vite 8 + Intel PresentMon 2.6.0**
 
 <p align="center">
   <img src="docs/design-lab/icones/04-roxo-laranja/master-1024.png" alt="Ícone Oficial VONRYX — Obsidian Monolith #04 (Roxo & Laranja)" width="180" />
@@ -73,7 +73,7 @@ Versão atual: **`0.2.0`** · Plataforma: **Windows 10/11 (x64)** · Stack: **Ta
 
 ### 7. Atualizações Automáticas com Assinatura Ed25519
 - Integração nativa com **`tauri-plugin-updater`** apontando para **GitHub Releases** (`latest.json`) com verificação criptográfica **Ed25519**.
-- Checa silenciosamente em segundo plano (**máx. 1 vez a cada 6 horas**, nunca durante jogos), baixa a nova versão automaticamente e exibe aviso discreto com o botão **Reiniciar e atualizar** (além de botão manual **Verificar agora** em **Ajustes**).
+- Checa silenciosamente em segundo plano (**máx. 1 vez a cada 6 horas**, nunca durante jogos), baixa, valida a assinatura Ed25519 e **aplica automaticamente** (`installMode: "quiet"`) reiniciando o VONRYX sozinho — ou aguarda o fim da captura se houver jogo aberto.
 - Pipeline automatizado em [`.github/workflows/release.yml`](.github/workflows/release.yml): só dispara em tags semver (`v*.*.*`), extrai as notas automaticamente do [`CHANGELOG.md`](CHANGELOG.md), compila/assina o instalador NSIS e publica como rascunho.
 
 ---

@@ -334,6 +334,7 @@ async fn stop_capture(app: AppHandle, state: State<'_, AppState>) -> Result<Opti
     let res = blocking(move || capture::stop_manual(&cap).transpose()).await;
     let st = state.capture.lock().unwrap().status();
     state.overlay.apply_config(&app, st.active.then_some(st.pid));
+    state.updater.try_install_deferred(&app, &state.capture);
     res
 }
 
@@ -666,6 +667,8 @@ pub fn run() {
                 .build(app)?;
 
             overlay::init(app.handle(), ov_setup, cap_ov);
+            let upd_post_game = upd_setup.clone();
+            let cap_post_game = cap_upd.clone();
             upd_setup.spawn_startup_check(app.handle().clone(), cap_upd);
 
             // Detecta os jogos uma vez, busca metadados faltantes em segundo plano e inicia o monitor
@@ -696,6 +699,7 @@ pub fn run() {
                         Ok(s) => h2.emit("session-saved", s),
                         Err(e) => h2.emit("session-error", e),
                     };
+                    upd_post_game.try_install_deferred(&h2, &cap_post_game);
                 },
             );
             Ok(())

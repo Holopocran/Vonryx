@@ -424,9 +424,11 @@ export default function App() {
       setUpd(st);
       if (st.state === "up_to_date") {
         notify(`VONRYX v${st.current_version} já está na versão mais recente`);
+      } else if (st.state === "installing" && st.version) {
+        notify(`Atualização v${st.version} baixada — aplicando automaticamente…`);
       } else if (st.state === "ready" && st.version) {
         setUpdDismissed(false);
-        notify(`Atualização v${st.version} baixada e pronta — reinicie para instalar`);
+        notify(`Atualização v${st.version} baixada — será aplicada automaticamente ao fechar o jogo`);
       } else if (st.state === "error" && st.error) {
         notify(st.error, true);
       }
@@ -500,18 +502,29 @@ export default function App() {
           </div>
         </aside>
         <main ref={mainRef}>
+          {upd?.state === "installing" && (
+            <div className="upd-banner">
+              <div className="upd-banner-info">
+                <span className="upd-dot" />
+                <div>
+                  <b>Aplicando atualização v{upd.version} automaticamente…</b>
+                  <small>O VONRYX vai instalar em segundo plano e reiniciar sozinho em instantes.</small>
+                </div>
+              </div>
+            </div>
+          )}
           {upd?.state === "ready" && !updDismissed && (
             <div className="upd-banner">
               <div className="upd-banner-info">
                 <span className="upd-dot" />
                 <div>
-                  <b>Atualização v{upd.version} baixada e pronta para instalar</b>
-                  <small>Reinicie o VONRYX para concluir a instalação em poucos segundos.</small>
+                  <b>Atualização v{upd.version} baixada — aguardando fim da captura</b>
+                  <small>Será aplicada automaticamente assim que você fechar o jogo (ou clique para reiniciar agora).</small>
                 </div>
               </div>
               <div className="row" style={{ gap: 8 }}>
                 <button className="btn ghost sm" onClick={() => setUpdDismissed(true)}>Depois</button>
-                <button className="btn primary sm" onClick={installUpdate}>Reiniciar e atualizar</button>
+                <button className="btn primary sm" onClick={installUpdate}>Reiniciar agora</button>
               </div>
             </div>
           )}
@@ -618,7 +631,7 @@ function Titlebar({
       <div className="tb-brand hover-trigger" data-tauri-drag-region>
         <MonolithMark size={22} mode={markMode} className="tb-mark" />
         <span className="tb-name" data-tauri-drag-region>VON<b>RYX</b></span>
-        <span className="tb-ver" data-tauri-drag-region>v{upd?.current_version ?? "0.1.0"}</span>
+        <span className="tb-ver" data-tauri-drag-region title="Atualização automática silenciosa ativa">v{upd?.current_version ?? "0.2.1"}</span>
       </div>
 
       <div className="tb-drag" data-tauri-drag-region />
@@ -629,10 +642,16 @@ function Titlebar({
           <span>Baixando v{upd.version} · {upd.pct}%</span>
         </button>
       )}
-      {upd?.state === "ready" && (
-        <button className="tb-pill upd ready" onClick={onUpdateClick} title="Clique para reiniciar e instalar">
+      {upd?.state === "installing" && (
+        <button className="tb-pill upd ready" onClick={onUpdateClick} title="Aplicando atualização automaticamente">
           <i />
-          <span>v{upd.version} pronta · Reiniciar</span>
+          <span>Atualizando para v{upd.version}…</span>
+        </button>
+      )}
+      {upd?.state === "ready" && (
+        <button className="tb-pill upd ready" onClick={onUpdateClick} title="Será aplicada ao encerrar o jogo">
+          <i />
+          <span>v{upd.version} pronta</span>
         </button>
       )}
 
@@ -2365,7 +2384,7 @@ function Ajustes({
             <div className="kicker" style={{ marginBottom: 4 }}>Atualizações automáticas · Assinatura Ed25519</div>
             <h2 className="ov-sec-title">Versão do VONRYX</h2>
           </div>
-          <span className="tag">v{upd?.current_version ?? "0.1.0"}</span>
+          <span className="tag">v{upd?.current_version ?? "0.2.1"}</span>
         </div>
 
         <div className="upd-status-row">
@@ -2373,18 +2392,20 @@ function Ajustes({
             <b>
               {upd?.state === "checking" && "Verificando novas versões…"}
               {upd?.state === "downloading" && `Baixando v${upd.version} em segundo plano (${upd.pct}%)…`}
-              {upd?.state === "ready" && `Nova versão v${upd.version} pronta para instalar`}
-              {upd?.state === "installing" && "Instalando atualização e reiniciando…"}
+              {upd?.state === "ready" && `Nova versão v${upd.version} pronta (aguardando fim do jogo)`}
+              {upd?.state === "installing" && `Aplicando v${upd.version} automaticamente e reiniciando…`}
               {upd?.state === "up_to_date" && "Você está usando a versão mais recente"}
               {upd?.state === "error" && "Não foi possível verificar agora"}
-              {(!upd || upd.state === "idle") && "Atualização automática ativada"}
+              {(!upd || upd.state === "idle") && "Atualização automática silenciosa ativa"}
             </b>
             <small>
               {upd?.state === "error" && upd.error
                 ? upd.error
-                : upd?.state === "ready"
-                  ? "Download verificado criptograficamente. Clique em reiniciar quando terminar o que está fazendo."
-                  : "Verifica silenciosamente no máximo 1 vez a cada 6h (nunca durante jogos) e baixa em segundo plano."}
+                : upd?.state === "installing"
+                  ? "Assinatura Ed25519 verificada. O VONRYX vai instalar silenciosamente e reabrir sozinho."
+                  : upd?.state === "ready"
+                    ? "Será aplicada automaticamente assim que a captura atual terminar."
+                    : "Verifica silenciosamente (máx. 1 vez a cada 6h, nunca durante jogos), baixa e aplica sozinho."}
             </small>
             {upd?.last_checked && (
               <small style={{ display: "block", marginTop: 4, opacity: 0.72 }}>

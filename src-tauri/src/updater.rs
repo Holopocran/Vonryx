@@ -4,8 +4,9 @@
 //! 1. Ao abrir o app (após 6s), verifica em segundo plano se já passaram >= 6h desde a última checagem
 //!    e se não há captura ativa de jogo (evita spam no GitHub e nunca interfere em gameplay).
 //! 2. Se houver nova versão, baixa automaticamente em segundo plano (validando assinatura Ed25519).
-//! 3. Ao terminar o download, muda o estado para `ready` e avisa a interface para pedir ao usuário
-//!    apenas clicar em **"Reiniciar e atualizar"**.
+//! 3. Assim que o download termina — se nenhum jogo estiver sendo medido — aplica a atualização
+//!    automaticamente (NSIS silencioso `/S /UPDATE /R`) e reinicia o VONRYX sozinho.
+//!    Se houver uma partida em andamento, aguarda o encerramento da captura para aplicar sem atrapalhar.
 
 use crate::{capture, store};
 use serde::Serialize;
@@ -129,7 +130,7 @@ impl UpdaterManager {
 
         let result = self.run_check_and_download(app, force).await;
 
-        {
+        let should_auto_install = {
             let mut g = self.inner.lock().unwrap();
             g.busy = false;
             if let Err(err_msg) = result {
@@ -142,10 +143,59 @@ impl UpdaterManager {
                     g.status.state = "idle".to_string();
                     g.status.error = None;
                 }
+                false
+            } else if g.pending.is_some() && !cap.lock().unwrap().status().active {
+                g.status.state = "installing".to_string();
+                true
+            } else {
+                false
             }
-        }
+        };
         self.emit_status(app);
-        self.status()
+        let st = self.status();
+        if should_auto_install {
+            self.spawn_auto_install(app.clone(), cap.clone());
+        }
+        st
+    }
+
+    /// Dispara a instalação silenciosa automática após um breve atraso (1,5s) para a UI exibir o aviso.
+    /// Se uma captura de jogo começar nesse intervalo, adia para o final da sessão.
+    fn spawn_auto_install(&self, app: AppHandle, cap: capture::Shared) {
+        let mgr = self.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(1500));
+            if cap.lock().unwrap().status().active {
+                let mut g = mgr.inner.lock().unwrap();
+                if g.pending.is_some() {
+                    g.status.state = "ready".to_string();
+                }
+                drop(g);
+                mgr.emit_status(&app);
+                return;
+            }
+            let _ = mgr.install_and_restart(&app, &cap);
+        });
+    }
+
+    /// Se houver atualização adiada durante uma captura de jogo, aplica automaticamente assim que a captura encerrar.
+    pub fn try_install_deferred(&self, app: &AppHandle, cap: &capture::Shared) {
+        if cap.lock().unwrap().status().active {
+            return;
+        }
+        let should_install = {
+            let mut g = self.inner.lock().unwrap();
+            if g.pending.is_some() && g.status.state == "ready" {
+                g.status.state = "installing".to_string();
+                true
+            } else {
+                false
+            }
+        };
+        if should_install {
+            self.emit_status(app);
+            self.spawn_auto_install(app.clone(), cap.clone());
+        }
     }
 
     async fn run_check_and_download(&self, app: &AppHandle, force: bool) -> Result<(), String> {
