@@ -1,6 +1,6 @@
 # VONRYX — Histórico Consolidado, Decisões e Encerramento
 
-Este documento consolida **todo o trabalho realizado nos dois editores/terminais** durante a criação do **VONRYX v0.1.0**, incluindo a origem do projeto, cada pedido do usuário, decisões técnicas, correções de bugs reais e próximos passos para futuras versões.
+Este documento consolida **todo o trabalho realizado durante a criação e evolução do VONRYX (`v0.1.0` → `v0.2.0`)**, incluindo a origem do projeto, cada pedido do usuário, decisões técnicas, correções de bugs reais em campo e próximos passos.
 
 ---
 
@@ -52,23 +52,36 @@ A partir desse protótipo web, o projeto foi estruturado como um aplicativo desk
 5. **App abrindo invisível só no Gerenciador de Tarefas:** colisão do WebView2 quando uma instância elevada já estava na bandeja → resolvido com `single_instance.rs` + SDDL permitindo sinalização cross-elevation.
 6. **Leitura falsa de 10–20 FPS no overlay (Delta Force):** estouro do buffer ETW do PresentMon 2.6.0 com polling rate alto de mouse → corrigido com `--no_track_input --set_circular_buffer_size 16384` e filtro de pausas Alt+Tab.
 7. **Detalhe do jogo abrindo rolado + botão Voltar do mouse falhando:** corrigido com reset/restauração de `mainRef.current.scrollTop` + `history.pushState`/`popstate` + `mouseup` (`button 3/4`) com guarda de deduplicação de 30 ms.
+8. **Câmera lenta em *The Witcher 3* em iGPU Intel UHD 770 (`v0.2.0`):** ativar `FSRFramegen=1`, `AMDAntiLag=1` e elevar `GrassDensity` para `4500` numa iGPU de 2 GB VRAM derrubava o frame pacing para câmera lenta → resolvido com detecção de iGPU/baixa VRAM (`HwProfile::is_integrated_or_low_end`), desativação de FrameGen/Anti-Lag incompatíveis, correção de `[Engine] LimitFPS`, enum oficial `[PostProcess] AAMode` (`5=FSR2 / 6=DLSS / 7=XeSS`) e sugestão de escala para **720p/900p** (subindo a gameplay real no PC de teste de ~14–16 FPS para ~27–39,5 FPS).
+9. **Overlay preso na tela e "overlay fantasma" (`v0.2.0`):** `144 FPS · PRÉVIA` ficava sobreposto ao `60 FPS` real e o overlay não sumia ao desativar → resolvido impedindo renderização de `sim` fora do modo prévia, trocando `filter: drop-shadow` por `text-shadow` / `opacity` (sem rastro no DirectComposition transparente do WebView2) e forçando `ShowWindow(SW_HIDE)`.
+10. **Overlay sem FPS e sessão salva com `0 FPS` no modo standalone sem Admin (`v0.2.0`):** o PresentMon 2.6.0 abre `--output_file` com lock exclusivo (`ERROR_SHARING_VIOLATION`), bloqueando tanto o `SharedCsvTail` do overlay quanto o parser final e deixando `presentmon.exe` órfão → resolvido com helper PowerShell elevado que roda `--output_stdout`, grava o CSV com `FileShare.ReadWrite | Delete` (flush a cada 250ms) e encerra o PresentMon limpo via arquivos `.stop` / `.done`.
+11. **Picos de tela de carregamento (439,9 FPS) inflando média e máxima (`v0.2.0`):** 8 segundos de loading no Witcher 3 geravam 40% dos quadros da sessão inteira → resolvido com filtro por mediana + teto/piso de outliers (`gameplay_stats_from_timeline`), exibindo **FPS médio / mínimo / máximo in-game** e alternância **Só in-game / Sessão completa** no gráfico.
 
 ---
 
-## 5. Estado Final de Encerramento (v0.1.0)
+## 5. Entregas do Ciclo `v0.2.0` (01/12/2026)
 
-- **Pasta oficial do projeto:** `C:\Dev\VONRYX`
-- **Testes automatizados Rust:** **22/22 passando** (`cargo test`), 0 avisos de compilação.
-- **Build de produção (`pnpm tauri build`):** concluído com sucesso (exit code 0) após integração das entregas dos dois editores:
-  - Executável: `C:\Dev\VONRYX\src-tauri\target\release\vonryx.exe` (`6.415.360 bytes`, `30/11/2026 03:53`)
-  - Instalador NSIS: `C:\Dev\VONRYX\src-tauri\target\release\bundle\nsis\VONRYX_0.1.0_x64-setup.exe` (`2.612.623 bytes`, `30/11/2026 03:53`)
-- **Controle de versão (Git):** repositório inicializado em `C:\Dev\VONRYX\.git`, ainda sem commit inicial (`git add -A && git commit` pronto para fazer quando desejar).
+| Área | O que foi entregue |
+| :--- | :--- |
+| **Temas Duais** | Seletor **Roxo & Laranja (`★ Oficial`)** e **Vermelho & Ciano (`Clássico`)** em **Ajustes**, aplicado ao vivo no app, splash, overlay (5 estilos) e Showcase HTML. |
+| **UX da Biblioteca & Launcher** | Remoção do botão `Medir` da grade principal; botões **Jogar** (sem medir, suprimindo auto-monitor naquela execução) e **Jogar e medir** dentro do detalhe do jogo. |
+| **Otimizador iGPU + Resolução** | Regras conscientes de hardware integrado/baixa VRAM + escala de resolução 720p/900p + validação dos enums oficiais `graphics.xml` do *The Witcher 3*. |
+| **FPS In-Game (Médio / Mín / Máx)** | Expansão dos KPIs para 4×2 com filtro automático de menus/loading (funciona também em sessões já salvas) e toggle no gráfico + atualização do Showcase HTML. |
+| **Overlay Blindado** | Fim do overlay preso/fantasma e streaming ao vivo de FPS mesmo no standalone não-elevado. |
+| **Auto-Update & CI/CD** | `tauri-plugin-updater` com chaves Ed25519, checagem silenciosa (cooldown 6h, nunca em jogo), download automático + botão **Reiniciar e atualizar**, `CHANGELOG.md` e `.github/workflows/release.yml` com extração automática de release notes (build `v0.2.0` concluído com sucesso no GitHub Actions). |
 
 ---
 
-## 6. Roadmap Sugerido para v0.2 (Próximo Ciclo)
+## 6. Estado Atual (`v0.2.0`)
 
-- **Fluxo guiado "Antes → Otimizar → Depois":** ao clicar em "Testar otimização", rotular automaticamente a sessão anterior como `Antes` e a próxima sessão após aplicar o perfil como `Depois · <Perfil>`, gerando o comparativo no Showcase sem renomear nada.
+- **Repositório público:** `https://github.com/Holopocran/Vonryx` (branch `main`, tags `v0.1.0` e `v0.2.0`)
+- **Testes automatizados Rust:** **30 testes** em `src-tauri/src/*.rs` (métricas, captura, overlay, otimizador, diagnóstico, tweaks e updater).
+- **Release CI/CD (`Release VONRYX`):** workflow verificado e concluído com sucesso no GitHub Actions gerando `VONRYX_0.2.0_x64-setup.exe` (`3,35 MiB`), assinatura `.sig` e `latest.json`.
+
+---
+
+## 7. Roadmap Sugerido para v0.3 (Próximo Ciclo)
+
+- **Fluxo guiado "Antes → Otimizar → Depois":** rotular automaticamente a sessão anterior como `Antes` e a próxima após otimização como `Depois · <Perfil>`, gerando o comparativo no Showcase sem renomear nada.
 - **Ampliação do catálogo de jogos no `game_optimizer.rs`:** adicionar perfis dedicados para *Cyberpunk 2077*, *Red Dead Redemption 2*, *Call of Duty*, *Counter-Strike 2*, *Valorant*, *Fortnite*, *Elden Ring* e *Forza Horizon 5*.
-- **Validação em campo do overlay pós-fix:** confirmar o comportamento em jogos fullscreen exclusivo vs. borderless e com Frame Generation ativo.
-- **Publicação & Assinatura:** criar primeiro commit/tag `v0.1.0`, configurar GitHub Releases + auto-updater do Tauri e (opcionalmente) assinatura de código para remover aviso do SmartScreen em outros PCs.
+- **Assinatura de código Authenticode (opcional):** remover aviso inicial do Windows SmartScreen em PCs novos.
