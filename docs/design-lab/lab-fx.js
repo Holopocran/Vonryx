@@ -1,4 +1,12 @@
 (function initVonryxDesignLabFx() {
+  // Sempre volta ao topo ao recarregar a página (F5)
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+  if (!window.location.hash) {
+    window.scrollTo(0, 0);
+    window.addEventListener("pageshow", () => { if (!window.location.hash) window.scrollTo(0, 0); });
+  }
+  window.addEventListener("beforeunload", () => window.scrollTo(0, 0));
+
   const STORAGE_KEY = "vonryx-lab-theme";
   const PAL = {
     "purple-orange": { pri: [168, 85, 247], sec: [255, 122, 24] },

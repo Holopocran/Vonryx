@@ -697,6 +697,12 @@
 </style>
 </head>
 <body>
+<script>
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+  window.scrollTo(0, 0);
+  window.addEventListener("beforeunload", () => window.scrollTo(0, 0));
+  window.addEventListener("pageshow", () => window.scrollTo(0, 0));
+</script>
 <div class="cyber-grid" aria-hidden="true"></div>
 <canvas id="bg-particles" aria-hidden="true"></canvas>
 <div class="laser"></div>

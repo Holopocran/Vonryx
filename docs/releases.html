@@ -179,11 +179,6 @@
     <div class="stat-card"><small>Integridade</small><b>Verificado <em>OFICIAL</em></b></div>
   </div>
 
-  <div class="search-bar">
-    <input id="rel-search" class="search-input" type="search" placeholder="Filtrar por versão ou build…" />
-    <span class="sync-note" id="sync-note">Carregando versões…</span>
-  </div>
-
   <div class="rel-list" id="rel-list"></div>
 
   <div class="tip-box">
@@ -244,23 +239,11 @@
 
   let allReleases = [...FALLBACK_RELEASES];
 
-  function renderReleases(filterText = "") {
-    const q = filterText.trim().toLowerCase();
+  function renderReleases() {
     const listEl = document.getElementById("rel-list");
-    const filtered = allReleases.filter((r) => {
-      if (!q) return true;
-      const hay = `${r.tag} ${fmtBuildTitle(r.tag)} ${r.exeName} ${r.notes.join(" ")}`.toLowerCase();
-      return hay.includes(q);
-    });
-
-    if (!filtered.length) {
-      listEl.innerHTML = `<div class="rel-card"><p style="color:var(--mut);">Nenhuma release encontrada para "<strong>${escHtml(filterText)}</strong>".</p></div>`;
-      return;
-    }
-
-    listEl.innerHTML = filtered
+    listEl.innerHTML = allReleases
       .map((r, idx) => {
-        const isLatest = idx === 0 && !q;
+        const isLatest = idx === 0;
         const nice = fmtBuildTitle(r.tag);
         const dlText = isLatest ? `Baixar ${nice} (.exe)` : `Baixar ${r.tag} (.exe)`;
         const dlClass = isLatest ? "btn-dl" : "btn-dl ghost";
@@ -305,12 +288,7 @@
 
   renderReleases();
   updateStats();
-  window.VonryxLab.bindFocus("#stats-row", ".stat-card");
-  window.VonryxLab.bindFocus("#rel-list", ".rel-card");
 
-  document.getElementById("rel-search").addEventListener("input", (e) => renderReleases(e.target.value));
-
-  // Busca ao vivo todas as releases publicadas (download direto .exe sem mandar pro GitHub)
   fetch("https://api.github.com/repos/Holopocran/Vonryx/releases?per_page=30")
     .then((r) => (r.ok ? r.json() : null))
     .then((rows) => {
@@ -321,31 +299,24 @@
           const assets = r.assets || [];
           const exe = assets.find((a) => a.name && a.name.endsWith("-setup.exe"));
           if (!exe) return null;
-          const sig = assets.find((a) => a.name && a.name.endsWith(".exe.sig"));
           const fb = FALLBACK_RELEASES.find((f) => f.tag === r.tag_name);
-          const parsedNotes = parseMarkdownNotes(r.body);
           return {
             tag: r.tag_name,
             date: r.published_at || r.created_at || (fb && fb.date) || "",
             exeName: exe.name,
             exeUrl: exe.browser_download_url,
-            sigUrl: sig ? sig.browser_download_url : null,
             sizeMb: (exe.size / (1024 * 1024)).toFixed(2).replace(".", ","),
             downloads: typeof exe.download_count === "number" ? exe.download_count : null,
-            notes: parsedNotes.length ? parsedNotes : (fb ? fb.notes : []),
           };
         })
         .filter(Boolean);
       if (live.length) {
         allReleases = live;
         updateStats();
-        renderReleases(document.getElementById("rel-search").value);
-        document.getElementById("sync-note").textContent = "Downloads diretos atualizados";
+        renderReleases();
       }
     })
-    .catch(() => {
-      document.getElementById("sync-note").textContent = "Downloads diretos disponíveis";
-    });
+    .catch(() => {});
 </script>
 </body>
 </html>
