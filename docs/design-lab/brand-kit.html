@@ -1367,15 +1367,19 @@
     });
   });
   lb.addEventListener("click", () => lb.classList.remove("open"));
-  document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape") return;
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" && e.key !== "Esc" && e.keyCode !== 27) return;
     if (lb.classList.contains("open")) {
+      e.preventDefault();
       lb.classList.remove("open");
       return;
     }
     const back = document.querySelector("[data-esc-back]");
-    if (back && back.getAttribute("href")) window.location.href = back.getAttribute("href");
-  });
+    if (back && back.href) {
+      e.preventDefault();
+      window.location.assign(back.href);
+    }
+  }, true);
 
   // Fundo animado de partículas neon conectadas (otimizado 60fps com delta-time p/ monitores 60–240Hz)
   (function initBgParticles() {

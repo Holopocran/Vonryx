@@ -7,6 +7,20 @@
   }
   window.addEventListener("beforeunload", () => window.scrollTo(0, 0));
 
+  // Atalho ESC imediato em capture phase (volta para o link [data-esc-back] da página)
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" && e.key !== "Esc" && e.keyCode !== 27) return;
+    if (e.defaultPrevented) return;
+    const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select") return;
+    if (document.querySelector(".lightbox.open")) return;
+    const back = document.querySelector("[data-esc-back]");
+    if (back && back.href) {
+      e.preventDefault();
+      window.location.assign(back.href);
+    }
+  }, true);
+
   const STORAGE_KEY = "vonryx-lab-theme";
   const PAL = {
     "purple-orange": { pri: [168, 85, 247], sec: [255, 122, 24] },
@@ -218,18 +232,6 @@
 
     document.querySelectorAll("[data-lab-theme]").forEach((btn) => {
       btn.addEventListener("click", (ev) => applyLabTheme(btn.dataset.labTheme, ev));
-    });
-
-    // Atalho ESC para voltar ao Design Lab (ignora se houver modal/lightbox aberto ou campo focado)
-    document.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      const tag = (document.activeElement?.tagName || "").toLowerCase();
-      if (tag === "input" || tag === "textarea" || tag === "select") return;
-      if (document.querySelector(".lightbox.open")) return;
-      const back = document.querySelector("[data-esc-back]");
-      if (back && back.getAttribute("href")) {
-        window.location.href = back.getAttribute("href");
-      }
     });
   }
 

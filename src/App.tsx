@@ -265,6 +265,14 @@ export default function App() {
       } else if (e.key === "BrowserForward" || (e.altKey && e.key === "ArrowRight")) {
         e.preventDefault();
         ensureNav("forward");
+      } else if (e.key === "Escape" && !e.defaultPrevented) {
+        const tag = (document.activeElement?.tagName || "").toLowerCase();
+        if (tag === "input" || tag === "textarea" || tag === "select") return;
+        if (document.querySelector(".modal-backdrop")) return;
+        if (navStateRef.current.page === "jogos" && navStateRef.current.gameId) {
+          e.preventDefault();
+          ensureNav("back");
+        }
       }
     };
     window.addEventListener("popstate", onPop);

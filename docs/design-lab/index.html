@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>VONRYX — Design Lab (Documentos de Comparação)</title>
-<link rel="stylesheet" href="lab-fx.css" />
+<link rel="stylesheet" href="lab-fx.css?v=3" />
 <style>
   @font-face { font-family: "Chakra Petch"; font-weight: 700; src: url("../../public/fonts/ChakraPetch-700-latin.woff2") format("woff2"); }
   @font-face { font-family: "JetBrains Mono"; font-weight: 700; src: url("../../public/fonts/JetBrainsMono-700-latin.woff2") format("woff2"); }
@@ -45,7 +45,7 @@
 <div class="laser"></div>
 <div class="wrap">
   <div class="topbar">
-    <a class="back" href="../index.html">← Site Oficial VONRYX</a>
+    <a class="back" href="../index.html" data-esc-back title="Atalho: ESC">← Site Oficial VONRYX <kbd style="opacity:.65;font:700 10px/1 'JetBrains Mono',Consolas,monospace;margin-left:4px;padding:2px 4px;border-radius:4px;border:1px solid var(--line-hi);">ESC</kbd></a>
     <div class="lab-theme-switch" role="group" aria-label="Alternar tema">
       <button type="button" class="on" data-lab-theme="purple-orange">★ Roxo &amp; Laranja (Oficial)</button>
       <button type="button" data-lab-theme="crimson-cyan">Vermelho &amp; Ciano (Clássico)</button>
@@ -112,7 +112,7 @@
     </a>
   </div>
 </div>
-<script src="lab-fx.js"></script>
+<script src="lab-fx.js?v=3"></script>
 <script>
   window.VonryxLab.bindFocus("#hub-grid", "a.card");
   function syncHubPalette(theme) {
