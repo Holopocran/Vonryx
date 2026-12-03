@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="purple-orange">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>VONRYX — Releases &amp; Downloads Diretos</title>
+<meta name="description" content="Baixe diretamente o instalador oficial do VONRYX para Windows 10/11 — versão mais recente ou versões anteriores." />
+<link rel="icon" type="image/png" href="design-lab/icones/04-roxo-laranja/preview-64.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="design-lab/lab-fx.css" />
+<style>
+  :root {
+    --display: "Chakra Petch", "Segoe UI", sans-serif;
+    --sans: Inter, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body { font: 14.5px/1.6 var(--sans); min-height: 100vh; overflow-x: hidden; }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 28px 24px 80px; }
+
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    margin-bottom: 30px; padding-bottom: 16px; border-bottom: 1px solid var(--line);
+    transition: border-color var(--lab-ease);
+  }
+  .top-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .back {
+    text-decoration: none; color: var(--mut); font: 600 12px/1 var(--mono);
+    padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg2);
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: border-color 0.2s, color 0.2s, background-color var(--lab-ease), transform 0.2s;
+  }
+  .back:hover { border-color: var(--pri); color: var(--txt); transform: translateY(-1px); }
+  .back kbd { opacity: 0.65; font: 700 10px/1 var(--mono); padding: 2px 5px; border-radius: 4px; border: 1px solid var(--line-hi); }
+
+  .hero-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 24px; }
+  .kicker { font: 700 11px/1 var(--mono); letter-spacing: 0.22em; text-transform: uppercase; color: var(--pri); margin-bottom: 8px; }
+  h1 { font: 700 40px/1.06 var(--display); letter-spacing: 0.01em; }
+  @media (max-width: 640px) { h1 { font-size: 30px; } }
+  .sub { color: var(--mut); max-width: 660px; margin-top: 8px; font-size: 15px; }
+
+  .stats-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 24px; }
+  @media (max-width: 780px) { .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .stat-card {
+    background: linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.01)), var(--panel);
+    border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px;
+  }
+  .stat-card small { display: block; font: 700 10px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mut); margin-bottom: 6px; }
+  .stat-card b { font: 700 22px/1 var(--display); color: var(--txt); }
+  .stat-card b em { font-style: normal; color: var(--sec); font-size: 12px; margin-left: 4px; font-family: var(--mono); }
+
+  .search-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    margin-bottom: 22px; padding: 10px 14px; border-radius: 12px;
+    background: var(--bg2); border: 1px solid var(--line);
+  }
+  .search-input {
+    flex: 1; min-width: 220px; background: var(--panel); color: var(--txt);
+    border: 1px solid var(--line-hi); border-radius: 9px; padding: 9px 13px;
+    font: 500 13px/1 var(--sans); outline: none; transition: border-color 0.2s;
+  }
+  .search-input:focus { border-color: var(--pri); }
+  .sync-note { font: 600 11px/1 var(--mono); color: var(--mut); }
+
+  .rel-list { display: flex; flex-direction: column; gap: 18px; }
+  .rel-card {
+    background: linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.01)), var(--panel);
+    border: 1px solid var(--line); border-radius: 18px; padding: 22px 24px;
+  }
+  .rel-card.latest { border-color: rgba(var(--pri-rgb), 0.62); }
+
+  .rel-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    padding-bottom: 16px; margin-bottom: 14px; border-bottom: 1px solid var(--line);
+  }
+  .rel-id { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .rel-ver { font: 700 26px/1 var(--display); }
+  .badge-latest {
+    font: 700 10px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase;
+    padding: 5px 10px; border-radius: 99px;
+    background: linear-gradient(90deg, rgba(var(--pri-rgb), 0.28), rgba(var(--sec-rgb), 0.24));
+    border: 1px solid rgba(var(--pri-rgb), 0.6); color: var(--pri-tint);
+  }
+  .badge-tag {
+    font: 700 10px/1 var(--mono); padding: 5px 8px; border-radius: 6px;
+    background: rgba(255,255,255,0.05); border: 1px solid var(--line-hi); color: var(--mut);
+  }
+  .rel-meta { font: 600 11.5px/1.4 var(--mono); color: var(--mut); margin-top: 6px; display: flex; gap: 14px; flex-wrap: wrap; }
+  .rel-meta b { color: var(--txt); }
+
+  .dl-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .btn-dl {
+    position: relative; overflow: hidden; text-decoration: none; white-space: nowrap;
+    display: inline-flex; align-items: center; gap: 9px;
+    padding: 12px 18px; border-radius: 11px; color: #fff;
+    font: 700 13px/1 var(--sans);
+    background: linear-gradient(135deg, #a855f7, #ff7a18);
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .btn-dl::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(135deg, #ff2d55, #22d3ee);
+    opacity: 0; will-change: opacity; transition: opacity var(--lab-ease);
+  }
+  [data-theme="crimson-cyan"] .btn-dl::after { opacity: 1; }
+  .btn-dl > * { position: relative; z-index: 1; }
+  .btn-dl:hover { transform: translateY(-2px) scale(1.015); }
+  .btn-dl.ghost {
+    background: var(--bg2); border: 1px solid rgba(var(--pri-rgb), 0.5); color: var(--pri-tint);
+  }
+  .btn-dl.ghost::after { display: none; }
+  .btn-dl.ghost:hover { background: rgba(var(--pri-rgb), 0.18); color: #fff; }
+  .btn-sig {
+    text-decoration: none; font: 700 11px/1 var(--mono); color: var(--mut);
+    padding: 10px 11px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg2);
+    transition: border-color 0.2s, color 0.2s;
+  }
+  .btn-sig:hover { border-color: var(--sec); color: var(--txt); }
+
+  .rel-notes { list-style: none; display: flex; flex-direction: column; gap: 7px; color: var(--mut); font-size: 13.5px; }
+  .rel-notes li { position: relative; padding-left: 15px; }
+  .rel-notes li::before {
+    content: ""; position: absolute; left: 0; top: 9px; width: 5px; height: 5px; border-radius: 50%;
+    background: var(--sec);
+  }
+  .rel-notes strong { color: var(--txt); }
+  .rel-notes code {
+    font: 600 11.5px/1 var(--mono); color: var(--sec-tint);
+    background: rgba(var(--sec-rgb), 0.12); border: 1px solid rgba(var(--sec-rgb), 0.25);
+    padding: 1px 5px; border-radius: 4px;
+  }
+
+  .tip-box {
+    margin-top: 26px; padding: 16px 20px; border-radius: 14px;
+    background: linear-gradient(90deg, rgba(34, 197, 94, 0.08), rgba(var(--pri-rgb), 0.08));
+    border: 1px solid rgba(34, 197, 94, 0.3); font-size: 13.5px; color: var(--mut);
+  }
+  .tip-box strong { color: var(--txt); }
+
+  footer {
+    margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--line);
+    display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap;
+    font-size: 13px; color: var(--mut);
+  }
+  footer a { color: var(--pri-tint); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="laser"></div>
+<div class="wrap">
+  <div class="topbar">
+    <div class="top-left">
+      <a class="back" href="index.html" data-esc-back title="Atalho: ESC">← Voltar ao site <kbd>ESC</kbd></a>
+      <a class="back" href="changelog.html">Changelog</a>
+      <a class="back" href="seguranca.html">Privacidade &amp; Segurança</a>
+    </div>
+    <div class="lab-theme-switch" role="group" aria-label="Alternar tema">
+      <button type="button" class="on" data-lab-theme="purple-orange">★ Roxo &amp; Laranja</button>
+      <button type="button" data-lab-theme="crimson-cyan">Vermelho &amp; Ciano</button>
+    </div>
+  </div>
+
+  <div class="hero-head">
+    <div>
+      <div class="kicker">Downloads Diretos · Windows 10/11 (x64)</div>
+      <h1>VON<b>RYX</b> — Releases</h1>
+      <p class="sub">Baixe diretamente o instalador mais recente ou qualquer versão anterior sem sair do site — todos os pacotes são compilados via CI oficial com verificação Ed25519.</p>
+    </div>
+  </div>
+
+  <div class="stats-row" id="stats-row">
+    <div class="stat-card"><small>Build Mais Recente</small><b id="stat-latest">v0.3 <em>BUILD 1</em></b></div>
+    <div class="stat-card"><small>Versões Disponíveis</small><b id="stat-count">6 <em>RELEASES</em></b></div>
+    <div class="stat-card"><small>Arquitetura</small><b>Windows <em>x64</em></b></div>
+    <div class="stat-card"><small>Integridade</small><b>Ed25519 <em>.SIG</em></b></div>
+  </div>
+
+  <div class="search-bar">
+    <input id="rel-search" class="search-input" type="search" placeholder="Filtrar por versão, build ou recurso (ex.: 0.3, overlay, logs, witcher)…" />
+    <span class="sync-note" id="sync-note">Sincronizando releases publicadas…</span>
+  </div>
+
+  <div class="rel-list" id="rel-list"></div>
+
+  <div class="tip-box">
+    <strong>Dica:</strong> recomendável baixar sempre o build mais recente — o VONRYX inclui atualização automática silenciosa e preserva todas as suas sessões, backups e configurações locais em <code>%LOCALAPPDATA%\VONRYX\</code>.
+  </div>
+
+  <footer>
+    <div><strong>VONRYX</strong> · Open Source sob licença <a href="https://github.com/Holopocran/Vonryx/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a></div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;">
+      <a href="index.html">Site Oficial</a>
+      <a href="changelog.html">Changelog</a>
+      <a href="seguranca.html">Privacidade &amp; Segurança</a>
+    </div>
+  </footer>
+</div>
+
+<script src="design-lab/lab-fx.js"></script>
+<script>
+  const FALLBACK_RELEASES = [
+    {
+      tag: "v0.3.1",
+      date: "2026-12-03",
+      exeName: "VONRYX_0.3.1_x64-setup.exe",
+      exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.3.1/VONRYX_0.3.1_x64-setup.exe",
+      sigUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.3.1/VONRYX_0.3.1_x64-setup.exe.sig",
+      sizeMb: "3,4",
+      notes: [
+        "<strong>Overlay corrigido nos 4 cantos:</strong> novo posicionamento Win32 por monitor ativo e janela ampliada (480×290) sem cortar o Laser Pill.",
+        "<strong>Fim de travamentos em outros PCs:</strong> comandos do overlay assíncronos (sem deadlock do WebView2).",
+        "<strong>Logs locais rotativos + captura de crashes:</strong> <code>%LOCALAPPDATA%\\VONRYX\\logs\\vonryx.log</code> com botões Copiar logs e Abrir pasta em Ajustes.",
+        "<strong>Versionamento por Builds:</strong> exibido como <code>v0.3 · Build 1</code>."
+      ]
+    },
+    {
+      tag: "v0.3.0",
+      date: "2026-12-02",
+      exeName: "VONRYX_0.3.0_x64-setup.exe",
+      exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.3.0/VONRYX_0.3.0_x64-setup.exe",
+      sigUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.3.0/VONRYX_0.3.0_x64-setup.exe.sig",
+      sizeMb: "3,4",
+      notes: [
+        "<strong>Card PNG Compartilhável em 1 Clique:</strong> imagem 1200×675 copiada direto pro Clipboard (Ctrl+V no WhatsApp/Discord).",
+        "<strong>Fluxo automático Antes → Depois:</strong> rotulagem automática ao otimizar jogos.",
+        "<strong>+7 novos perfis no otimizador (21 + Unreal):</strong> CS2, Valorant, Fortnite, RDR2, Cyberpunk 2077, Elden Ring e Call of Duty / Warzone."
+      ]
+    },
+    {
+      tag: "v0.2.2",
+      date: "2026-12-02",
+      exeName: "VONRYX_0.2.2_x64-setup.exe",
+      exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.2.2/VONRYX_0.2.2_x64-setup.exe",
+      sigUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.2.2/VONRYX_0.2.2_x64-setup.exe.sig",
+      sizeMb: "3,4",
+      notes: [
+        "<strong>Instalador Windows com identidade visual oficial VONRYX:</strong> ícone DIB32 + header e sidebar oficiais Roxo & Laranja.",
+        "<strong>Publicação direta no CI/CD</strong> sem etapa manual de rascunho."
+      ]
+    },
+    {
+      tag: "v0.2.1",
+      date: "2026-12-02",
+      exeName: "VONRYX_0.2.1_x64-setup.exe",
+      exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.2.1/VONRYX_0.2.1_x64-setup.exe",
+      sigUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.2.1/VONRYX_0.2.1_x64-setup.exe.sig",
+      sizeMb: "3,4",
+      notes: [
+        "<strong>Atualização 100% automática e silenciosa</strong> (Ed25519 + <code>installMode: quiet</code>) aguardando o fim da partida se houver jogo aberto."
+      ]
+    },
+    {
+      tag: "v0.2.0",
+      date: "2026-12-01",
+      exeName: "VONRYX_0.2.0_x64-setup.exe",
+      exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.2.0/VONRYX_0.2.0_x64-setup.exe",
+      sigUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.2.0/VONRYX_0.2.0_x64-setup.exe.sig",
+      sizeMb: "3,35",
+      notes: [
+        "<strong>Temas duais (Roxo & Laranja / Vermelho & Ciano), Jogar e medir, FPS in-game real (Médio/Mín/Máx), Otimizador iGPU e Auto-Update Ed25519.</strong>",
+        "Correção de overlay sem precisar rodar como Admin e fim do overlay fantasma."
+      ]
+    },
+    {
+      tag: "v0.1.0",
+      date: "2026-11-30",
+      exeName: "VONRYX_0.1.0_x64-setup.exe",
+      exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.1.0/VONRYX_0.1.0_x64-setup.exe",
+      sigUrl: null,
+      sizeMb: "3,2",
+      notes: [
+        "<strong>Release inicial:</strong> Diagnóstico do PC (0–100), 5 ajustes do Windows em 1 clique, biblioteca 8 launchers, Intel PresentMon 2.6.0, 5 overlays e Showcase HTML."
+      ]
+    }
+  ];
+
+  function fmtBuildTitle(tag) {
+    const m = /^v?(\d+)\.(\d+)\.(\d+)$/i.exec((tag || "").trim());
+    if (!m) return tag;
+    return Number(m[3]) > 0 ? `v${m[1]}.${m[2]} · Build ${m[3]}` : `v${m[1]}.${m[2]}`;
+  }
+
+  function fmtDateBr(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString("pt-BR");
+  }
+
+  function escHtml(s) {
+    return String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  }
+
+  function parseMarkdownNotes(body) {
+    if (!body) return [];
+    return body
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.startsWith("- ") || l.startsWith("* "))
+      .slice(0, 8)
+      .map((l) =>
+        escHtml(l.slice(2))
+          .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+          .replace(/`([^`]+)`/g, "<code>$1</code>")
+      );
+  }
+
+  let allReleases = [...FALLBACK_RELEASES];
+
+  function renderReleases(filterText = "") {
+    const q = filterText.trim().toLowerCase();
+    const listEl = document.getElementById("rel-list");
+    const filtered = allReleases.filter((r) => {
+      if (!q) return true;
+      const hay = `${r.tag} ${fmtBuildTitle(r.tag)} ${r.exeName} ${r.notes.join(" ")}`.toLowerCase();
+      return hay.includes(q);
+    });
+
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="rel-card"><p style="color:var(--mut);">Nenhuma release encontrada para "<strong>${escHtml(filterText)}</strong>".</p></div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered
+      .map((r, idx) => {
+        const isLatest = idx === 0 && !q;
+        const nice = fmtBuildTitle(r.tag);
+        const dlText = isLatest ? `Baixar ${nice} (.exe)` : `Baixar ${r.tag} (.exe)`;
+        const dlClass = isLatest ? "btn-dl" : "btn-dl ghost";
+        const notesHtml = r.notes.length
+          ? `<ul class="rel-notes">${r.notes.map((n) => `<li>${n}</li>`).join("")}</ul>`
+          : `<p style="color:var(--mut);font-size:13px;">Instalador oficial Windows x64.</p>`;
+        const dlMeta = r.downloads != null ? `<span>Downloads: <b>${r.downloads}</b></span>` : "";
+        return `
+          <article class="rel-card ${isLatest ? "latest" : ""}">
+            <div class="rel-top">
+              <div>
+                <div class="rel-id">
+                  <span class="rel-ver">${escHtml(nice)}</span>
+                  ${isLatest ? '<span class="badge-latest">★ Mais recente</span>' : ""}
+                  <span class="badge-tag">${escHtml(r.tag)}</span>
+                </div>
+                <div class="rel-meta">
+                  <span>Arquivo: <b>${escHtml(r.exeName)}</b></span>
+                  ${r.sizeMb ? `<span>Tamanho: <b>${escHtml(r.sizeMb)} MB</b></span>` : ""}
+                  ${r.date ? `<span>Data: <b>${escHtml(fmtDateBr(r.date))}</b></span>` : ""}
+                  ${dlMeta}
+                </div>
+              </div>
+              <div class="dl-actions">
+                <a class="${dlClass}" href="${escHtml(r.exeUrl)}" download="${escHtml(r.exeName)}">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  <span>${escHtml(dlText)}</span>
+                </a>
+                ${r.sigUrl ? `<a class="btn-sig" href="${escHtml(r.sigUrl)}" download title="Assinatura criptográfica Ed25519">.sig</a>` : ""}
+              </div>
+            </div>
+            ${notesHtml}
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  function updateStats() {
+    const first = allReleases[0];
+    if (first) {
+      const m = /^v?(\d+)\.(\d+)\.(\d+)$/i.exec(first.tag || "");
+      document.getElementById("stat-latest").innerHTML =
+        m && Number(m[3]) > 0 ? `v${m[1]}.${m[2]} <em>BUILD ${m[3]}</em>` : `${escHtml(first.tag)} <em>ATUAL</em>`;
+    }
+    document.getElementById("stat-count").innerHTML = `${allReleases.length} <em>RELEASES</em>`;
+  }
+
+  renderReleases();
+  updateStats();
+  window.VonryxLab.bindFocus("#stats-row", ".stat-card");
+  window.VonryxLab.bindFocus("#rel-list", ".rel-card");
+
+  document.getElementById("rel-search").addEventListener("input", (e) => renderReleases(e.target.value));
+
+  // Busca ao vivo todas as releases publicadas (download direto .exe sem mandar pro GitHub)
+  fetch("https://api.github.com/repos/Holopocran/Vonryx/releases?per_page=30")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((rows) => {
+      if (!Array.isArray(rows) || !rows.length) return;
+      const live = rows
+        .filter((r) => !r.draft)
+        .map((r) => {
+          const assets = r.assets || [];
+          const exe = assets.find((a) => a.name && a.name.endsWith("-setup.exe"));
+          if (!exe) return null;
+          const sig = assets.find((a) => a.name && a.name.endsWith(".exe.sig"));
+          const fb = FALLBACK_RELEASES.find((f) => f.tag === r.tag_name);
+          const parsedNotes = parseMarkdownNotes(r.body);
+          return {
+            tag: r.tag_name,
+            date: r.published_at || r.created_at || (fb && fb.date) || "",
+            exeName: exe.name,
+            exeUrl: exe.browser_download_url,
+            sigUrl: sig ? sig.browser_download_url : null,
+            sizeMb: (exe.size / (1024 * 1024)).toFixed(2).replace(".", ","),
+            downloads: typeof exe.download_count === "number" ? exe.download_count : null,
+            notes: parsedNotes.length ? parsedNotes : (fb ? fb.notes : []),
+          };
+        })
+        .filter(Boolean);
+      if (live.length) {
+        allReleases = live;
+        updateStats();
+        renderReleases(document.getElementById("rel-search").value);
+        document.getElementById("sync-note").textContent = `${live.length} releases sincronizadas ao vivo`;
+      }
+    })
+    .catch(() => {
+      document.getElementById("sync-note").textContent = "Exibindo lista local de releases";
+    });
+</script>
+</body>
+</html>
