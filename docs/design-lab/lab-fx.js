@@ -67,6 +67,31 @@
     }
   }
 
+  function syncThemeSliders(instant) {
+    document.querySelectorAll(".lab-theme-switch, .theme-switch").forEach((sw) => {
+      let slider = sw.querySelector(".theme-slider");
+      if (!slider) {
+        slider = document.createElement("span");
+        slider.className = "theme-slider";
+        slider.setAttribute("aria-hidden", "true");
+        sw.prepend(slider);
+      }
+      const active = sw.querySelector("button.on") || sw.querySelector("button");
+      if (!active) return;
+      if (instant) {
+        const prevT = slider.style.transition;
+        slider.style.transition = "none";
+        slider.style.width = `${active.offsetWidth}px`;
+        slider.style.transform = `translateX(${active.offsetLeft}px)`;
+        void slider.offsetWidth;
+        slider.style.transition = prevT;
+      } else {
+        slider.style.width = `${active.offsetWidth}px`;
+        slider.style.transform = `translateX(${active.offsetLeft}px)`;
+      }
+    });
+  }
+
   function spawnThemeRing(x, y) {
     const ring = document.createElement("div");
     ring.className = "theme-ring";
@@ -79,16 +104,17 @@
   function applyLabTheme(t, ev) {
     const theme = t === "crimson-cyan" ? "crimson-cyan" : "purple-orange";
     const prev = document.documentElement.dataset.theme;
-    const commit = () => {
+    const commit = (instantSlider) => {
       document.documentElement.dataset.theme = theme;
       try { localStorage.setItem(STORAGE_KEY, theme); } catch {}
       document.querySelectorAll("[data-lab-theme]").forEach((b) => {
         b.classList.toggle("on", b.dataset.labTheme === theme);
       });
+      syncThemeSliders(!!instantSlider);
       window.dispatchEvent(new CustomEvent("vonryx-theme-change", { detail: { theme } }));
     };
     if (!ev || prev === theme) {
-      commit();
+      commit(true);
       return;
     }
     const rect = ev.currentTarget ? ev.currentTarget.getBoundingClientRect() : null;
@@ -104,10 +130,10 @@
 
     if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       document.documentElement.classList.add("vt-switching");
-      const vt = document.startViewTransition(commit);
+      const vt = document.startViewTransition(() => commit(false));
       vt.finished.finally(() => document.documentElement.classList.remove("vt-switching"));
     } else {
-      commit();
+      commit(false);
     }
   }
 
@@ -254,6 +280,11 @@
     document.querySelectorAll("[data-lab-theme]").forEach((btn) => {
       btn.addEventListener("click", (ev) => applyLabTheme(btn.dataset.labTheme, ev));
     });
+    window.addEventListener("resize", () => syncThemeSliders(true), { passive: true });
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => syncThemeSliders(true));
+    }
+    requestAnimationFrame(() => syncThemeSliders(true));
   }
 
   if (document.readyState === "loading") {

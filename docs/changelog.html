@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="design-lab/lab-fx.css?v=5" />
+<link rel="stylesheet" href="design-lab/lab-fx.css?v=6" />
 <style>
   :root {
     --display: "Chakra Petch", "Segoe UI", sans-serif;
@@ -19,22 +19,6 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html { scroll-behavior: smooth; }
   body { font: 14.5px/1.6 var(--sans); min-height: 100vh; overflow-x: hidden; }
-  .wrap { max-width: 1060px; margin: 0 auto; padding: 28px 24px 80px; }
-
-  .topbar {
-    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
-    margin-bottom: 30px; padding-bottom: 16px; border-bottom: 1px solid var(--line);
-    transition: border-color var(--lab-ease);
-  }
-  .top-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .back {
-    text-decoration: none; color: var(--mut); font: 600 12px/1 var(--mono);
-    padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg2);
-    display: inline-flex; align-items: center; gap: 6px;
-    transition: border-color 0.2s, color 0.2s, background-color var(--lab-ease), transform 0.2s;
-  }
-  .back:hover { border-color: var(--pri); color: var(--txt); transform: translateY(-1px); }
-  .back kbd { opacity: 0.65; font: 700 10px/1 var(--mono); padding: 2px 5px; border-radius: 4px; border: 1px solid var(--line-hi); }
 
   .hero-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 24px; }
   .kicker { font: 700 11px/1 var(--mono); letter-spacing: 0.22em; text-transform: uppercase; color: var(--pri); margin-bottom: 8px; }
@@ -150,18 +134,28 @@
 </head>
 <body>
 <div class="laser"></div>
-<div class="wrap">
-  <div class="topbar">
-    <div class="top-left">
-      <a class="back" href="index.html" data-esc-back title="Atalho: ESC">← Voltar ao site <kbd>ESC</kbd></a>
-      <a class="back" href="releases.html">Releases</a>
-      <a class="back" href="seguranca.html">Privacidade &amp; Segurança</a>
-    </div>
+<header class="site-header">
+  <div class="wrap site-nav-inner">
+    <a class="site-brand" href="index.html" data-esc-back title="Voltar ao início (ESC)">
+      <span class="xfade">
+        <img class="layer-base" src="design-lab/icones/04-roxo-laranja/preview-64.png" alt="VONRYX" />
+        <img class="layer-alt" src="design-lab/icones/04-obsidian-monolith/preview-64.png" alt="VONRYX" />
+      </span>
+      <span class="site-brand-word">VON<b>RYX</b></span>
+    </a>
+    <nav class="site-nav-links" aria-label="Navegação">
+      <a href="index.html" title="Atalho: ESC">Início <kbd>ESC</kbd></a>
+      <a href="releases.html">Releases</a>
+      <a href="changelog.html" class="on">Changelog</a>
+      <a href="seguranca.html">Segurança</a>
+    </nav>
     <div class="lab-theme-switch" role="group" aria-label="Alternar tema">
-      <button type="button" class="on" data-lab-theme="purple-orange">★ Roxo &amp; Laranja</button>
-      <button type="button" data-lab-theme="crimson-cyan">Vermelho &amp; Ciano</button>
+      <button type="button" class="on" data-lab-theme="purple-orange"><i class="sw-dot po" aria-hidden="true"></i>Roxo &amp; Laranja</button>
+      <button type="button" data-lab-theme="crimson-cyan"><i class="sw-dot cc" aria-hidden="true"></i>Vermelho &amp; Ciano</button>
     </div>
   </div>
+</header>
+<main class="wrap">
 
   <div class="hero-head">
     <div>
@@ -335,9 +329,9 @@
       <a href="seguranca.html">Privacidade &amp; Segurança</a>
     </div>
   </footer>
-</div>
+</main>
 
-<script src="design-lab/lab-fx.js?v=5"></script>
+<script src="design-lab/lab-fx.js?v=6"></script>
 <script>
   window.VonryxLab.bindFocus("#stats-row", ".stat-card");
   window.VonryxLab.bindFocus("#timeline", ".rel-card");

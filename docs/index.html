@@ -115,15 +115,36 @@
   .nav-links a:hover::after { transform: scaleX(1); }
   @media (max-width: 780px) { .nav-links { display: none; } }
 
-  .theme-switch { display: inline-flex; gap: 4px; padding: 3px; border-radius: 9px; background: var(--bg2); border: 1px solid var(--line); transition: border-color var(--ease), background-color var(--ease); }
+  .theme-switch {
+    position: relative; display: inline-flex; align-items: center; gap: 2px;
+    padding: 3px; border-radius: 10px;
+    background: var(--bg2); border: 1px solid var(--line);
+    transition: border-color 0.35s ease, background-color 0.35s ease;
+  }
+  .theme-switch .theme-slider {
+    position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 7px;
+    pointer-events: none; z-index: 0;
+    background: linear-gradient(90deg, rgba(var(--pri-rgb), 0.28), rgba(var(--sec-rgb), 0.22));
+    box-shadow: inset 0 0 0 1px rgba(var(--pri-rgb), 0.58), 0 0 16px rgba(var(--pri-rgb), 0.24);
+    transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), width 0.42s cubic-bezier(0.22, 1, 0.36, 1), background 0.35s ease, box-shadow 0.35s ease;
+    will-change: transform, width;
+  }
   .theme-switch button {
-    border: 0; background: transparent; color: var(--mut); cursor: pointer;
-    font: 700 10.5px/1 var(--mono); padding: 7px 10px; border-radius: 6px; transition: 0.25s;
+    position: relative; z-index: 1; border: 0; background: transparent; color: var(--mut); cursor: pointer;
+    font: 700 10.5px/1 var(--mono); padding: 7px 11px; border-radius: 7px;
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: color 0.28s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .theme-switch button.on {
-    background: linear-gradient(90deg, rgba(var(--pri-rgb), 0.26), rgba(var(--sec-rgb), 0.22));
-    color: var(--txt); box-shadow: inset 0 0 0 1px rgba(var(--pri-rgb), 0.55);
+  .theme-switch button:hover { color: var(--txt); }
+  .theme-switch button:active { transform: scale(0.96); }
+  .theme-switch button.on { color: #fff; }
+  .sw-dot {
+    width: 7px; height: 7px; border-radius: 50%; flex: none;
+    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
   }
+  .sw-dot.po { background: linear-gradient(135deg, #a855f7, #ff7a18); }
+  .sw-dot.cc { background: linear-gradient(135deg, #ff2d55, #22d3ee); }
+  .theme-switch button.on .sw-dot { transform: scale(1.2); box-shadow: 0 0 8px rgba(var(--pri-rgb), 0.85); }
 
   /* Hero */
   .hero { padding: 64px 0 48px; display: grid; grid-template-columns: 1.05fr 1.15fr; gap: 38px; align-items: center; }
@@ -352,8 +373,10 @@
   }
   .reveal.in { opacity: 1; transform: none; }
 
-  /* Theme change circular wave — padrão oficial VONRYX (idêntico ao Showcase) */
-  html.vt-switching *, html.vt-switching *::before, html.vt-switching *::after {
+  /* Theme change circular wave — padrão oficial VONRYX (mantém slider do botão suave!) */
+  html.vt-switching *:not(.theme-switch):not(.theme-switch *),
+  html.vt-switching *:not(.theme-switch):not(.theme-switch *)::before,
+  html.vt-switching *:not(.theme-switch):not(.theme-switch *)::after {
     transition: none !important;
   }
   ::view-transition-old(root),
@@ -473,8 +496,9 @@
       <a href="seguranca.html">Segurança</a>
     </nav>
     <div class="theme-switch" role="group" aria-label="Alternar tema">
-      <button type="button" class="on" data-set-theme="purple-orange">★ Roxo &amp; Laranja</button>
-      <button type="button" data-set-theme="crimson-cyan">Vermelho &amp; Ciano</button>
+      <span class="theme-slider" aria-hidden="true"></span>
+      <button type="button" class="on" data-set-theme="purple-orange"><i class="sw-dot po" aria-hidden="true"></i>Roxo &amp; Laranja</button>
+      <button type="button" data-set-theme="crimson-cyan"><i class="sw-dot cc" aria-hidden="true"></i>Vermelho &amp; Ciano</button>
     </div>
   </div>
 </header>
@@ -688,6 +712,25 @@
     box.addEventListener("mouseleave", () => box.classList.remove("has-focus"));
   });
 
+  function syncThemeSlider(instant) {
+    const sw = document.querySelector(".theme-switch");
+    if (!sw) return;
+    const slider = sw.querySelector(".theme-slider");
+    const active = sw.querySelector("button.on") || sw.querySelector("button");
+    if (!slider || !active) return;
+    if (instant) {
+      const prevT = slider.style.transition;
+      slider.style.transition = "none";
+      slider.style.width = `${active.offsetWidth}px`;
+      slider.style.transform = `translateX(${active.offsetLeft}px)`;
+      void slider.offsetWidth;
+      slider.style.transition = prevT;
+    } else {
+      slider.style.width = `${active.offsetWidth}px`;
+      slider.style.transform = `translateX(${active.offsetLeft}px)`;
+    }
+  }
+
   function spawnThemeRing(x, y) {
     const ring = document.createElement("div");
     ring.className = "theme-ring";
@@ -697,17 +740,18 @@
     setTimeout(() => ring.remove(), 700);
   }
 
-  function applyThemeDom(theme) {
+  function applyThemeDom(theme, instantSlider) {
     document.documentElement.dataset.theme = theme;
     try { localStorage.setItem("vonryx-lab-theme", theme); } catch {}
     document.querySelectorAll("[data-set-theme]").forEach((b) => b.classList.toggle("on", b.dataset.setTheme === theme));
+    syncThemeSlider(!!instantSlider);
   }
 
   function setLandingTheme(t, ev) {
     const theme = t === "crimson-cyan" ? "crimson-cyan" : "purple-orange";
     const prev = document.documentElement.dataset.theme || "purple-orange";
     if (!ev || prev === theme) {
-      applyThemeDom(theme);
+      applyThemeDom(theme, true);
       return;
     }
     const rect = ev.currentTarget ? ev.currentTarget.getBoundingClientRect() : null;
@@ -723,16 +767,19 @@
 
     if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       document.documentElement.classList.add("vt-switching");
-      const vt = document.startViewTransition(() => applyThemeDom(theme));
+      const vt = document.startViewTransition(() => applyThemeDom(theme, false));
       vt.finished.finally(() => document.documentElement.classList.remove("vt-switching"));
     } else {
-      applyThemeDom(theme);
+      applyThemeDom(theme, false);
     }
   }
   document.querySelectorAll("[data-set-theme]").forEach((btn) => {
     btn.addEventListener("click", (ev) => setLandingTheme(btn.dataset.setTheme, ev));
   });
-  applyThemeDom(document.documentElement.dataset.theme || "purple-orange");
+  applyThemeDom(document.documentElement.dataset.theme || "purple-orange", true);
+  window.addEventListener("resize", () => syncThemeSlider(true), { passive: true });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => syncThemeSlider(true));
+  requestAnimationFrame(() => syncThemeSlider(true));
 
   // Boot splash Monolith V + Hero coreografado + Scroll Reveal GPU
   // (Se estiver voltando de uma página lateral como Releases/Changelog/Segurança, pula o splash e desliza da esquerda!)
