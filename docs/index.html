@@ -482,7 +482,7 @@
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <div>
             <span id="dl-label">Baixar VONRYX para Windows</span>
-            <small id="dl-meta">Instalador x64 · Atualização automática ativa</small>
+            <small id="dl-meta">Instalador Windows x64</small>
           </div>
         </a>
         <a class="btn-sec" href="releases.html">Ver Releases</a>
@@ -822,7 +822,7 @@
       if (exe) {
         const mb = (exe.size / (1024 * 1024)).toFixed(2).replace(".", ",");
         document.getElementById("dl-main").href = exe.browser_download_url;
-        document.getElementById("dl-meta").textContent = `${exe.name} · ${mb} MB · Auto-update ativo`;
+        document.getElementById("dl-meta").textContent = `${exe.name} · ${mb} MB`;
       }
     })
     .catch(() => {});
