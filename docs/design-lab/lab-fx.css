@@ -153,19 +153,31 @@ h1 b {
 .lab-pal-dot i.alt { opacity: 0; transition: opacity var(--lab-ease); }
 [data-theme="crimson-cyan"] .lab-pal-dot i.alt { opacity: 1; }
 
-/* Theme change circular wave (View Transitions API + Neon Shockwave Ring) */
+/* Theme change circular wave — padrão oficial VONRYX (idêntico ao Showcase) */
+html.vt-switching *, html.vt-switching *::before, html.vt-switching *::after {
+  transition: none !important;
+}
 ::view-transition-old(root),
 ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 ::view-transition-old(root) { z-index: 1; }
-::view-transition-new(root) { z-index: 2; }
-.lab-theme-shockwave {
-  position: fixed; left: 0; top: 0; pointer-events: none; z-index: 9998;
-  border-radius: 50%;
+::view-transition-new(root) {
+  z-index: 2;
+  animation: labVtWave 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes labVtWave {
+  from { clip-path: circle(0px at var(--vt-x, 50vw) var(--vt-y, 32px)); }
+  to   { clip-path: circle(var(--vt-r, 140vmax) at var(--vt-x, 50vw) var(--vt-y, 32px)); }
+}
+.theme-ring {
+  position: fixed; left: 0; top: 0; width: 24px; height: 24px; border-radius: 999px;
+  pointer-events: none; z-index: 9999; transform: translate(-50%, -50%) scale(0.2);
   border: 2.5px solid var(--pri);
-  box-shadow: 0 0 28px rgba(var(--pri-rgb), 0.7), inset 0 0 24px rgba(var(--sec-rgb), 0.35);
-  will-change: transform, opacity;
-  transform: translate(-50%, -50%) scale(0);
-  opacity: 0.95;
+  box-shadow: 0 0 28px rgba(var(--pri-rgb), 0.75), inset 0 0 20px rgba(var(--sec-rgb), 0.45);
+  animation: labRingOut 0.66s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes labRingOut {
+  0%   { opacity: 0.95; transform: translate(-50%, -50%) scale(0.4); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(85); }
 }
 
 /* Replicated Swiss Bento live motion (sheen sweep + side-page slide transition) */

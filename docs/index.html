@@ -352,23 +352,34 @@
   }
   .reveal.in { opacity: 1; transform: none; }
 
-  /* Theme change circular wave (View Transitions API + Neon Shockwave Ring) */
+  /* Theme change circular wave — padrão oficial VONRYX (idêntico ao Showcase) */
+  html.vt-switching *, html.vt-switching *::before, html.vt-switching *::after {
+    transition: none !important;
+  }
   ::view-transition-old(root),
   ::view-transition-new(root) {
     animation: none;
     mix-blend-mode: normal;
   }
   ::view-transition-old(root) { z-index: 1; }
-  ::view-transition-new(root) { z-index: 2; }
-
-  .theme-shockwave {
-    position: fixed; left: 0; top: 0; pointer-events: none; z-index: 9998;
-    border-radius: 50%;
+  ::view-transition-new(root) {
+    z-index: 2;
+    animation: vtWave 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  @keyframes vtWave {
+    from { clip-path: circle(0px at var(--vt-x, 50vw) var(--vt-y, 32px)); }
+    to   { clip-path: circle(var(--vt-r, 140vmax) at var(--vt-x, 50vw) var(--vt-y, 32px)); }
+  }
+  .theme-ring {
+    position: fixed; left: 0; top: 0; width: 24px; height: 24px; border-radius: 999px;
+    pointer-events: none; z-index: 9999; transform: translate(-50%, -50%) scale(0.2);
     border: 2.5px solid var(--pri);
-    box-shadow: 0 0 28px rgba(var(--pri-rgb), 0.7), inset 0 0 24px rgba(var(--sec-rgb), 0.35);
-    will-change: transform, opacity;
-    transform: translate(-50%, -50%) scale(0);
-    opacity: 0.95;
+    box-shadow: 0 0 28px rgba(var(--pri-rgb), 0.75), inset 0 0 20px rgba(var(--sec-rgb), 0.45);
+    animation: ringOut 0.66s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+  @keyframes ringOut {
+    0%   { opacity: 0.95; transform: translate(-50%, -50%) scale(0.4); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(85); }
   }
 
   /* Side-page transition when navigating to/from Releases, Changelog & Segurança */
@@ -677,23 +688,13 @@
     box.addEventListener("mouseleave", () => box.classList.remove("has-focus"));
   });
 
-  function spawnShockwave(x, y, maxR) {
+  function spawnThemeRing(x, y) {
     const ring = document.createElement("div");
-    ring.className = "theme-shockwave";
-    const size = maxR * 2;
-    ring.style.width = `${size}px`;
-    ring.style.height = `${size}px`;
+    ring.className = "theme-ring";
     ring.style.left = `${x}px`;
     ring.style.top = `${y}px`;
     document.body.appendChild(ring);
-    const anim = ring.animate(
-      [
-        { transform: "translate(-50%, -50%) scale(0)", opacity: 0.95 },
-        { transform: "translate(-50%, -50%) scale(1)", opacity: 0 },
-      ],
-      { duration: 720, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }
-    );
-    anim.onfinish = () => ring.remove();
+    setTimeout(() => ring.remove(), 700);
   }
 
   function applyThemeDom(theme) {
@@ -714,20 +715,18 @@
     const y = ev.clientY || (rect ? rect.top + rect.height / 2 : 36);
     const maxR = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
 
+    document.documentElement.style.setProperty("--vt-x", `${x}px`);
+    document.documentElement.style.setProperty("--vt-y", `${y}px`);
+    document.documentElement.style.setProperty("--vt-r", `${maxR}px`);
+    spawnThemeRing(x, y);
     window.dispatchEvent(new CustomEvent("vonryx-theme-pulse", { detail: { x, y } }));
 
     if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      document.documentElement.classList.add("vt-switching");
       const vt = document.startViewTransition(() => applyThemeDom(theme));
-      vt.ready.then(() => {
-        spawnShockwave(x, y, maxR);
-        document.documentElement.animate(
-          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${maxR}px at ${x}px ${y}px)`] },
-          { duration: 680, easing: "cubic-bezier(0.22, 1, 0.36, 1)", pseudoElement: "::view-transition-new(root)" }
-        );
-      }).catch(() => {});
+      vt.finished.finally(() => document.documentElement.classList.remove("vt-switching"));
     } else {
       applyThemeDom(theme);
-      spawnShockwave(x, y, maxR);
     }
   }
   document.querySelectorAll("[data-set-theme]").forEach((btn) => {

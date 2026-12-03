@@ -67,22 +67,13 @@
     }
   }
 
-  function spawnLabWave(x, y, maxR) {
+  function spawnThemeRing(x, y) {
     const ring = document.createElement("div");
-    ring.className = "lab-theme-shockwave";
-    ring.style.width = `${maxR * 2}px`;
-    ring.style.height = `${maxR * 2}px`;
+    ring.className = "theme-ring";
     ring.style.left = `${x}px`;
     ring.style.top = `${y}px`;
     document.body.appendChild(ring);
-    const anim = ring.animate(
-      [
-        { transform: "translate(-50%, -50%) scale(0)", opacity: 0.95 },
-        { transform: "translate(-50%, -50%) scale(1)", opacity: 0 },
-      ],
-      { duration: 720, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }
-    );
-    anim.onfinish = () => ring.remove();
+    setTimeout(() => ring.remove(), 700);
   }
 
   function applyLabTheme(t, ev) {
@@ -104,20 +95,19 @@
     const x = ev.clientX || (rect ? rect.left + rect.width / 2 : window.innerWidth / 2);
     const y = ev.clientY || (rect ? rect.top + rect.height / 2 : 36);
     const maxR = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+
+    document.documentElement.style.setProperty("--vt-x", `${x}px`);
+    document.documentElement.style.setProperty("--vt-y", `${y}px`);
+    document.documentElement.style.setProperty("--vt-r", `${maxR}px`);
+    spawnThemeRing(x, y);
     window.dispatchEvent(new CustomEvent("vonryx-theme-pulse", { detail: { x, y } }));
 
     if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      document.documentElement.classList.add("vt-switching");
       const vt = document.startViewTransition(commit);
-      vt.ready.then(() => {
-        spawnLabWave(x, y, maxR);
-        document.documentElement.animate(
-          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${maxR}px at ${x}px ${y}px)`] },
-          { duration: 680, easing: "cubic-bezier(0.22, 1, 0.36, 1)", pseudoElement: "::view-transition-new(root)" }
-        );
-      }).catch(() => {});
+      vt.finished.finally(() => document.documentElement.classList.remove("vt-switching"));
     } else {
       commit();
-      spawnLabWave(x, y, maxR);
     }
   }
 
