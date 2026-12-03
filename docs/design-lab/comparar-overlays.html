@@ -179,7 +179,7 @@
     <div class="game-grid-floor"></div>
     <div class="crosshair"></div>
     <div class="overlay-anchor pos-tl" id="overlayAnchor"></div>
-    <div class="scene-tag" id="sceneTag">Visualizando: 02 · Telemetry Strip</div>
+    <div class="scene-tag" id="sceneTag">Visualizando: Telemetry Strip</div>
   </div>
 
   <div class="sec-title">Todos os 5 estilos disponíveis no app</div>
@@ -230,9 +230,9 @@ function renderOverlay() {
   else anchor.innerHTML = `<div class="ov-05 ${isAlert?"alert":""}"><div class="dock-main">${monolithMiniSVG(17)}<span class="fps" style="color:${fpsColor}">${cur.fps}<em>FPS</em></span><span class="ms">${cur.ft.toFixed(1)}ms</span><i class="rec-dot"></i></div><div class="alert-drawer"><span class="alert-badge">ALERTA</span><span>${lastAlertText}</span></div></div>`;
 }
 function renderCatalog() {
-  document.getElementById("catalog").innerHTML = OVERLAYS.map(o => `<div class="cat-card ${o.id===activeId?"selected":""}" onclick="selectOverlay('${o.id}')"><div class="cat-num">OPÇÃO ${o.id} <span>${o.tag}</span></div><h3>${o.name}</h3><p>${o.desc}</p><div class="cat-pros">★ ${o.pros}</div></div>`).join("");
+  document.getElementById("catalog").innerHTML = OVERLAYS.map(o => `<div class="cat-card ${o.id===activeId?"selected":""}" onclick="selectOverlay('${o.id}')"><div class="cat-num">ESTILO <span>${o.tag}</span></div><h3>${o.name}</h3><p>${o.desc}</p><div class="cat-pros">★ ${o.pros}</div></div>`).join("");
   const c = OVERLAYS.find(o => o.id === activeId);
-  document.getElementById("sceneTag").textContent = `Visualizando: ${c.id} · ${c.name} · Alt+Shift+O / Alt+Shift+P`;
+  document.getElementById("sceneTag").textContent = `Visualizando: ${c.name} · Alt+Shift+O / Alt+Shift+P`;
 }
 function selectOverlay(id) { activeId = id; if (id === "05") triggerStutter(); renderCatalog(); renderOverlay(); }
 function setScene(cls, btn) { btn.parentElement.querySelectorAll("button").forEach(b=>b.classList.remove("active")); btn.classList.add("active"); document.getElementById("gameStage").className = "game-stage " + cls; }

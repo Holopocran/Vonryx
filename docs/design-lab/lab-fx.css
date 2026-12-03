@@ -168,3 +168,30 @@ h1 b {
   opacity: 0.95;
 }
 
+/* Replicated Swiss Bento live motion (sheen sweep + subtle entrance + pulse) */
+@keyframes labSheen {
+  0%, 18%  { transform: translateX(-130%); }
+  54%, 100%{ transform: translateX(135%); }
+}
+@keyframes labEnter {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: none; }
+}
+.lab-focus-item::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 4;
+  background: linear-gradient(112deg, transparent 36%, rgba(255,255,255,0.055) 50%, transparent 64%);
+  transform: translateX(-130%);
+  animation: labSheen 6.8s ease-in-out infinite;
+}
+.lab-focus-item:nth-child(2n)::after { animation-delay: 1.5s; }
+.lab-focus-item:nth-child(3n)::after { animation-delay: 3.0s; }
+.wrap > header, .wrap > .hero-head, .wrap > section, .wrap > .grid, .wrap > .stats-row, .wrap > .kpi-grid, .wrap > .timeline {
+  animation: labEnter 0.58s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.wrap > section:nth-of-type(2) { animation-delay: 0.08s; }
+.wrap > section:nth-of-type(3) { animation-delay: 0.16s; }
+@media (prefers-reduced-motion: reduce) {
+  .lab-focus-item::after { animation: none !important; display: none; }
+  .wrap > * { animation: none !important; }
+}
+

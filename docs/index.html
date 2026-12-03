@@ -200,11 +200,36 @@
   .bento { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
   @media (max-width: 900px) { .bento { grid-template-columns: 1fr; } }
   .feat {
+    position: relative; overflow: hidden;
     background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01)), var(--panel);
     border: 1px solid var(--line); border-radius: 16px; padding: 22px;
-    transition: border-color var(--ease), background-color var(--ease), transform 0.2s;
+    will-change: transform, opacity;
+    transition: border-color 0.28s ease, background-color var(--ease), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease, box-shadow 0.32s ease;
   }
-  .feat:hover { border-color: rgba(var(--pri-rgb), 0.6); transform: translateY(-2px); }
+  .feat::after, .hero-art::after, .art-frame::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 4;
+    background: linear-gradient(112deg, transparent 36%, rgba(255,255,255,0.06) 50%, transparent 64%);
+    transform: translateX(-130%);
+    animation: siteSheen 6.5s ease-in-out infinite;
+  }
+  .feat:nth-child(2n)::after { animation-delay: 1.6s; }
+  .feat:nth-child(3n)::after { animation-delay: 3.1s; }
+  .hero-art img, .art-frame img { animation: siteFloat 8s ease-in-out infinite; }
+  .hero-art:hover img, .art-frame:hover img { animation-play-state: paused; transform: scale(1.03); }
+  @keyframes siteSheen { 0%, 18% { transform: translateX(-130%); } 54%, 100% { transform: translateX(135%); } }
+  @keyframes siteFloat { 0%, 100% { transform: scale(1.02) translateY(0); } 50% { transform: scale(1.06) translateY(-4px); } }
+  .feat-glow {
+    position: absolute; inset: 0; pointer-events: none; z-index: 3; border-radius: inherit; opacity: 0;
+    background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 50%), rgba(var(--pri-rgb), 0.22), rgba(var(--sec-rgb), 0.08) 44%, transparent 72%);
+    transition: opacity 0.28s ease;
+  }
+  .feat:hover > .feat-glow { opacity: 1; }
+  .has-focus .feat:not(:hover) { opacity: 0.52; transform: scale(0.986); }
+  .feat:hover {
+    z-index: 6; border-color: rgba(var(--pri-rgb), 0.9);
+    transform: translateY(-6px) scale(1.022);
+    box-shadow: 0 22px 54px rgba(0,0,0,0.6), 0 0 0 1.5px rgba(var(--pri-rgb), 0.65), 0 0 32px rgba(var(--pri-rgb), 0.28);
+  }
   .feat-tag { font: 700 10.5px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--sec); margin-bottom: 10px; display: block; transition: color var(--ease); }
   .feat h3 { font: 700 18px/1.2 var(--display); margin-bottom: 8px; }
   .feat p { color: var(--mut); font-size: 13.5px; }
@@ -455,34 +480,34 @@
     <div class="kicker">Tudo em um só lugar</div>
     <h2>Feito para quem quer FPS de verdade</h2>
     <p class="sec-sub">Sem bloatware, sem conta obrigatória e sem injetar nada nos seus jogos.</p>
-    <div class="bento">
+    <div class="bento" id="bento-feats">
       <div class="feat">
-        <span class="feat-tag">01 · FPS In-Game Real</span>
+        <span class="feat-tag">FPS In-Game Real</span>
         <h3>Médio, Mínimo, Máximo e 1% Low</h3>
         <p>Usa Intel PresentMon 2.6.0 via ETW e filtra automaticamente picos de telas de carregamento e menus 2D para mostrar o FPS real da sua gameplay.</p>
       </div>
       <div class="feat">
-        <span class="feat-tag">02 · Otimizador 1-Clique</span>
+        <span class="feat-tag">Otimizador 1-Clique</span>
         <h3>Perfis por jogo + Backup original</h3>
         <p>Adapta configs reais ao seu hardware (inclusive iGPU / pouca VRAM e escala de resolução) com diff transparente, backup byte-a-byte e comparativo automático Antes → Depois.</p>
       </div>
       <div class="feat">
-        <span class="feat-tag">03 · Diagnóstico Raio-X</span>
+        <span class="feat-tag">Diagnóstico Raio-X</span>
         <h3>Score 0–100 + 5 Ajustes Windows</h3>
         <p>Audita Resizable BAR / SAM, Hz do monitor, XMP/Dual Channel, HAGS, Game DVR e plano de energia com aplicação e reversão em 1 clique.</p>
       </div>
       <div class="feat">
-        <span class="feat-tag">04 · 8 Launchers + Play</span>
+        <span class="feat-tag">8 Launchers + Play</span>
         <h3>Jogar ou Jogar e Medir</h3>
         <p>Detecta Steam, Epic, Ubisoft, GOG, Xbox, EA, Battle.net, Rockstar e jogos manuais com capas automáticas e botão para abrir já medindo.</p>
       </div>
       <div class="feat">
-        <span class="feat-tag">05 · Compartilhar</span>
+        <span class="feat-tag">Compartilhar</span>
         <h3>Card de FPS + Showcase HTML</h3>
         <p>Gere em 1 clique um card PNG pronto para colar no WhatsApp/Discord com seu Antes → Depois, ou exporte um Showcase HTML interativo completo.</p>
       </div>
       <div class="feat">
-        <span class="feat-tag">06 · Sempre Atualizado</span>
+        <span class="feat-tag">Sempre Atualizado</span>
         <h3>Auto-Update Silencioso Ed25519</h3>
         <p>Verifica silenciosamente em segundo plano (nunca durante jogos), valida assinatura criptográfica e aplica atualizações automaticamente.</p>
       </div>
@@ -506,11 +531,11 @@
         </div>
       </div>
       <div class="ov-tabs" id="ov-tabs">
-        <button type="button" class="on" data-ov="01">01 · Laser Pill</button>
-        <button type="button" data-ov="02">02 · Telemetry Strip</button>
-        <button type="button" data-ov="03">03 · Cockpit Card</button>
-        <button type="button" data-ov="04">04 · Stealth Floating</button>
-        <button type="button" data-ov="05">05 · Dynamic Pulse</button>
+        <button type="button" class="on" data-ov="01">Laser Pill</button>
+        <button type="button" data-ov="02">Telemetry Strip</button>
+        <button type="button" data-ov="03">Cockpit Card</button>
+        <button type="button" data-ov="04">Stealth Floating</button>
+        <button type="button" data-ov="05">Dynamic Pulse</button>
       </div>
     </div>
   </section>
@@ -540,19 +565,19 @@
     <div class="kicker">Instalação em 30 segundos</div>
     <h2>Como instalar no Windows 10 / 11</h2>
     <p class="sec-sub">Como o projeto é independente e open-source (com pedido de assinatura Authenticode em análise na SignPath Foundation), o navegador pode mostrar um aviso na primeira vez:</p>
-    <div class="steps">
+    <div class="steps" id="install-steps">
       <div class="feat">
-        <span class="step-num">PASSO 01</span>
+        <span class="step-num">Etapa 1</span>
         <h3>Baixe o instalador</h3>
         <p>Clique em <strong>Baixar VONRYX para Windows</strong>. Se o Chrome/Edge pausar o download, clique em <strong><code>...</code> → Manter → Mostrar mais → Manter assim mesmo</strong>.</p>
       </div>
       <div class="feat">
-        <span class="step-num">PASSO 02</span>
+        <span class="step-num">Etapa 2</span>
         <h3>Execute o setup</h3>
         <p>Se aparecer a tela azul do SmartScreen (<em>"O Windows protegeu o computador"</em>), clique em <strong>Mais informações → Executar assim mesmo</strong>.</p>
       </div>
       <div class="feat">
-        <span class="step-num">PASSO 03</span>
+        <span class="step-num">Etapa 3</span>
         <h3>Pronto — atualiza sozinho</h3>
         <p>Depois da primeira instalação, o VONRYX já fica pronto em segundo plano e aplica futuras atualizações automaticamente sem você baixar mais nada.</p>
       </div>
@@ -573,20 +598,57 @@
 </main>
 
 <script>
-  const OV_TEMPLATES = {
-    "01": `<div class="ov-pill"><b>144<em>FPS</em></b><span>1% <strong style="color:#fff">112</strong></span><span><strong style="color:#fff">6.9</strong>ms</span><span>GPU <strong style="color:var(--sec)">96%</strong></span></div>`,
-    "02": `<div class="ov-card" style="width:290px"><div class="ov-card-bar"></div><div class="ov-card-body"><div style="display:flex;justify-content:space-between;align-items:baseline"><div class="ov-card-fps">144 <small style="font-size:11px;color:var(--sec)">FPS</small></div><div style="font-size:11px;color:var(--mut)">1% <strong style="color:#fff">112</strong> · <strong style="color:#fff">6.9</strong>ms</div></div><div style="height:24px;margin-top:8px;border-radius:6px;background:linear-gradient(90deg,rgba(var(--pri-rgb),0.2),rgba(var(--sec-rgb),0.2));border:1px solid rgba(255,255,255,0.08)"></div></div></div>`,
-    "03": `<div class="ov-card"><div class="ov-card-bar"></div><div class="ov-card-body"><div style="display:flex;justify-content:space-between;font-size:10px;color:var(--mut);margin-bottom:8px"><span>VON<b style="color:var(--pri)">RYX</b></span><span style="color:var(--pri-tint)">● 02:14</span></div><div class="ov-card-fps">144 <small style="font-size:12px;color:var(--sec)">FPS</small></div><div class="ov-card-row"><span>1% / 0.1% Low</span><strong>112 / 94</strong></div><div class="ov-card-row"><span>GPU Busy</span><strong style="color:var(--sec)">96%</strong></div><div class="ov-card-row"><span>Stutters</span><strong style="color:var(--grn)">0</strong></div></div></div>`,
-    "04": `<div style="font-family:var(--mono);text-shadow:0 2px 6px #000"><div style="font:700 28px/1 var(--display);color:#fff">144 <small style="font:700 11px/1 var(--mono);color:var(--sec)">FPS</small> <span style="font:700 12px/1 var(--mono);color:var(--pri-tint)">6.9 ms</span></div><div style="font-size:11px;color:var(--txt);margin-top:4px">1% <b>112</b> · GPU <b>96%</b> · <span style="color:var(--sec)">GPU</span> · 02:14</div></div>`,
-    "05": `<div style="display:flex;flex-direction:column;gap:6px"><div class="ov-pill" style="border-radius:10px"><b>144<em>FPS</em></b><span>6.9ms</span></div><div style="padding:6px 10px;border-radius:9px;background:linear-gradient(90deg,rgba(var(--pri-rgb),0.28),rgba(var(--sec-rgb),0.26));border:1px solid rgba(var(--sec-rgb),0.62);font:700 10.5px/1 var(--mono);color:#fff"><span style="background:var(--sec);color:#07050c;padding:2px 6px;border-radius:4px;margin-right:6px">ALERTA</span>STUTTER 38.2ms · GARGALO GPU</div></div>`
-  };
+  let activeOvId = "01";
+  let ovState = { fps: 144, low1: 112, low01: 94, ms: 6.9, gpu: 96, sec: 134 };
+  function buildOvHtml(id, s) {
+    const t = `${String(Math.floor(s.sec / 60)).padStart(2, "0")}:${String(s.sec % 60).padStart(2, "0")}`;
+    const map = {
+      "01": `<div class="ov-pill"><b>${s.fps}<em>FPS</em></b><span>1% <strong style="color:#fff">${s.low1}</strong></span><span><strong style="color:#fff">${s.ms.toFixed(1)}</strong>ms</span><span>GPU <strong style="color:var(--sec)">${s.gpu}%</strong></span></div>`,
+      "02": `<div class="ov-card" style="width:290px"><div class="ov-card-bar"></div><div class="ov-card-body"><div style="display:flex;justify-content:space-between;align-items:baseline"><div class="ov-card-fps">${s.fps} <small style="font-size:11px;color:var(--sec)">FPS</small></div><div style="font-size:11px;color:var(--mut)">1% <strong style="color:#fff">${s.low1}</strong> · <strong style="color:#fff">${s.ms.toFixed(1)}</strong>ms</div></div><div style="height:24px;margin-top:8px;border-radius:6px;background:linear-gradient(90deg,rgba(var(--pri-rgb),0.2),rgba(var(--sec-rgb),0.2));border:1px solid rgba(255,255,255,0.08)"></div></div></div>`,
+      "03": `<div class="ov-card"><div class="ov-card-bar"></div><div class="ov-card-body"><div style="display:flex;justify-content:space-between;font-size:10px;color:var(--mut);margin-bottom:8px"><span>VON<b style="color:var(--pri)">RYX</b></span><span style="color:var(--pri-tint)">● ${t}</span></div><div class="ov-card-fps">${s.fps} <small style="font-size:12px;color:var(--sec)">FPS</small></div><div class="ov-card-row"><span>1% / 0.1% Low</span><strong>${s.low1} / ${s.low01}</strong></div><div class="ov-card-row"><span>GPU Busy</span><strong style="color:var(--sec)">${s.gpu}%</strong></div><div class="ov-card-row"><span>Stutters</span><strong style="color:var(--grn)">0</strong></div></div></div>`,
+      "04": `<div style="font-family:var(--mono);text-shadow:0 2px 6px #000"><div style="font:700 28px/1 var(--display);color:#fff">${s.fps} <small style="font:700 11px/1 var(--mono);color:var(--sec)">FPS</small> <span style="font:700 12px/1 var(--mono);color:var(--pri-tint)">${s.ms.toFixed(1)} ms</span></div><div style="font-size:11px;color:var(--txt);margin-top:4px">1% <b>${s.low1}</b> · GPU <b>${s.gpu}%</b> · <span style="color:var(--sec)">GPU</span> · ${t}</div></div>`,
+      "05": `<div style="display:flex;flex-direction:column;gap:6px"><div class="ov-pill" style="border-radius:10px"><b>${s.fps}<em>FPS</em></b><span>${s.ms.toFixed(1)}ms</span></div><div style="padding:6px 10px;border-radius:9px;background:linear-gradient(90deg,rgba(var(--pri-rgb),0.28),rgba(var(--sec-rgb),0.26));border:1px solid rgba(var(--sec-rgb),0.62);font:700 10.5px/1 var(--mono);color:#fff"><span style="background:var(--sec);color:#07050c;padding:2px 6px;border-radius:4px;margin-right:6px">ALERTA</span>STUTTER 38.2ms · GARGALO GPU</div></div>`
+    };
+    return map[id] || map["01"];
+  }
 
   function renderOv(id) {
-    document.getElementById("ov-preview-box").innerHTML = OV_TEMPLATES[id] || OV_TEMPLATES["01"];
-    document.querySelectorAll("#ov-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.ov === id));
+    activeOvId = id || "01";
+    document.getElementById("ov-preview-box").innerHTML = buildOvHtml(activeOvId, ovState);
+    document.querySelectorAll("#ov-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.ov === activeOvId));
   }
   document.querySelectorAll("#ov-tabs button").forEach((b) => b.addEventListener("click", () => renderOv(b.dataset.ov)));
   renderOv("01");
+  setInterval(() => {
+    if (document.hidden) return;
+    const ms = Number((6.7 + (Math.random() - 0.5) * 0.6).toFixed(1));
+    const fps = Math.round(1000 / ms);
+    ovState = { fps, low1: Math.round(fps * 0.78), low01: Math.round(fps * 0.65), ms, gpu: Math.round(94 + Math.random() * 4), sec: ovState.sec + 1 };
+    document.getElementById("ov-preview-box").innerHTML = buildOvHtml(activeOvId, ovState);
+  }, 950);
+
+  // Focus spotlight individual nos cards de recursos e passos de instalação
+  ["#bento-feats", "#install-steps"].forEach((sel) => {
+    const box = document.querySelector(sel);
+    if (!box) return;
+    const items = Array.from(box.querySelectorAll(".feat"));
+    items.forEach((item) => {
+      const g = document.createElement("span");
+      g.className = "feat-glow";
+      g.setAttribute("aria-hidden", "true");
+      item.appendChild(g);
+      item.addEventListener("mouseenter", () => box.classList.add("has-focus"));
+      item.addEventListener("mouseleave", () => {
+        if (!items.some((el) => el.matches(":hover"))) box.classList.remove("has-focus");
+      });
+      item.addEventListener("mousemove", (e) => {
+        const r = item.getBoundingClientRect();
+        item.style.setProperty("--mx", `${e.clientX - r.left}px`);
+        item.style.setProperty("--my", `${e.clientY - r.top}px`);
+      }, { passive: true });
+    });
+    box.addEventListener("mouseleave", () => box.classList.remove("has-focus"));
+  });
 
   function spawnShockwave(x, y, maxR) {
     const ring = document.createElement("div");

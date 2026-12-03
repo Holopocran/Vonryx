@@ -364,7 +364,49 @@
     .bento-board { grid-template-columns: 1fr; grid-template-rows: auto; }
     .b-hero, .b-sym, .b-clear, .b-pat, .b-type, .b-app, .b-midstack, .b-pal { grid-column: auto !important; grid-row: auto !important; min-height: 190px; }
   }
-  .bento-board.paused * { animation-play-state: paused !important; }
+  .bento-board.paused *, body.all-paused .live-anim, body.all-paused .live-anim * { animation-play-state: paused !important; }
+  /* Live Swiss Bento animations replicated across all sections */
+  .art-card::after, .card.live-sheen::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 4;
+    background: linear-gradient(112deg, transparent 38%, rgba(255,255,255,0.055) 50%, transparent 62%);
+    transform: translateX(-130%);
+    animation: bentoSheen 6.8s ease-in-out infinite;
+  }
+  .art-card:nth-child(2)::after { animation-delay: 1.8s; }
+  .art-card:nth-child(3)::after { animation-delay: 3.6s; }
+  .art-media.live-float img { animation: bentoFloatZoom 8.4s ease-in-out infinite; }
+  .art-card:hover .art-media.live-float img { animation-play-state: paused; transform: scale(1.032); }
+  .lockup-stage.live-hero { animation: bentoBreathe 4.6s ease-in-out infinite; }
+  .lockup-stage.live-3d { perspective: 620px; }
+  .lockup-stage.live-3d #logo-svg {
+    transform-style: preserve-3d;
+    animation: bentoSpinY 5.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  }
+  .lockup-stage.light.live-clear { animation: bentoClearPulse 3.8s ease-in-out infinite; }
+  .typo-sample.typo-display { animation: bentoWeightMorph 4.8s ease-in-out infinite; transform-origin: left center; }
+  .swatch.pulse-on {
+    border-color: rgba(var(--pri-rgb), 0.85) !important;
+    transform: translateY(-4px) scale(1.025);
+    box-shadow: 0 14px 32px rgba(0,0,0,0.5), 0 0 22px rgba(var(--pri-rgb), 0.28);
+  }
+  .ui-btn.primary::before {
+    content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+    background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,0.28) 50%, transparent 70%);
+    transform: translateX(-130%);
+    animation: bentoSheen 4.4s ease-in-out infinite;
+  }
+  .ov-demo { animation: bentoBreathe 4.2s ease-in-out infinite; }
+  .has-focus .focus-card:not(:hover) { opacity: 0.5; transform: scale(0.986); }
+  .focus-card {
+    position: relative; overflow: hidden; will-change: transform, opacity;
+    transition: background-color var(--t-ease), border-color 0.28s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+  }
+  .focus-card:hover {
+    z-index: 8; transform: translateY(-6px) scale(1.02) !important;
+    border-color: rgba(var(--pri-rgb), 0.9) !important;
+    box-shadow: 0 22px 54px rgba(0,0,0,0.62), 0 0 0 1.5px rgba(var(--pri-rgb), 0.68), 0 0 32px rgba(var(--pri-rgb), 0.3);
+  }
+  .focus-card:hover > .tile-glow { opacity: 1; }
   .btile {
     position: relative; border-radius: 16px; overflow: hidden;
     border: 1px solid var(--line); background: var(--panel);
@@ -676,7 +718,7 @@
   <!-- 0. ANIMATED SWISS BENTO BRAND BOARD -->
   <section style="margin-top:28px;">
     <div class="sec-head">
-      <h2>00 · Brand Kit Animado (Swiss Bento ao Vivo)</h2>
+      <h2>Brand Kit Animado (Swiss Bento ao Vivo)</h2>
       <div style="display:flex;align-items:center;gap:10px;">
         <span>Clique nas cores para copiar HEX</span>
         <button id="toggle-bento-anim" type="button" class="back" style="cursor:pointer;">⏸ Pausar animação</button>
@@ -792,14 +834,14 @@
   </section>
 
   <!-- 1. CREATIVE VISUAL SUITE -->
-  <section>
+  <section class="live-anim">
     <div class="sec-head">
-      <h2>01 · Galeria Criativa — Brand Kit · Tiny Workers · Motion-Freeze</h2>
+      <h2>Galeria Criativa — Brand Kit · Tiny Workers · Motion-Freeze</h2>
       <span id="gallery-theme-label">Tema ativo: Roxo &amp; Laranja (Oficial) · Clique para ampliar</span>
     </div>
     <div class="art-grid" id="art-grid">
       <article class="art-card">
-        <div class="art-media xfade" id="zoom-brand" data-zoom="brand-kit/vonryx-brand-kit.jpg">
+        <div class="art-media live-float xfade" id="zoom-brand" data-zoom="brand-kit/vonryx-brand-kit.jpg">
           <img class="layer-base" src="brand-kit/vonryx-brand-kit.jpg" alt="VONRYX Brand Kit Visual — Roxo &amp; Laranja" />
           <img class="layer-alt" src="brand-kit/vonryx-brand-kit-crimson.jpg" alt="VONRYX Brand Kit Visual — Vermelho &amp; Ciano" />
           <span class="art-badge">Brand Kit Visual</span>
@@ -815,7 +857,7 @@
       </article>
 
       <article class="art-card">
-        <div class="art-media xfade" id="zoom-workers" data-zoom="brand-kit/vonryx-tiny-workers.jpg">
+        <div class="art-media live-float xfade" id="zoom-workers" data-zoom="brand-kit/vonryx-tiny-workers.jpg">
           <img class="layer-base" src="brand-kit/vonryx-tiny-workers.jpg" alt="VONRYX Tiny Workers — Roxo &amp; Laranja" />
           <img class="layer-alt" src="brand-kit/vonryx-tiny-workers-crimson.jpg" alt="VONRYX Tiny Workers — Vermelho &amp; Ciano" />
           <span class="art-badge">Tiny Workers</span>
@@ -831,7 +873,7 @@
       </article>
 
       <article class="art-card">
-        <div class="art-media xfade" id="zoom-freeze" data-zoom="brand-kit/vonryx-motion-freeze.jpg?v=2">
+        <div class="art-media live-float xfade" id="zoom-freeze" data-zoom="brand-kit/vonryx-motion-freeze.jpg?v=2">
           <img class="layer-base" src="brand-kit/vonryx-motion-freeze.jpg?v=2" alt="VONRYX Motion-Freeze — Roxo &amp; Laranja" />
           <img class="layer-alt" src="brand-kit/vonryx-motion-freeze-crimson.jpg?v=2" alt="VONRYX Motion-Freeze — Vermelho &amp; Ciano" />
           <span class="art-badge">Motion-Freeze</span>
@@ -849,14 +891,14 @@
   </section>
 
   <!-- 2. LOGO & LOCKUPS -->
-  <section>
+  <section class="live-anim">
     <div class="sec-head">
-      <h2>02 · Marca Oficial — Obsidian Monolith #04</h2>
+      <h2>Marca Oficial — Obsidian Monolith</h2>
       <span>Área de respiro mínima: 25% da largura do ícone</span>
     </div>
-    <div class="logo-grid">
-      <div class="card lockup">
-        <div class="lockup-stage">
+    <div class="logo-grid" id="logo-grid">
+      <div class="card lockup focus-card live-sheen">
+        <div class="lockup-stage live-hero">
           <span class="xfade" style="width:82px;height:82px;border-radius:18px;box-shadow:0 12px 32px rgba(var(--pri-rgb),0.32);transition:box-shadow var(--t-ease);">
             <img class="layer-base" src="icones/04-roxo-laranja/master-1024.png" alt="Ícone Oficial VONRYX" />
             <img class="layer-alt" src="icones/04-obsidian-monolith/master-1024.png" alt="Ícone Clássico VONRYX" />
@@ -866,8 +908,8 @@
         <div class="lockup-meta"><span>Assinatura Horizontal Principal</span><span>Dark Surface</span></div>
       </div>
 
-      <div class="card lockup">
-        <div class="lockup-stage">
+      <div class="card lockup focus-card live-sheen">
+        <div class="lockup-stage live-3d">
           <svg id="logo-svg" width="76" height="76" viewBox="0 0 120 120" fill="none" aria-label="VONRYX Vetor">
             <polygon data-p="l1" points="18,24 31,32 56,92 53,99" fill="#3a3152" />
             <polygon data-p="l2" points="18,24 41,24 36,32 31,32" fill="#776b96" />
@@ -884,8 +926,8 @@
         <div class="lockup-meta"><span>Símbolo Vetorial SVG</span><span>Overlay · Favicon · Splash</span></div>
       </div>
 
-      <div class="card lockup">
-        <div class="lockup-stage light">
+      <div class="card lockup focus-card live-sheen">
+        <div class="lockup-stage light live-clear">
           <svg width="62" height="62" viewBox="0 0 120 120" fill="none" aria-label="VONRYX Monocromático">
             <polygon points="18,24 41,24 60,65 79,24 102,24 67,99 53,99" fill="#0e0b16" />
             <path d="M60 83 L36 32 M60 83 L84 32" stroke="#f4f2f8" stroke-width="4" stroke-linecap="round" />
@@ -898,48 +940,48 @@
   </section>
 
   <!-- 3. COLOR PALETTE -->
-  <section>
+  <section class="live-anim">
     <div class="sec-head">
-      <h2>03 · Paleta de Cores (Clique para copiar HEX)</h2>
+      <h2>Paleta de Cores (Clique para copiar HEX)</h2>
       <span id="palette-theme-label">Paleta Oficial · Roxo &amp; Laranja</span>
     </div>
     <div class="swatch-grid" id="swatch-grid"></div>
   </section>
 
   <!-- 4. TYPOGRAPHY -->
-  <section>
+  <section class="live-anim">
     <div class="sec-head">
-      <h2>04 · Sistema Tipográfico Local</h2>
+      <h2>Sistema Tipográfico Local</h2>
       <span>Fontes embutidas offline em public/fonts/</span>
     </div>
-    <div class="typo-grid">
-      <div class="card">
+    <div class="typo-grid" id="typo-grid">
+      <div class="card focus-card live-sheen">
         <div class="kicker">Display &amp; KPIs</div>
         <div class="typo-sample typo-display">Chakra Petch<br>144,0 FPS</div>
         <p style="color:var(--mut);font-size:12.5px;">Pesos 600 e 700. Títulos de página, marca VONRYX, notas de diagnóstico e grandes números de FPS.</p>
       </div>
-      <div class="card">
+      <div class="card focus-card live-sheen">
         <div class="kicker">Interface &amp; Corpo</div>
         <div class="typo-sample typo-sans">Inter UI Clean<br>Otimização 1-clique</div>
         <p style="color:var(--mut);font-size:12.5px;">Pesos 400–700. Navegação, descrições de ajustes, botões, tooltips e histórico de sessões.</p>
       </div>
-      <div class="card">
+      <div class="card focus-card live-sheen">
         <div class="kicker">Telemetria &amp; Dados</div>
-        <div class="typo-sample typo-mono">JetBrains Mono<br>6.9 ms · P99 11.4</div>
+        <div class="typo-sample typo-mono">JetBrains Mono<br><span id="live-mono-sample">6.9 ms · P99 11.4</span></div>
         <p style="color:var(--mut);font-size:12.5px;">Pesos 500 e 700 (`tabular-nums`). Overlay em jogo, frametimes, badges, versões e logs técnicos.</p>
       </div>
     </div>
   </section>
 
   <!-- 5. INSTALLER & UI TOKENS -->
-  <section>
+  <section class="live-anim">
     <div class="sec-head">
-      <h2>05 · Instalador Windows &amp; Componentes UI</h2>
-      <span>Ativos reais embarcados no VONRYX v0.3.0</span>
+      <h2>Instalador Windows &amp; Componentes UI</h2>
+      <span>Ativos reais embarcados no VONRYX v0.3 · Build 1</span>
     </div>
-    <div class="ui-grid">
-      <div class="card">
-        <div class="kicker">Ativos NSIS (v0.3.0)</div>
+    <div class="ui-grid" id="ui-grid">
+      <div class="card focus-card live-sheen">
+        <div class="kicker">Ativos NSIS (v0.3)</div>
         <div class="installer-preview" style="margin-top:14px;">
           <div>
             <span class="xfade" style="width:132px;aspect-ratio:164/314;border-radius:10px;border:1px solid var(--line-hi);box-shadow:0 12px 28px rgba(0,0,0,0.45);">
@@ -965,7 +1007,7 @@
         </div>
       </div>
 
-      <div class="card">
+      <div class="card focus-card live-sheen">
         <div class="kicker">HUD &amp; Ações Primárias</div>
         <div style="margin-top:14px;">
           <div class="ov-demo">
@@ -973,11 +1015,11 @@
               <img class="layer-base" src="icones/04-roxo-laranja/preview-24.png" alt="" />
               <img class="layer-alt" src="icones/04-obsidian-monolith/preview-24.png" alt="" />
             </span>
-            <span class="fps">144<em>FPS</em></span>
+            <span class="fps"><span id="hud-fps">144</span><em>FPS</em></span>
             <span class="sep"></span>
-            <span class="kv">1% <b>112</b></span>
-            <span class="kv"><b>6.9</b>ms</span>
-            <span class="kv">GPU <b>96%</b></span>
+            <span class="kv">1% <b id="hud-low">112</b></span>
+            <span class="kv"><b id="hud-ms">6.9</b>ms</span>
+            <span class="kv">GPU <b id="hud-gpu">96%</b></span>
           </div>
         </div>
         <div class="btn-row">
@@ -1204,6 +1246,43 @@
   }
   bindInteractiveFocus("#bento-board", ".focus-tile");
   bindInteractiveFocus("#art-grid", ".art-card");
+  bindInteractiveFocus("#logo-grid", ".focus-card");
+  bindInteractiveFocus("#typo-grid", ".focus-card");
+  bindInteractiveFocus("#ui-grid", ".focus-card");
+
+  // Onda rítmica suave nos swatches da Paleta + telemetria viva no HUD & Tipografia
+  let swWaveIdx = 0;
+  let swHover = false;
+  const swGridEl = document.getElementById("swatch-grid");
+  if (swGridEl) {
+    swGridEl.addEventListener("mouseenter", () => {
+      swHover = true;
+      swGridEl.querySelectorAll(".swatch").forEach((s) => s.classList.remove("pulse-on"));
+    });
+    swGridEl.addEventListener("mouseleave", () => { swHover = false; });
+  }
+  setInterval(() => {
+    if (bentoPaused) return;
+    if (swGridEl && !swHover) {
+      const items = swGridEl.querySelectorAll(".swatch");
+      items.forEach((s, idx) => s.classList.toggle("pulse-on", idx === swWaveIdx));
+      swWaveIdx = (swWaveIdx + 1) % Math.max(1, items.length);
+    }
+    const ft = Number((6.7 + (Math.random() - 0.5) * 0.6).toFixed(1));
+    const fps = Math.round(1000 / ft);
+    const low = Math.round(fps * 0.78);
+    const gpu = Math.round(94 + Math.random() * 4);
+    const fEl = document.getElementById("hud-fps");
+    if (fEl) fEl.textContent = String(fps);
+    const lEl = document.getElementById("hud-low");
+    if (lEl) lEl.textContent = String(low);
+    const mEl = document.getElementById("hud-ms");
+    if (mEl) mEl.textContent = ft.toFixed(1);
+    const gEl = document.getElementById("hud-gpu");
+    if (gEl) gEl.textContent = `${gpu}%`;
+    const monoEl = document.getElementById("live-mono-sample");
+    if (monoEl) monoEl.textContent = `${ft.toFixed(1)} ms · P99 ${(ft * 1.62).toFixed(1)}`;
+  }, 1150);
 
   const animBtn = document.getElementById("toggle-bento-anim");
   const bentoBoard = document.getElementById("bento-board");
@@ -1211,6 +1290,7 @@
     animBtn.addEventListener("click", () => {
       bentoPaused = !bentoPaused;
       bentoBoard.classList.toggle("paused", bentoPaused);
+      document.body.classList.toggle("all-paused", bentoPaused);
       animBtn.textContent = bentoPaused ? "▶ Retomar animação" : "⏸ Pausar animação";
     });
   }
