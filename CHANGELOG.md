@@ -2,7 +2,19 @@
 
 Todas as mudanças relevantes de cada versão do **VONRYX**.
 
-## [0.3.1] - 2026-12-03 (v0.3 · Build 1)
+## [0.3.2] - 2026-12-03
+
+### Novidades
+- **Nova Página Personalizada (Showcase VONRYX):** redesenhada do zero com a identidade visual oficial do aplicativo — troca ao vivo entre **★ Roxo & Laranja** e **Vermelho & Ciano** com onda neon, partículas animadas, Score Ring, ficha de setup, saúde do sistema, gráficos interativos atualizados ao alternar sessões e placar filtrável.
+
+### Melhorias
+- **Otimizador por Jogo & Otimizador do Windows focados em resultado:** interface mais limpa e direta em 1 clique, sem exibir detalhes técnicos internos nem caminhos de arquivos.
+- **Ajustes simplificados:** ferramentas de diagnóstico e pastas recolhidas em **Suporte**, e campo de nome personalizado com sugestão genérica.
+- **Atalho `ESC` no aplicativo:** fecha os detalhes do jogo e retorna rapidamente para a biblioteca.
+
+---
+
+## [0.3.1] - 2026-12-03
 
 ### Correções
 - **Posicionamento do Overlay nos 4 cantos + fim do corte no `01 · Laser Pill`:** reescrito o cálculo de monitor usando `MonitorFromWindow` + `GetMonitorInfoW` + `GetDpiForWindow` (em prévia acompanha o monitor do app respeitando a barra de tarefas; em jogo acompanha o monitor do jogo em primeiro plano), aumentada a área útil para `480×290` para nenhum estilo cortar e garantida sincronização real via `GetWindowRect` + `set_position` + `SetWindowPos(SWP_ASYNCWINDOWPOS)`.

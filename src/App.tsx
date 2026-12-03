@@ -2369,7 +2369,7 @@ function Ajustes({
           <label htmlFor="uname">Seu nome na página personalizada</label>
           <input
             id="uname"
-            placeholder="Ex.: Weverton"
+            placeholder="Ex.: Seu nick ou nome"
             value={cfg.user_name}
             onChange={(e) => setCfg({ ...cfg, user_name: e.target.value })}
             onBlur={() => save(cfg)}
@@ -2448,7 +2448,7 @@ function Ajustes({
             <div className="kicker" style={{ marginBottom: 4 }}>Atualizações automáticas</div>
             <h2 className="ov-sec-title">Versão do VONRYX</h2>
           </div>
-          <span className="tag">{formatVersionBuild(upd?.current_version ?? "0.3.1")}</span>
+          <span className="tag">{formatVersionBuild(upd?.current_version ?? "0.3.2")}</span>
         </div>
 
         <div className="upd-status-row">
