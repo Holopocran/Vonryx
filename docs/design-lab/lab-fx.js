@@ -3,11 +3,30 @@
   if ("scrollRestoration" in history) history.scrollRestoration = "manual";
   if (!window.location.hash) {
     window.scrollTo(0, 0);
-    window.addEventListener("pageshow", () => { if (!window.location.hash) window.scrollTo(0, 0); });
+    window.addEventListener("pageshow", () => {
+      document.body.classList.remove("lab-leaving-back", "lab-leaving-side");
+      if (!window.location.hash) window.scrollTo(0, 0);
+    });
   }
   window.addEventListener("beforeunload", () => window.scrollTo(0, 0));
 
-  // Atalho ESC imediato em capture phase (volta para o link [data-esc-back] da página)
+  let isNavigating = false;
+  function navigateSide(href, isBack) {
+    if (isNavigating || !href) return;
+    isNavigating = true;
+    try {
+      if (isBack) sessionStorage.setItem("vonryx-nav-from", "sub");
+      else sessionStorage.removeItem("vonryx-nav-from");
+    } catch {}
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      window.location.assign(href);
+      return;
+    }
+    document.body.classList.add(isBack ? "lab-leaving-back" : "lab-leaving-side");
+    setTimeout(() => window.location.assign(href), 220);
+  }
+
+  // Atalho ESC imediato em capture phase (volta deslizando como página lateral)
   window.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" && e.key !== "Esc" && e.keyCode !== 27) return;
     if (e.defaultPrevented) return;
@@ -17,9 +36,21 @@
     const back = document.querySelector("[data-esc-back]");
     if (back && back.href) {
       e.preventDefault();
-      window.location.assign(back.href);
+      navigateSide(back.href, true);
     }
   }, true);
+
+  // Intercepta cliques em links internos da página lateral para transição deslizante
+  document.addEventListener("click", (e) => {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    const a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+    if (!a || a.hasAttribute("download") || a.target === "_blank") return;
+    const raw = a.getAttribute("href") || "";
+    if (!raw || raw.startsWith("#") || /^https?:\/\//i.test(raw) || raw.startsWith("mailto:")) return;
+    e.preventDefault();
+    const isBack = a.hasAttribute("data-esc-back") || /(^|\/)index\.html($|#|\?)/i.test(raw);
+    navigateSide(a.href, isBack);
+  });
 
   const STORAGE_KEY = "vonryx-lab-theme";
   const PAL = {

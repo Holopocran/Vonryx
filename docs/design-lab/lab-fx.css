@@ -168,14 +168,19 @@ h1 b {
   opacity: 0.95;
 }
 
-/* Replicated Swiss Bento live motion (sheen sweep + subtle entrance + pulse) */
+/* Replicated Swiss Bento live motion (sheen sweep + side-page slide transition) */
+@view-transition { navigation: auto; }
 @keyframes labSheen {
   0%, 18%  { transform: translateX(-130%); }
   54%, 100%{ transform: translateX(135%); }
 }
-@keyframes labEnter {
-  from { opacity: 0; transform: translateY(16px); }
-  to   { opacity: 1; transform: none; }
+@keyframes labSlideInRight {
+  from { opacity: 0; transform: translate3d(52px, 0, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes labSlideInLeft {
+  from { opacity: 0; transform: translate3d(-44px, 0, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 .lab-focus-item::after {
   content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 4;
@@ -185,13 +190,29 @@ h1 b {
 }
 .lab-focus-item:nth-child(2n)::after { animation-delay: 1.5s; }
 .lab-focus-item:nth-child(3n)::after { animation-delay: 3.0s; }
-.wrap > header, .wrap > .hero-head, .wrap > section, .wrap > .grid, .wrap > .stats-row, .wrap > .kpi-grid, .wrap > .timeline {
-  animation: labEnter 0.58s cubic-bezier(0.22, 1, 0.36, 1) both;
+
+.wrap {
+  will-change: transform, opacity;
+  animation: labSlideInRight 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-.wrap > section:nth-of-type(2) { animation-delay: 0.08s; }
-.wrap > section:nth-of-type(3) { animation-delay: 0.16s; }
+html[data-nav-dir="left"] .wrap {
+  animation: labSlideInLeft 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+body.lab-leaving-back .wrap {
+  animation: none !important;
+  transform: translate3d(56px, 0, 0);
+  opacity: 0;
+  transition: transform 0.24s cubic-bezier(0.4, 0, 1, 1), opacity 0.22s ease;
+}
+body.lab-leaving-side .wrap {
+  animation: none !important;
+  transform: translate3d(-40px, 0, 0);
+  opacity: 0;
+  transition: transform 0.22s cubic-bezier(0.4, 0, 1, 1), opacity 0.2s ease;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lab-focus-item::after { animation: none !important; display: none; }
-  .wrap > * { animation: none !important; }
+  .wrap { animation: none !important; transition: none !important; }
 }
 

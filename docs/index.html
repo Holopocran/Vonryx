@@ -301,6 +301,7 @@
       radial-gradient(380px 240px at 58% 54%, rgba(var(--sec-rgb), 0.14), transparent 72%);
   }
   #boot-splash.done { opacity: 0; transform: scale(1.04); pointer-events: none; }
+  html.skip-splash #boot-splash { display: none !important; }
   .boot-v { position: relative; z-index: 2; width: 112px; height: 112px; overflow: visible; }
   .boot-v .b-beam { stroke-dasharray: 100; stroke-dashoffset: 100; animation: bootIgnite 0.78s cubic-bezier(0.22, 0.88, 0.32, 1) 0.08s forwards; }
   .boot-v .b-glow { stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0; animation: bootIgnite 0.78s cubic-bezier(0.22, 0.88, 0.32, 1) 0.08s forwards, bootGlowIn 0.78s ease-out 0.08s forwards; }
@@ -370,9 +371,28 @@
     opacity: 0.95;
   }
 
+  /* Side-page transition when navigating to/from Releases, Changelog & Segurança */
+  @view-transition { navigation: auto; }
+  main.wrap {
+    will-change: transform, opacity;
+    transition: transform 0.24s cubic-bezier(0.4, 0, 1, 1), opacity 0.22s ease;
+  }
+  body.leaving-to-side main.wrap {
+    transform: translate3d(-44px, 0, 0);
+    opacity: 0;
+  }
+  @keyframes homeReturnLeft {
+    from { opacity: 0; transform: translate3d(-40px, 0, 0); }
+    to   { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+  body.returning-from-side main.wrap {
+    animation: homeReturnLeft 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     #boot-splash { display: none !important; }
     .anim-in, .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+    body.returning-from-side main.wrap { animation: none !important; }
   }
 </style>
 </head>
@@ -389,6 +409,9 @@
   try {
     if (localStorage.getItem("vonryx-lab-theme") === "crimson-cyan") {
       document.documentElement.dataset.theme = "crimson-cyan";
+    }
+    if (sessionStorage.getItem("vonryx-nav-from") === "sub") {
+      document.documentElement.classList.add("skip-splash");
     }
   } catch {}
 </script>
@@ -713,21 +736,56 @@
   applyThemeDom(document.documentElement.dataset.theme || "purple-orange");
 
   // Boot splash Monolith V + Hero coreografado + Scroll Reveal GPU
+  // (Se estiver voltando de uma página lateral como Releases/Changelog/Segurança, pula o splash e desliza da esquerda!)
   (function initIntroAndReveal() {
     const splash = document.getElementById("boot-splash");
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const finishBoot = () => {
+    let fromSub = false;
+    try {
+      if (sessionStorage.getItem("vonryx-nav-from") === "sub") {
+        fromSub = true;
+        sessionStorage.removeItem("vonryx-nav-from");
+      }
+    } catch {}
+
+    const finishBoot = (instant) => {
       if (splash) {
-        splash.classList.add("done");
-        setTimeout(() => { splash.style.display = "none"; }, 560);
+        if (instant) {
+          splash.style.display = "none";
+        } else {
+          splash.classList.add("done");
+          setTimeout(() => { splash.style.display = "none"; }, 560);
+        }
       }
       document.body.classList.add("page-ready");
+      if (fromSub && !reduced) {
+        document.body.classList.add("returning-from-side");
+      }
     };
-    if (reduced || !splash) {
-      finishBoot();
+    if (reduced || !splash || fromSub) {
+      finishBoot(true);
     } else {
-      setTimeout(finishBoot, 980);
+      setTimeout(() => finishBoot(false), 980);
     }
+
+    // Transição lateral suave ao abrir Releases, Changelog ou Segurança
+    let leaving = false;
+    window.addEventListener("pageshow", () => {
+      leaving = false;
+      document.body.classList.remove("leaving-to-side");
+    });
+    document.addEventListener("click", (e) => {
+      if (leaving || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      const a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+      if (!a || a.hasAttribute("download") || a.target === "_blank") return;
+      const raw = a.getAttribute("href") || "";
+      if (!raw || raw.startsWith("#") || /^https?:\/\//i.test(raw) || raw.startsWith("mailto:")) return;
+      if (reduced) return;
+      e.preventDefault();
+      leaving = true;
+      document.body.classList.add("leaving-to-side");
+      setTimeout(() => window.location.assign(a.href), 210);
+    });
 
     const targets = document.querySelectorAll("section .feat, section .ov-stage, section .split, section h2");
     targets.forEach((el) => el.classList.add("reveal"));
