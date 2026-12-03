@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="purple-orange">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>VONRYX — Privacidade, Segurança &amp; Assinatura de Código</title>
+<meta name="description" content="Política de privacidade zero-telemetria, arquitetura 100% anti-cheat safe, verificação Ed25519 e política de assinatura de código SignPath Foundation do VONRYX." />
+<link rel="icon" type="image/png" href="design-lab/icones/04-roxo-laranja/preview-64.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="design-lab/lab-fx.css" />
+<style>
+  :root {
+    --display: "Chakra Petch", "Segoe UI", sans-serif;
+    --sans: Inter, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body { font: 14.5px/1.6 var(--sans); min-height: 100vh; overflow-x: hidden; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 24px 80px; }
+
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    margin-bottom: 30px; padding-bottom: 16px; border-bottom: 1px solid var(--line);
+    transition: border-color var(--lab-ease);
+  }
+  .top-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .back {
+    text-decoration: none; color: var(--mut); font: 600 12px/1 var(--mono);
+    padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg2);
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: border-color 0.2s, color 0.2s, background-color var(--lab-ease), transform 0.2s;
+  }
+  .back:hover { border-color: var(--pri); color: var(--txt); transform: translateY(-1px); }
+  .back kbd { opacity: 0.65; font: 700 10px/1 var(--mono); padding: 2px 5px; border-radius: 4px; border: 1px solid var(--line-hi); }
+
+  .kicker { font: 700 11px/1 var(--mono); letter-spacing: 0.22em; text-transform: uppercase; color: var(--pri); margin-bottom: 8px; }
+  h1 { font: 700 40px/1.06 var(--display); letter-spacing: 0.01em; }
+  @media (max-width: 640px) { h1 { font-size: 30px; } }
+  .sub { color: var(--mut); max-width: 720px; margin-top: 8px; font-size: 15px; }
+
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 26px 0 36px; }
+  @media (max-width: 820px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .kpi {
+    background: linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.01)), var(--panel);
+    border: 1px solid var(--line); border-radius: 15px; padding: 16px 18px;
+  }
+  .kpi-tag { font: 700 10px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--sec); display: block; margin-bottom: 8px; }
+  .kpi b { font: 700 22px/1.1 var(--display); display: block; margin-bottom: 4px; }
+  .kpi small { font-size: 12px; color: var(--mut); display: block; line-height: 1.4; }
+  .kpi.ok b { color: #4ade80; }
+
+  section { margin-top: 34px; }
+  .sec-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+  .sec-head h2 { font: 700 23px/1.15 var(--display); }
+  .sec-head span { font: 700 10.5px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--mut); }
+
+  .cards-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 820px) { .cards-2 { grid-template-columns: 1fr; } }
+  .card {
+    background: linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.01)), var(--panel);
+    border: 1px solid var(--line); border-radius: 16px; padding: 22px 24px;
+  }
+  .card h3 { font: 700 17px/1.25 var(--display); margin-bottom: 10px; display: flex; align-items: center; gap: 9px; }
+  .card p, .card li { color: var(--mut); font-size: 13.8px; }
+  .card strong { color: var(--txt); }
+  .card ul { list-style: none; display: flex; flex-direction: column; gap: 9px; margin-top: 8px; }
+  .card ul li { position: relative; padding-left: 16px; }
+  .card ul li::before {
+    content: ""; position: absolute; left: 0; top: 9px; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--pri); box-shadow: 0 0 8px rgba(var(--pri-rgb), 0.8);
+  }
+  .card code {
+    font: 600 11.5px/1.2 var(--mono); color: var(--sec-tint);
+    background: rgba(var(--sec-rgb), 0.12); border: 1px solid rgba(var(--sec-rgb), 0.25);
+    padding: 2px 6px; border-radius: 5px;
+  }
+  .card a { color: var(--pri-tint); text-decoration: none; font-weight: 600; }
+  .card a:hover { text-decoration: underline; }
+
+  .path-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+  .path-table th, .path-table td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  .path-table th { font: 700 10px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mut); }
+  .path-table tr:last-child td { border-bottom: 0; }
+  .path-table td:first-child { font: 600 12px/1.3 var(--mono); color: var(--pri-tint); white-space: nowrap; }
+  .path-table td:last-child { color: var(--mut); }
+
+  .defender-banner {
+    margin-top: 16px; padding: 16px 20px; border-radius: 14px;
+    background: linear-gradient(90deg, rgba(34, 197, 94, 0.1), rgba(var(--pri-rgb), 0.08));
+    border: 1px solid rgba(34, 197, 94, 0.35);
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    font-size: 13.5px; color: var(--mut);
+  }
+  .defender-banner strong { color: var(--txt); }
+  .pill-ok {
+    font: 700 10.5px/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase;
+    padding: 6px 10px; border-radius: 99px;
+    background: rgba(34, 197, 94, 0.18); border: 1px solid rgba(34, 197, 94, 0.5); color: #86efac;
+  }
+
+  .cta-box {
+    margin-top: 24px; padding: 24px 26px; border-radius: 18px;
+    background: linear-gradient(135deg, rgba(var(--pri-rgb), 0.14), rgba(var(--sec-rgb), 0.1)), var(--panel);
+    border: 1px solid rgba(var(--pri-rgb), 0.45);
+    display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap;
+  }
+  .cta-box h3 { font: 700 20px/1.2 var(--display); margin-bottom: 5px; }
+  .cta-box p { color: var(--mut); font-size: 13.5px; max-width: 640px; }
+  .cta-btn {
+    text-decoration: none; white-space: nowrap;
+    font: 700 12px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase;
+    padding: 12px 18px; border-radius: 10px; color: #fff;
+    background: linear-gradient(135deg, var(--pri), var(--sec));
+    transition: transform 0.2s;
+  }
+  .cta-btn:hover { transform: translateY(-2px); }
+
+  footer {
+    margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--line);
+    display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap;
+    font-size: 13px; color: var(--mut);
+  }
+  footer a { color: var(--pri-tint); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="laser"></div>
+<div class="wrap">
+  <div class="topbar">
+    <div class="top-left">
+      <a class="back" href="index.html" data-esc-back title="Atalho: ESC">← Voltar ao site <kbd>ESC</kbd></a>
+      <a class="back" href="changelog.html">Changelog</a>
+    </div>
+    <div class="lab-theme-switch" role="group" aria-label="Alternar tema">
+      <button type="button" class="on" data-lab-theme="purple-orange">★ Roxo &amp; Laranja</button>
+      <button type="button" data-lab-theme="crimson-cyan">Vermelho &amp; Ciano</button>
+    </div>
+  </div>
+
+  <div class="kicker">Transparência Total · Open Source MIT</div>
+  <h1>Privacidade &amp; <b>Segurança</b></h1>
+  <p class="sub">
+    O <strong>VONRYX</strong> foi projetado desde a primeira linha para ser 100% auditável, local no seu computador, seguro com sistemas anti-cheat e transparente sobre rede, backups e assinatura de código.
+  </p>
+
+  <div class="kpi-grid" id="kpi-grid">
+    <div class="kpi ok"><span class="kpi-tag">Privacidade</span><b>0% Telemetria</b><small>Nenhum dado pessoal, analytics ou log de uso sai do seu PC.</small></div>
+    <div class="kpi ok"><span class="kpi-tag">Jogos &amp; Anti-Cheat</span><b>0 Injeção de DLL</b><small>Captura ETW via Intel PresentMon 2.6.0 fora do processo do jogo.</small></div>
+    <div class="kpi"><span class="kpi-tag">Auto-Update</span><b>Ed25519 Verificado</b><small>Todo pacote de atualização é validado criptograficamente antes de instalar.</small></div>
+    <div class="kpi ok"><span class="kpi-tag">Antivírus</span><b>Defender Limpo</b><small>Analisado pela Microsoft Security Intelligence sem ameaças detectadas.</small></div>
+  </div>
+
+  <!-- 01. PRIVACIDADE -->
+  <section>
+    <div class="sec-head">
+      <h2>01 · Política de Privacidade (100% Local)</h2>
+      <span>Zero conta · Zero rastreador · Zero nuvem</span>
+    </div>
+    <div class="cards-2" id="priv-cards">
+      <div class="card">
+        <h3>O que sai da sua máquina?</h3>
+        <p>O VONRYX <strong>não coleta, não vende e não envia</strong> telemetria pessoal, estatísticas de uso, lista de jogos ou diagnósticos para nenhum servidor.</p>
+        <ul>
+          <li><strong>Metadados públicos de capas (Steam / GOG):</strong> consultas somente de leitura às APIs públicas da Steam e da GOG para baixar capas, banners e gênero dos jogos (salvos em cache local).</li>
+          <li><strong>Verificação de atualização no GitHub Releases:</strong> leitura periódica (máx. 1× a cada 6h, nunca em jogo) de <code>latest.json</code> no repositório oficial público para baixar atualizações assinadas.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Onde seus dados ficam salvos?</h3>
+        <p>Tudo fica exclusivamente na sua pasta local <code>%LOCALAPPDATA%\VONRYX\</code>:</p>
+        <table class="path-table">
+          <thead><tr><th>Arquivo / Pasta</th><th>Conteúdo</th></tr></thead>
+          <tbody>
+            <tr><td>config.json</td><td>Tema, preferências do overlay e auto-monitor</td></tr>
+            <tr><td>diagnosis.json</td><td>Último Raio-X local do hardware e Score 0–100</td></tr>
+            <tr><td>sessions\*.json</td><td>Métricas de FPS e linha do tempo das partidas</td></tr>
+            <tr><td>game_backups\</td><td>Cópias byte-a-byte originais antes de otimizar</td></tr>
+            <tr><td>cards\ &amp; reports\</td><td>Cards PNG e Showcase HTML gerados por você</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 02. ANTI-CHEAT & INTEGRIDADE -->
+  <section>
+    <div class="sec-head">
+      <h2>02 · Segurança em Jogos &amp; Proteção dos Arquivos</h2>
+      <span>Seguro para Vanguard · EAC · BattlEye · Javelin · Ricochet</span>
+    </div>
+    <div class="cards-2" id="sec-cards">
+      <div class="card">
+        <h3>100% Anti-Cheat Safe</h3>
+        <ul>
+          <li><strong>Sem hook gráfico nem injeção de DLL:</strong> os frames são lidos via <em>Event Tracing for Windows (ETW)</em> usando o binário oficial open-source <strong>Intel PresentMon 2.6.0 (MIT)</strong>.</li>
+          <li><strong>Overlay isolado:</strong> janela nativa transparente click-through (<code>WS_EX_TRANSPARENT</code>) gerenciada pelo Windows fora da memória do jogo.</li>
+          <li><strong>Fallback automático:</strong> em títulos com anti-cheat kernel-level que bloqueiam eventos de swapchain, o VONRYX usa contadores PDH nativos do Windows (GPU/CPU/VRAM) sem interferir no jogo.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Backups Imutáveis &amp; Reversão em 1 Clique</h3>
+        <ul>
+          <li><strong>Backup imutável byte-a-byte:</strong> tanto os 5 ajustes do Windows quanto o Otimizador por Jogo salvam o arquivo/registro original apenas na primeira alteração — alternar perfis nunca sobrescreve seu backup original.</li>
+          <li><strong>Guarda de processo ativo:</strong> o otimizador impede edição enquanto o jogo estiver aberto para evitar corrupção ou sobrescrita.</li>
+          <li><strong>Escrita atômica:</strong> todos os arquivos de configuração são gravados em <code>.tmp</code> antes de substituir o destino final.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03. ASSINATURA DE CÓDIGO -->
+  <section>
+    <div class="sec-head">
+      <h2>03 · Política de Assinatura de Código &amp; Builds Reprodutíveis</h2>
+      <span>Code Signing Policy · SignPath Foundation</span>
+    </div>
+    <div class="cards-2" id="sign-cards">
+      <div class="card">
+        <h3>Cadeia de Build &amp; SignPath Foundation</h3>
+        <ul>
+          <li><strong>Build 100% no GitHub Actions:</strong> todas as releases oficiais são compiladas exclusivamente a partir do repositório público <a href="https://github.com/Holopocran/Vonryx" target="_blank" rel="noopener">github.com/Holopocran/Vonryx</a> via <code>.github/workflows/release.yml</code>, apenas em tags semver (<code>v*.*.*</code>) da branch <code>main</code>.</li>
+          <li><strong>Assinatura Ed25519 no Updater:</strong> cada atualização é validada com chave pública embutida no binário — qualquer pacote alterado é rejeitado automaticamente.</li>
+          <li><strong>SignPath Foundation:</strong> Free code signing provided by <a href="https://signpath.io/" target="_blank" rel="noopener">SignPath.io</a>, certificate by <a href="https://signpath.org/" target="_blank" rel="noopener">SignPath Foundation</a>.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Papéis da Equipe &amp; Aviso de SmartScreen</h3>
+        <ul>
+          <li><strong>Committers &amp; Reviewers:</strong> Mantenedores do repositório (<code>@Holopocran</code>).</li>
+          <li><strong>Approvers:</strong> Proprietário do repositório (<code>@Holopocran</code>).</li>
+          <li><strong>Por que o Windows SmartScreen pode avisar na 1ª instalação?</strong> Até a emissão do certificado Authenticode pela SignPath Foundation, instaladores NSIS independentes sem reputação acumulada podem exibir o alerta padrão de editor desconhecido — o código-fonte completo é público sob licença <a href="https://github.com/Holopocran/Vonryx/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="defender-banner">
+      <div><strong>Microsoft Security Intelligence:</strong> instalador submetido e confirmado <strong>100% limpo</strong> no Microsoft Defender (<code>Submission ID: 1ed22f26-4a49-425c-a2f5-768c75b589c8</code>) e limpo nos principais antivírus (Kaspersky, BitDefender, ESET, Avast, AVG, Malwarebytes).</div>
+      <span class="pill-ok">✓ Verificado Limpo</span>
+    </div>
+  </section>
+
+  <!-- 04. REPORTAR VULNERABILIDADE -->
+  <div class="cta-box">
+    <div>
+      <h3>Encontrou alguma vulnerabilidade de segurança?</h3>
+      <p>Por favor, abra um <strong>Security Advisory privado</strong> no GitHub ou contate o mantenedor antes de divulgar publicamente para corrigirmos com prioridade.</p>
+    </div>
+    <a class="cta-btn" href="https://github.com/Holopocran/Vonryx/security/advisories" target="_blank" rel="noopener">Reportar no GitHub →</a>
+  </div>
+
+  <footer>
+    <div><strong>VONRYX</strong> · Código aberto sob licença <a href="https://github.com/Holopocran/Vonryx/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a> · Free code signing by <a href="https://signpath.io/" target="_blank" rel="noopener">SignPath.io</a> / <a href="https://signpath.org/" target="_blank" rel="noopener">SignPath Foundation</a></div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;">
+      <a href="index.html">Site Oficial</a>
+      <a href="changelog.html">Changelog</a>
+      <a href="https://github.com/Holopocran/Vonryx/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md no GitHub</a>
+    </div>
+  </footer>
+</div>
+
+<script src="design-lab/lab-fx.js"></script>
+<script>
+  window.VonryxLab.bindFocus("#kpi-grid", ".kpi");
+  window.VonryxLab.bindFocus("#priv-cards", ".card");
+  window.VonryxLab.bindFocus("#sec-cards", ".card");
+  window.VonryxLab.bindFocus("#sign-cards", ".card");
+</script>
+</body>
+</html>

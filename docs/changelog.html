@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="purple-orange">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>VONRYX — Changelog &amp; Histórico de Versões</title>
+<meta name="description" content="Histórico completo de novidades, melhorias e correções de cada versão oficial do VONRYX para Windows." />
+<link rel="icon" type="image/png" href="design-lab/icones/04-roxo-laranja/preview-64.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="design-lab/lab-fx.css" />
+<style>
+  :root {
+    --display: "Chakra Petch", "Segoe UI", sans-serif;
+    --sans: Inter, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body { font: 14.5px/1.6 var(--sans); min-height: 100vh; overflow-x: hidden; }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 28px 24px 80px; }
+
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    margin-bottom: 30px; padding-bottom: 16px; border-bottom: 1px solid var(--line);
+    transition: border-color var(--lab-ease);
+  }
+  .top-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .back {
+    text-decoration: none; color: var(--mut); font: 600 12px/1 var(--mono);
+    padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg2);
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: border-color 0.2s, color 0.2s, background-color var(--lab-ease), transform 0.2s;
+  }
+  .back:hover { border-color: var(--pri); color: var(--txt); transform: translateY(-1px); }
+  .back kbd { opacity: 0.65; font: 700 10px/1 var(--mono); padding: 2px 5px; border-radius: 4px; border: 1px solid var(--line-hi); }
+
+  .hero-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 24px; }
+  .kicker { font: 700 11px/1 var(--mono); letter-spacing: 0.22em; text-transform: uppercase; color: var(--pri); margin-bottom: 8px; }
+  h1 { font: 700 40px/1.06 var(--display); letter-spacing: 0.01em; }
+  @media (max-width: 640px) { h1 { font-size: 30px; } }
+  .sub { color: var(--mut); max-width: 640px; margin-top: 8px; font-size: 15px; }
+
+  .stats-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 26px; }
+  @media (max-width: 780px) { .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .stat-card {
+    background: linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.01)), var(--panel);
+    border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px;
+    transition: background-color var(--lab-ease), border-color var(--lab-ease);
+  }
+  .stat-card small { display: block; font: 700 10px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mut); margin-bottom: 6px; }
+  .stat-card b { font: 700 24px/1 var(--display); color: var(--txt); }
+  .stat-card b em { font-style: normal; color: var(--sec); font-size: 13px; margin-left: 4px; font-family: var(--mono); }
+
+  .filter-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    margin-bottom: 26px; padding: 10px 14px; border-radius: 12px;
+    background: var(--bg2); border: 1px solid var(--line);
+    transition: background-color var(--lab-ease), border-color var(--lab-ease);
+  }
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; }
+  .f-btn {
+    border: 1px solid transparent; background: transparent; color: var(--mut); cursor: pointer;
+    font: 700 11px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase;
+    padding: 7px 12px; border-radius: 8px; transition: 0.2s;
+  }
+  .f-btn:hover { color: var(--txt); background: rgba(255,255,255,0.04); }
+  .f-btn.on { background: rgba(var(--pri-rgb), 0.2); border-color: rgba(var(--pri-rgb), 0.55); color: var(--pri-tint); }
+  .ver-jumps { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ver-jumps a {
+    text-decoration: none; font: 700 11px/1 var(--mono); color: var(--mut);
+    padding: 6px 9px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel);
+    transition: border-color 0.2s, color 0.2s;
+  }
+  .ver-jumps a:hover { border-color: var(--sec); color: var(--txt); }
+
+  /* Timeline */
+  .timeline { position: relative; display: flex; flex-direction: column; gap: 22px; padding-left: 28px; }
+  .timeline::before {
+    content: ""; position: absolute; left: 9px; top: 14px; bottom: 14px; width: 2px;
+    background: linear-gradient(180deg, var(--pri), var(--sec), rgba(var(--pri-rgb), 0.15));
+    border-radius: 99px;
+  }
+  @media (max-width: 640px) { .timeline { padding-left: 0; } .timeline::before, .rel-dot { display: none; } }
+
+  .rel-card {
+    position: relative;
+    background: linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.01)), var(--panel);
+    border: 1px solid var(--line); border-radius: 18px; padding: 24px 26px;
+  }
+  .rel-card.latest { border-color: rgba(var(--pri-rgb), 0.58); }
+  .rel-dot {
+    position: absolute; left: -26px; top: 28px; width: 14px; height: 14px; border-radius: 50%;
+    background: var(--bg); border: 2.5px solid var(--pri);
+    box-shadow: 0 0 14px rgba(var(--pri-rgb), 0.8);
+  }
+  .rel-card.latest .rel-dot { background: var(--pri); box-shadow: 0 0 18px var(--pri); }
+
+  .rel-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--line);
+  }
+  .rel-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .rel-ver { font: 700 26px/1 var(--display); letter-spacing: 0.02em; }
+  .rel-badge {
+    font: 700 10px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase;
+    padding: 5px 9px; border-radius: 99px;
+    background: linear-gradient(90deg, rgba(var(--pri-rgb), 0.25), rgba(var(--sec-rgb), 0.22));
+    border: 1px solid rgba(var(--pri-rgb), 0.55); color: var(--pri-tint);
+  }
+  .rel-date { font: 600 11.5px/1 var(--mono); color: var(--mut); }
+  .rel-dl {
+    text-decoration: none; font: 700 11px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase;
+    padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(var(--pri-rgb), 0.45);
+    background: rgba(var(--pri-rgb), 0.14); color: var(--pri-tint);
+    transition: background-color 0.2s, color 0.2s, transform 0.2s;
+  }
+  .rel-dl:hover { background: var(--pri); color: #fff; transform: translateY(-1px); }
+
+  .chg-list { list-style: none; display: flex; flex-direction: column; gap: 11px; }
+  .chg-item {
+    display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: baseline;
+    font-size: 13.8px; color: var(--mut);
+  }
+  @media (max-width: 640px) { .chg-item { grid-template-columns: 1fr; gap: 5px; } }
+  .chg-item strong { color: var(--txt); }
+  .chg-item code {
+    font: 600 11.5px/1 var(--mono); color: var(--sec-tint);
+    background: rgba(var(--sec-rgb), 0.12); border: 1px solid rgba(var(--sec-rgb), 0.25);
+    padding: 2px 6px; border-radius: 5px;
+  }
+  .tag {
+    display: inline-flex; justify-content: center; font: 700 9.5px/1 var(--mono); letter-spacing: 0.1em;
+    text-transform: uppercase; padding: 5px 8px; border-radius: 6px; text-align: center;
+  }
+  .tag.new { background: rgba(var(--pri-rgb), 0.18); border: 1px solid rgba(var(--pri-rgb), 0.48); color: var(--pri-tint); }
+  .tag.imp { background: rgba(var(--sec-rgb), 0.16); border: 1px solid rgba(var(--sec-rgb), 0.45); color: var(--sec-tint); }
+  .tag.fix { background: rgba(34, 197, 94, 0.14); border: 1px solid rgba(34, 197, 94, 0.42); color: #bbf7d0; }
+  .chg-item.hidden { display: none; }
+
+  footer {
+    margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--line);
+    display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap;
+    font-size: 13px; color: var(--mut);
+  }
+  footer a { color: var(--pri-tint); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="laser"></div>
+<div class="wrap">
+  <div class="topbar">
+    <div class="top-left">
+      <a class="back" href="index.html" data-esc-back title="Atalho: ESC">← Voltar ao site <kbd>ESC</kbd></a>
+      <a class="back" href="seguranca.html">Privacidade &amp; Segurança</a>
+    </div>
+    <div class="lab-theme-switch" role="group" aria-label="Alternar tema">
+      <button type="button" class="on" data-lab-theme="purple-orange">★ Roxo &amp; Laranja</button>
+      <button type="button" data-lab-theme="crimson-cyan">Vermelho &amp; Ciano</button>
+    </div>
+  </div>
+
+  <div class="hero-head">
+    <div>
+      <div class="kicker">Histórico Oficial de Releases</div>
+      <h1>VON<b>RYX</b> — Changelog</h1>
+      <p class="sub">Todas as novidades, melhorias de engenharia e correções em campo de cada versão lançada — com atualização automática assinada (Ed25519).</p>
+    </div>
+    <a class="rel-dl" href="https://github.com/Holopocran/Vonryx/releases/latest" target="_blank" rel="noopener">↓ Baixar última release</a>
+  </div>
+
+  <div class="stats-row" id="stats-row">
+    <div class="stat-card"><small>Versão Atual</small><b>v0.3.0 <em>ESTÁVEL</em></b></div>
+    <div class="stat-card"><small>Releases Publicadas</small><b>5 <em>TAGS</em></b></div>
+    <div class="stat-card"><small>Perfis no Otimizador</small><b>21 <em>+ UNREAL</em></b></div>
+    <div class="stat-card"><small>Atualização</small><b>Ed25519 <em>AUTO</em></b></div>
+  </div>
+
+  <div class="filter-bar">
+    <div class="filters" role="group" aria-label="Filtrar mudanças">
+      <button type="button" class="f-btn on" data-filter="all">Tudo</button>
+      <button type="button" class="f-btn" data-filter="new">Novidades</button>
+      <button type="button" class="f-btn" data-filter="imp">Melhorias</button>
+      <button type="button" class="f-btn" data-filter="fix">Correções</button>
+    </div>
+    <div class="ver-jumps">
+      <a href="#v030">v0.3.0</a>
+      <a href="#v022">v0.2.2</a>
+      <a href="#v021">v0.2.1</a>
+      <a href="#v020">v0.2.0</a>
+      <a href="#v010">v0.1.0</a>
+    </div>
+  </div>
+
+  <div class="timeline" id="timeline">
+    <!-- v0.3.0 -->
+    <article class="rel-card latest" id="v030">
+      <span class="rel-dot" aria-hidden="true"></span>
+      <div class="rel-head">
+        <div class="rel-title">
+          <span class="rel-ver">v0.3.0</span>
+          <span class="rel-badge">★ Atual</span>
+          <span class="rel-date">02/12/2026</span>
+        </div>
+        <a class="rel-dl" href="https://github.com/Holopocran/Vonryx/releases/tag/v0.3.0" target="_blank" rel="noopener">GitHub Release →</a>
+      </div>
+      <ul class="chg-list">
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Card PNG Compartilhável em 1 Clique (<code>Compartilhar card</code>):</strong> gera um card 1200×675 no tema ativo com hardware, FPS in-game (Médio, 1% Low, Mín–Máx, Frametime), sparkline neon e delta automático <code>Antes → Depois</code> — copia direto para o Clipboard (<code>Ctrl+V</code> no WhatsApp/Discord) e salva em <code>%LOCALAPPDATA%\VONRYX\cards\</code>.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Fluxo Automático <code>Antes → Otimizar → Depois</code>:</strong> ao aplicar um perfil no Otimizador por Jogo, a sessão anterior sem rótulo vira automaticamente <code>Antes</code> e a próxima sessão gravada recebe <code>Depois · &lt;Perfil&gt;</code>, gerando comparativos no app, no Card PNG e no Showcase sem renomear nada.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>+7 Novos Perfis no Otimizador por Jogo (21 dedicados + Unreal genérico):</strong> adicionados <em>Counter-Strike 2</em>, <em>Valorant</em>, <em>Fortnite</em>, <em>Red Dead Redemption 2</em>, <em>Cyberpunk 2077</em>, <em>Elden Ring</em> e <em>Call of Duty / Warzone</em> com 3 novos parsers nativos (<code>ValveKv</code>, <code>XmlTextTag</code>, <code>JsonCyberpunk</code>), todos conscientes de hardware/iGPU e com backup byte-a-byte.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Site Oficial &amp; Brand Kit Animado (Swiss Bento):</strong> landing page oficial no GitHub Pages com download dinâmico, splash de ignição Monolith V, onda circular neon na troca de tema e Brand Board animado com foco individual.</div></li>
+      </ul>
+    </article>
+
+    <!-- v0.2.2 -->
+    <article class="rel-card" id="v022">
+      <span class="rel-dot" aria-hidden="true"></span>
+      <div class="rel-head">
+        <div class="rel-title">
+          <span class="rel-ver">v0.2.2</span>
+          <span class="rel-date">02/12/2026</span>
+        </div>
+        <a class="rel-dl" href="https://github.com/Holopocran/Vonryx/releases/tag/v0.2.2" target="_blank" rel="noopener">GitHub Release →</a>
+      </div>
+      <ul class="chg-list">
+        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Instalador Windows com identidade visual oficial VONRYX:</strong> ícone nativo DIB 32-bit no executável de instalação/desinstalação e na barra de título, novo cabeçalho (<code>header.bmp</code>) e arte lateral (<code>sidebar.bmp</code>) na paleta Violeta-Obsidiana + Roxo &amp; Laranja.</div></li>
+        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Publicação direta no CI/CD:</strong> novas tags publicam automaticamente no GitHub Releases com assinatura Ed25519 sem etapa manual de rascunho.</div></li>
+      </ul>
+    </article>
+
+    <!-- v0.2.1 -->
+    <article class="rel-card" id="v021">
+      <span class="rel-dot" aria-hidden="true"></span>
+      <div class="rel-head">
+        <div class="rel-title">
+          <span class="rel-ver">v0.2.1</span>
+          <span class="rel-date">02/12/2026</span>
+        </div>
+        <a class="rel-dl" href="https://github.com/Holopocran/Vonryx/releases/tag/v0.2.1" target="_blank" rel="noopener">GitHub Release →</a>
+      </div>
+      <ul class="chg-list">
+        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Atualização 100% automática e silenciosa:</strong> aplica atualizações verificadas por Ed25519 em segundo plano (<code>installMode: "quiet"</code>) e reinicia o app sozinho sem exigir clique.</div></li>
+        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Proteção durante partidas:</strong> se uma atualização chegar durante um jogo em captura, ela aguarda o encerramento da partida e aplica automaticamente logo após salvar a sessão.</div></li>
+        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Feedback visual na barra de título e em Ajustes:</strong> exibe progresso e aviso discreto durante a aplicação da atualização.</div></li>
+      </ul>
+    </article>
+
+    <!-- v0.2.0 -->
+    <article class="rel-card" id="v020">
+      <span class="rel-dot" aria-hidden="true"></span>
+      <div class="rel-head">
+        <div class="rel-title">
+          <span class="rel-ver">v0.2.0</span>
+          <span class="rel-date">01/12/2026</span>
+        </div>
+        <a class="rel-dl" href="https://github.com/Holopocran/Vonryx/releases/tag/v0.2.0" target="_blank" rel="noopener">GitHub Release →</a>
+      </div>
+      <ul class="chg-list">
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Atualizações automáticas com assinatura Ed25519:</strong> verificação silenciosa em segundo plano (cooldown de 6 horas, nunca em jogo) com <code>tauri-plugin-updater</code>.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Identidade visual com dois temas:</strong> tema oficial <strong>★ Roxo &amp; Laranja</strong> e opção clássica <strong>Vermelho &amp; Ciano</strong> aplicados ao app, splash, overlay e Showcase HTML.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Abrir jogo direto pelo VONRYX:</strong> botões <strong>Jogar</strong> e <strong>Jogar e medir</strong> integrados a 8 launchers (Steam, Epic, Ubisoft, GOG, Xbox, EA, Battle.net, Rockstar) e jogos manuais.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Métricas de FPS in-game reais (Médio, Mínimo e Máximo):</strong> filtro automático de picos de loading/menus 2D e toggle no gráfico entre <em>Só in-game</em> e <em>Sessão completa</em>.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Otimizador inteligente por hardware (iGPU / pouca VRAM):</strong> detecção automática de GPUs integradas, escala 720p/900p quando FPS &lt; 35 e perfis seguros para <em>The Witcher 3</em>, <em>GTA V</em> e Unreal Engine.</div></li>
+        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Overlay com FPS ao vivo sem precisar rodar como Admin:</strong> corrigido lock exclusivo do PresentMon 2.6.0 usando streaming compartilhado (<code>FileShare.ReadWrite</code>) e encerramento limpo sem processo órfão.</div></li>
+        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Fim do "overlay fantasma" e overlay preso:</strong> removido <code>filter: drop-shadow</code> que causava rastro no WebView2 transparente e garantido <code>ShowWindow(SW_HIDE)</code> ao desativar.</div></li>
+        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Correção de câmera lenta em <em>The Witcher 3</em> em GPUs Intel/iGPU:</strong> desativação segura de Frame Generation / Anti-Lag incompatíveis e enums oficiais de FSR 2 / XeSS / DLSS.</div></li>
+      </ul>
+    </article>
+
+    <!-- v0.1.0 -->
+    <article class="rel-card" id="v010">
+      <span class="rel-dot" aria-hidden="true"></span>
+      <div class="rel-head">
+        <div class="rel-title">
+          <span class="rel-ver">v0.1.0</span>
+          <span class="rel-badge">Release Inicial</span>
+          <span class="rel-date">30/11/2026</span>
+        </div>
+        <a class="rel-dl" href="https://github.com/Holopocran/Vonryx/releases/tag/v0.1.0" target="_blank" rel="noopener">GitHub Release →</a>
+      </div>
+      <ul class="chg-list">
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Diagnóstico completo do PC com Score VONRYX (0–100):</strong> auditoria real de GPU, Resizable BAR / SAM (<code>cfgmgr32.dll</code>), driver, HAGS, Hz do monitor, RAM XMP/Dual Channel, SSD/HDD, Game DVR, Game Mode e plano de energia.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>5 ajustes seguros do Windows em 1 clique</strong> com backup imutável e reversão individual ou total.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Detecção automática em 8 launchers</strong> com download nativo de capas, banners e metadados via <code>winhttp.dll</code>.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Telemetria Intel PresentMon 2.6.0 (anti-cheat safe)</strong> + fallback PDH de GPU/CPU/VRAM + <strong>Overlay click-through em 5 estilos</strong> (<code>Alt+Shift+O</code> / <code>Alt+Shift+P</code>) + <strong>Showcase HTML interativo</strong>.</div></li>
+      </ul>
+    </article>
+  </div>
+
+  <footer>
+    <div><strong>VONRYX</strong> · Open Source sob licença <a href="https://github.com/Holopocran/Vonryx/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a></div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;">
+      <a href="index.html">Site Oficial</a>
+      <a href="seguranca.html">Privacidade &amp; Segurança</a>
+      <a href="https://github.com/Holopocran/Vonryx/blob/main/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG.md no GitHub</a>
+    </div>
+  </footer>
+</div>
+
+<script src="design-lab/lab-fx.js"></script>
+<script>
+  window.VonryxLab.bindFocus("#stats-row", ".stat-card");
+  window.VonryxLab.bindFocus("#timeline", ".rel-card");
+
+  document.querySelectorAll("[data-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const f = btn.dataset.filter;
+      document.querySelectorAll("[data-filter]").forEach((b) => b.classList.toggle("on", b === btn));
+      document.querySelectorAll(".chg-item").forEach((li) => {
+        li.classList.toggle("hidden", f !== "all" && li.dataset.cat !== f);
+      });
+      document.querySelectorAll(".rel-card").forEach((card) => {
+        const anyVisible = card.querySelectorAll(".chg-item:not(.hidden)").length > 0;
+        card.style.display = anyVisible ? "" : "none";
+      });
+    });
+  });
+</script>
+</body>
+</html>
