@@ -50,10 +50,12 @@ body::after {
     linear-gradient(0deg, rgba(255,255,255,0.026) 1px, transparent 1px) 0 0 / 48px 48px;
   mask-image: radial-gradient(ellipse at 50% 30%, #000 38%, transparent 94%);
   -webkit-mask-image: radial-gradient(ellipse at 50% 30%, #000 38%, transparent 94%);
+  contain: strict;
 }
 #lab-bg-particles {
   position: fixed; inset: 0; width: 100%; height: 100%;
   pointer-events: none; z-index: 0;
+  transform: translateZ(0); contain: strict;
 }
 
 .wrap { position: relative; z-index: 1; }
@@ -110,9 +112,8 @@ h1 b {
 }
 .lab-focus-item:hover > .lab-glow { opacity: 1; }
 .lab-has-focus .lab-focus-item:not(:hover) {
-  opacity: 0.48;
-  transform: scale(0.985);
-  filter: saturate(0.76) brightness(0.88);
+  opacity: 0.5;
+  transform: scale(0.986);
 }
 .lab-focus-item:hover {
   z-index: 10;
