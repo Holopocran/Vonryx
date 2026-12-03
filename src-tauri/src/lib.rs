@@ -2,6 +2,7 @@ mod capture;
 mod diagnostics;
 mod game_optimizer;
 mod games;
+mod logger;
 mod metadata;
 mod metrics;
 mod overlay;
@@ -35,10 +36,32 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Sen
 
 #[tauri::command]
 async fn run_diagnosis() -> Result<diagnostics::Diagnosis, String> {
+    logger::info("DIAG", "iniciando diagnostico completo do PC");
     blocking(|| {
-        let d = diagnostics::run()?;
-        store::save_diagnosis(&d)?;
-        Ok(d)
+        let res = diagnostics::run();
+        match res {
+            Ok(d) => {
+                let gpu = d
+                    .hardware
+                    .gpus
+                    .first()
+                    .map(|g| format!("{} ({}MB)", g.name, g.vram_mb))
+                    .unwrap_or_else(|| "desconhecida".into());
+                logger::info(
+                    "DIAG",
+                    format!(
+                        "concluido score={} gpu={} ram={:.0}GB",
+                        d.score, gpu, d.hardware.ram.total_gb
+                    ),
+                );
+                store::save_diagnosis(&d)?;
+                Ok(d)
+            }
+            Err(e) => {
+                logger::error("DIAG", format!("falha no diagnostico: {e}"));
+                Err(e)
+            }
+        }
     })
     .await
 }
@@ -359,10 +382,17 @@ fn get_config() -> store::Config {
 }
 
 #[tauri::command]
-fn set_config(app: AppHandle, state: State<'_, AppState>, config: store::Config) -> Result<(), String> {
+async fn set_config(app: AppHandle, state: State<'_, AppState>, config: store::Config) -> Result<(), String> {
     store::save_config(&config)?;
     let st = state.capture.lock().unwrap().status();
-    state.overlay.apply_config(&app, st.active.then_some(st.pid));
+    let ov = state.overlay.clone();
+    let app_c = app.clone();
+    let pid = st.active.then_some(st.pid);
+    // Executa fora da UI thread para evitar deadlock do WebView2 no Windows ao criar/mover janela overlay
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        ov.apply_config(&app_c, pid);
+    })
+    .await;
     let _ = app.emit("config-updated", &config);
     Ok(())
 }
@@ -373,12 +403,16 @@ fn overlay_runtime(state: State<'_, AppState>) -> overlay::OverlayRuntime {
 }
 
 #[tauri::command]
-fn set_overlay_preview(
+async fn set_overlay_preview(
     app: AppHandle,
     state: State<'_, AppState>,
     enabled: bool,
-) -> overlay::OverlayRuntime {
-    state.overlay.set_preview(&app, enabled)
+) -> Result<overlay::OverlayRuntime, String> {
+    logger::info("OVERLAY", format!("set_overlay_preview(enabled={enabled})"));
+    let ov = state.overlay.clone();
+    tauri::async_runtime::spawn_blocking(move || ov.set_preview(&app, enabled))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -403,6 +437,21 @@ async fn generate_report(state: State<'_, AppState>, open: bool) -> Result<Strin
 #[tauri::command]
 fn open_data_folder() -> Result<(), String> {
     tauri_plugin_opener::open_path(store::root(), None::<&str>).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn open_logs_folder() -> Result<(), String> {
+    tauri_plugin_opener::open_path(logger::logs_dir(), None::<&str>).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_recent_logs(max_lines: Option<usize>) -> String {
+    logger::read_recent(max_lines.unwrap_or(150))
+}
+
+#[tauri::command]
+fn log_frontend_error(source: String, message: String) {
+    logger::error("FRONTEND", format!("{source}: {message}"));
 }
 
 #[derive(serde::Serialize)]
@@ -602,9 +651,20 @@ fn show_main(app: &AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    logger::install_panic_hook();
     let start_minimized = std::env::args().any(|a| a == "--minimized");
+    logger::info(
+        "BOOT",
+        format!(
+            "iniciando VONRYX v{} (elevado={}, minimized={})",
+            env!("CARGO_PKG_VERSION"),
+            capture::elevated(),
+            start_minimized
+        ),
+    );
     // Evita processo preso no Gerenciador de Tarefas (colisão do WebView2) quando já existe instância rodando
     let Some(instance_guard) = single_instance::acquire("Local\\VONRYX_SHOW_WINDOW", !start_minimized) else {
+        logger::info("BOOT", "instancia secundaria detectada; sinalizando janela existente e encerrando");
         return;
     };
 
@@ -694,6 +754,7 @@ pub fn run() {
                 let app_h = app.handle().clone();
                 std::thread::spawn(move || {
                     let found = games::detect_all();
+                    logger::info("GAMES", format!("biblioteca inicial detectada: {} jogo(s)", found.len()));
                     {
                         let mut cur = g.lock().unwrap();
                         if cur.is_empty() {
@@ -709,12 +770,25 @@ pub fn run() {
                 cap_bg.clone(),
                 games_bg.clone(),
                 move |st| {
+                    logger::info(
+                        "CAPTURE",
+                        format!("status active={} game={} pid={}", st.active, st.game_name, st.pid),
+                    );
                     let _ = h1.emit("capture-status", st);
                 },
                 move |res| {
                     let _ = match res {
-                        Ok(s) => h2.emit("session-saved", s),
-                        Err(e) => h2.emit("session-error", e),
+                        Ok(s) => {
+                            logger::info(
+                                "CAPTURE",
+                                format!("sessao salva: {} avg={:.1}fps dur={:.0}s", s.game_name, s.metrics.avg_fps, s.metrics.duration_s),
+                            );
+                            h2.emit("session-saved", s)
+                        }
+                        Err(e) => {
+                            logger::error("CAPTURE", format!("erro ao encerrar sessao: {e}"));
+                            h2.emit("session-error", e)
+                        }
                     };
                     upd_post_game.try_install_deferred(&h2, &cap_post_game);
                 },
@@ -762,6 +836,9 @@ pub fn run() {
             trigger_overlay_stutter,
             generate_report,
             open_data_folder,
+            open_logs_folder,
+            get_recent_logs,
+            log_frontend_error,
             launch_game,
             open_game_folder,
             get_autostart,

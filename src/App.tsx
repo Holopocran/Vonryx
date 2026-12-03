@@ -2,7 +2,7 @@ import { CSSProperties, ReactNode, useCallback, useEffect, useMemo, useRef, useS
 import { flushSync } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { api, fmt, CaptureStatus, Check, Config, Diagnosis, Game, GameOptimizationPlan, Metrics, normalizeTheme, OverlayConfig, OverlayPosition, OverlayStyle, Session, ThemeId, TweakBackup, UpdateStatus } from "./api";
+import { api, fmt, formatVersionBuild, CaptureStatus, Check, Config, Diagnosis, Game, GameOptimizationPlan, Metrics, normalizeTheme, OverlayConfig, OverlayPosition, OverlayStyle, Session, ThemeId, TweakBackup, UpdateStatus } from "./api";
 import { MonolithLoader, MonolithMark, SplashScreen, ThemeContext } from "./MonolithMark";
 import { exportFpsShareCard } from "./shareCard";
 import "./App.css";
@@ -424,7 +424,7 @@ export default function App() {
       const st = await api.checkForUpdates(force);
       setUpd(st);
       if (st.state === "up_to_date") {
-        notify(`VONRYX v${st.current_version} já está na versão mais recente`);
+        notify(`VONRYX ${formatVersionBuild(st.current_version)} já está no build mais recente`);
       } else if (st.state === "installing" && st.version) {
         notify(`Atualização v${st.version} baixada — aplicando automaticamente…`);
       } else if (st.state === "ready" && st.version) {
@@ -508,7 +508,7 @@ export default function App() {
               <div className="upd-banner-info">
                 <span className="upd-dot" />
                 <div>
-                  <b>Aplicando atualização v{upd.version} automaticamente…</b>
+                  <b>Aplicando atualização {formatVersionBuild(upd.version)} automaticamente…</b>
                   <small>O VONRYX vai instalar em segundo plano e reiniciar sozinho em instantes.</small>
                 </div>
               </div>
@@ -519,7 +519,7 @@ export default function App() {
               <div className="upd-banner-info">
                 <span className="upd-dot" />
                 <div>
-                  <b>Atualização v{upd.version} baixada — aguardando fim da captura</b>
+                  <b>Atualização {formatVersionBuild(upd.version)} baixada — aguardando fim da captura</b>
                   <small>Será aplicada automaticamente assim que você fechar o jogo (ou clique para reiniciar agora).</small>
                 </div>
               </div>
@@ -634,7 +634,7 @@ function Titlebar({
       <div className="tb-brand hover-trigger" data-tauri-drag-region>
         <MonolithMark size={22} mode={markMode} className="tb-mark" />
         <span className="tb-name" data-tauri-drag-region>VON<b>RYX</b></span>
-        <span className="tb-ver" data-tauri-drag-region title="Atualização automática silenciosa ativa">v{upd?.current_version ?? "0.2.1"}</span>
+        <span className="tb-ver" data-tauri-drag-region title="Atualização automática silenciosa ativa">{formatVersionBuild(upd?.current_version ?? "0.3.1")}</span>
       </div>
 
       <div className="tb-drag" data-tauri-drag-region />
@@ -642,19 +642,19 @@ function Titlebar({
       {upd?.state === "downloading" && (
         <button className="tb-pill upd" onClick={onUpdateClick} title="Baixando atualização em segundo plano">
           <i />
-          <span>Baixando v{upd.version} · {upd.pct}%</span>
+          <span>Baixando {formatVersionBuild(upd.version)} · {upd.pct}%</span>
         </button>
       )}
       {upd?.state === "installing" && (
         <button className="tb-pill upd ready" onClick={onUpdateClick} title="Aplicando atualização automaticamente">
           <i />
-          <span>Atualizando para v{upd.version}…</span>
+          <span>Atualizando para {formatVersionBuild(upd.version)}…</span>
         </button>
       )}
       {upd?.state === "ready" && (
         <button className="tb-pill upd ready" onClick={onUpdateClick} title="Será aplicada ao encerrar o jogo">
           <i />
-          <span>v{upd.version} pronta</span>
+          <span>{formatVersionBuild(upd.version)} pronta</span>
         </button>
       )}
 
@@ -2401,9 +2401,26 @@ function Ajustes({
 
         <div className="sep" />
 
-        <div className="row between">
+        <div className="row between" style={{ flexWrap: "wrap", gap: 10 }}>
           <p className="mut sm">Fechar a janela mantém o VONRYX na bandeja. Para encerrar, clique direito no ícone → Sair.</p>
-          <button className="btn ghost" onClick={() => api.openDataFolder()}>Abrir pasta de dados</button>
+          <div className="row" style={{ gap: 8 }}>
+            <button
+              className="btn ghost"
+              onClick={async () => {
+                try {
+                  const text = await api.getRecentLogs(150);
+                  await navigator.clipboard?.writeText(text);
+                  notify("Últimos logs copiados! Cole no suporte (Ctrl+V).");
+                } catch (e) {
+                  notify(String(e), true);
+                }
+              }}
+            >
+              Copiar logs
+            </button>
+            <button className="btn ghost" onClick={() => api.openLogsFolder()}>Abrir pasta de logs</button>
+            <button className="btn ghost" onClick={() => api.openDataFolder()}>Abrir pasta de dados</button>
+          </div>
         </div>
       </div>
 
@@ -2413,17 +2430,17 @@ function Ajustes({
             <div className="kicker" style={{ marginBottom: 4 }}>Atualizações automáticas · Assinatura Ed25519</div>
             <h2 className="ov-sec-title">Versão do VONRYX</h2>
           </div>
-          <span className="tag">v{upd?.current_version ?? "0.2.1"}</span>
+          <span className="tag">{formatVersionBuild(upd?.current_version ?? "0.3.1")}</span>
         </div>
 
         <div className="upd-status-row">
           <div className="grow">
             <b>
-              {upd?.state === "checking" && "Verificando novas versões…"}
-              {upd?.state === "downloading" && `Baixando v${upd.version} em segundo plano (${upd.pct}%)…`}
-              {upd?.state === "ready" && `Nova versão v${upd.version} pronta (aguardando fim do jogo)`}
-              {upd?.state === "installing" && `Aplicando v${upd.version} automaticamente e reiniciando…`}
-              {upd?.state === "up_to_date" && "Você está usando a versão mais recente"}
+              {upd?.state === "checking" && "Verificando novos builds…"}
+              {upd?.state === "downloading" && `Baixando ${formatVersionBuild(upd.version)} em segundo plano (${upd.pct}%)…`}
+              {upd?.state === "ready" && `Novo build ${formatVersionBuild(upd.version)} pronto (aguardando fim do jogo)`}
+              {upd?.state === "installing" && `Aplicando ${formatVersionBuild(upd.version)} automaticamente e reiniciando…`}
+              {upd?.state === "up_to_date" && "Você está usando o build mais recente"}
               {upd?.state === "error" && "Não foi possível verificar agora"}
               {(!upd || upd.state === "idle") && "Atualização automática silenciosa ativa"}
             </b>

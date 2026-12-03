@@ -10,6 +10,7 @@
 //!   - `Alt + Shift + P` → Alternar entre os 5 estilos (01..05)
 
 use crate::capture::{self, LiveTracker};
+use crate::logger;
 use crate::store::{self, OverlayConfig};
 use serde::Serialize;
 use std::fs::OpenOptions;
@@ -18,12 +19,11 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-const OVERLAY_W: f64 = 380.0;
-const OVERLAY_H: f64 = 270.0;
-const MARGIN: f64 = 16.0;
-const BOTTOM_MARGIN: f64 = 58.0;
+const OVERLAY_W: f64 = 480.0;
+const OVERLAY_H: f64 = 290.0;
+const MARGIN: f64 = 14.0;
 
 const GWL_EXSTYLE: i32 = -20;
 const WS_EX_TRANSPARENT: isize = 0x0000_0020;
@@ -39,6 +39,8 @@ const SWP_NOMOVE: u32 = 0x0002;
 const SWP_NOACTIVATE: u32 = 0x0010;
 const SWP_SHOWWINDOW: u32 = 0x0040;
 const SWP_FRAMECHANGED: u32 = 0x0020;
+const SWP_ASYNCWINDOWPOS: u32 = 0x4000;
+const MONITOR_DEFAULTTONEAREST: u32 = 2;
 
 const MOD_ALT: u32 = 0x0001;
 const MOD_SHIFT: u32 = 0x0004;
@@ -51,6 +53,23 @@ const HK_CYCLE: i32 = 2;
 
 const FILE_SHARE_ALL: u32 = 0x1 | 0x2 | 0x4;
 const STYLES: [&str; 5] = ["01", "02", "03", "04", "05"];
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct Rect {
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+}
+
+#[repr(C)]
+struct MonitorInfo {
+    cb_size: u32,
+    rc_monitor: Rect,
+    rc_work: Rect,
+    dw_flags: u32,
+}
 
 #[repr(C)]
 struct Point {
@@ -73,6 +92,10 @@ unsafe extern "system" {
     fn GetWindowLongPtrW(hwnd: isize, index: i32) -> isize;
     fn SetWindowLongPtrW(hwnd: isize, index: i32, new_long: isize) -> isize;
     fn SetWindowPos(hwnd: isize, after: isize, x: i32, y: i32, cx: i32, cy: i32, flags: u32) -> i32;
+    fn GetWindowRect(hwnd: isize, rect: *mut Rect) -> i32;
+    fn GetDpiForWindow(hwnd: isize) -> u32;
+    fn MonitorFromWindow(hwnd: isize, flags: u32) -> isize;
+    fn GetMonitorInfoW(hmonitor: isize, lpmi: *mut MonitorInfo) -> i32;
     fn ShowWindow(hwnd: isize, cmd: i32) -> i32;
     fn IsWindowVisible(hwnd: isize) -> i32;
     fn GetForegroundWindow() -> isize;
@@ -234,29 +257,27 @@ impl OverlayManager {
         let cfg = store::load_config().overlay;
         let in_game_focus = game_pid.is_some_and(|pid| pid != 0 && foreground_pid() == pid);
 
-        let (should_show, was_visible, pos_changed) = {
+        let (should_show, was_visible) = {
             let mut g = self.inner.lock().unwrap();
             let prev = g.visible;
             let want = g.preview
                 || (in_game_focus && g.forced_by_hotkey)
                 || (in_game_focus && cfg.enabled && !g.hidden_by_hotkey);
-            let moved = g.last_position != cfg.position;
             g.visible = want;
             g.last_position = cfg.position.clone();
-            (want, prev, moved)
+            (want, prev)
         };
 
         if should_show {
-            let Some(win) = get_or_create_window(app) else {
+            let Some(win) = get_or_create_window(app, &cfg.position, in_game_focus) else {
                 return;
             };
             let actually_visible = is_hwnd_visible(&win);
             if !was_visible || !actually_visible {
                 apply_win32_overlay_styles(&win);
             }
-            if !was_visible || !actually_visible || pos_changed {
-                position_window(&win, &cfg.position);
-            }
+            // Sempre confere o GetWindowRect real — se o canto ou monitor divergir, reposiciona na hora
+            position_window(app, &win, &cfg.position, in_game_focus);
             if !was_visible || !actually_visible {
                 show_no_activate(&win);
             }
@@ -278,11 +299,12 @@ pub fn init(app: &AppHandle, mgr: OverlayManager, cap: capture::Shared) {
     spawn_telemetry_loop(app.clone(), mgr, cap);
 }
 
-fn get_or_create_window(app: &AppHandle) -> Option<WebviewWindow> {
+fn get_or_create_window(app: &AppHandle, pos: &str, in_game: bool) -> Option<WebviewWindow> {
     if let Some(w) = app.get_webview_window("overlay") {
         return Some(w);
     }
-    let w = WebviewWindowBuilder::new(app, "overlay", WebviewUrl::App("index.html#overlay".into()))
+    logger::info("OVERLAY", format!("criando janela overlay lazy (pos={pos}, in_game={in_game})"));
+    let w = match WebviewWindowBuilder::new(app, "overlay", WebviewUrl::App("index.html#overlay".into()))
         .title("VONRYX Overlay")
         .inner_size(OVERLAY_W, OVERLAY_H)
         .decorations(false)
@@ -294,10 +316,15 @@ fn get_or_create_window(app: &AppHandle) -> Option<WebviewWindow> {
         .visible(false)
         .focused(false)
         .build()
-        .ok()?;
+    {
+        Ok(win) => win,
+        Err(e) => {
+            logger::error("OVERLAY", format!("falha ao criar janela overlay: {e}"));
+            return None;
+        }
+    };
     apply_win32_overlay_styles(&w);
-    let cfg = store::load_config().overlay;
-    position_window(&w, &cfg.position);
+    position_window(app, &w, pos, in_game);
     Some(w)
 }
 
@@ -361,34 +388,87 @@ fn show_no_activate(win: &WebviewWindow) {
     }
 }
 
-fn position_window(win: &WebviewWindow, pos: &str) {
-    let mon = win
-        .primary_monitor()
-        .ok()
-        .flatten()
-        .or_else(|| win.current_monitor().ok().flatten());
-    let Some(m) = mon else { return };
-    let scale = m.scale_factor().max(1.0);
-    let ox = m.position().x;
-    let oy = m.position().y;
-    let mw = m.size().width as f64;
-    let mh = m.size().height as f64;
-    let ww = OVERLAY_W * scale;
-    let wh = OVERLAY_H * scale;
-    let pad = MARGIN * scale;
-    let bpad = BOTTOM_MARGIN * scale;
-
-    let (x, y) = match pos {
-        "top-right" => (ox + (mw - ww - pad) as i32, oy + pad as i32),
-        "bottom-left" => (ox + pad as i32, oy + (mh - wh - bpad) as i32),
-        "bottom-right" => (ox + (mw - ww - pad) as i32, oy + (mh - wh - bpad) as i32),
-        _ => (ox + pad as i32, oy + pad as i32),
+fn monitor_rect_for_overlay(app: &AppHandle, ov_hwnd: isize, in_game: bool) -> Option<(Rect, f64)> {
+    let ref_hwnd = if in_game {
+        let fg = unsafe { GetForegroundWindow() };
+        if fg != 0 { fg } else { ov_hwnd }
+    } else {
+        app.get_webview_window("main")
+            .and_then(|m| m.hwnd().ok())
+            .map(|h| h.0 as isize)
+            .unwrap_or(ov_hwnd)
     };
 
-    if let Ok(hwnd) = win.hwnd() {
-        unsafe {
-            SetWindowPos(hwnd.0 as isize, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+    let hmon = unsafe { MonitorFromWindow(ref_hwnd, MONITOR_DEFAULTTONEAREST) };
+    if hmon == 0 {
+        return None;
+    }
+    let mut info = MonitorInfo {
+        cb_size: std::mem::size_of::<MonitorInfo>() as u32,
+        rc_monitor: Rect::default(),
+        rc_work: Rect::default(),
+        dw_flags: 0,
+    };
+    if unsafe { GetMonitorInfoW(hmon, &mut info) } == 0 {
+        return None;
+    }
+    let dpi = unsafe { GetDpiForWindow(ref_hwnd) };
+    let scale = if dpi >= 96 { (dpi as f64) / 96.0 } else { 1.0 };
+    // Em jogo fullscreen usa o monitor inteiro; na prévia usa rc_work para não cobrir a barra de tarefas
+    let rc = if in_game { info.rc_monitor } else { info.rc_work };
+    Some((rc, scale))
+}
+
+fn position_window(app: &AppHandle, win: &WebviewWindow, pos: &str, in_game: bool) {
+    let Ok(hwnd) = win.hwnd() else {
+        return;
+    };
+    let h = hwnd.0 as isize;
+    let Some((rc, scale)) = monitor_rect_for_overlay(app, h, in_game) else {
+        return;
+    };
+
+    let ww = (OVERLAY_W * scale).round() as i32;
+    let wh = (OVERLAY_H * scale).round() as i32;
+    let pad = (MARGIN * scale).round() as i32;
+
+    let (x, y) = match pos {
+        "top-right" => (rc.right - ww - pad, rc.top + pad),
+        "bottom-left" => (rc.left + pad, rc.bottom - wh - pad),
+        "bottom-right" => (rc.right - ww - pad, rc.bottom - wh - pad),
+        _ => (rc.left + pad, rc.top + pad),
+    };
+
+    // Verifica se a janela já está na posição e tamanho exatos
+    let mut cur = Rect::default();
+    if unsafe { GetWindowRect(h, &mut cur) } != 0 {
+        let cur_w = cur.right - cur.left;
+        let cur_h = cur.bottom - cur.top;
+        if (cur.left - x).abs() <= 2 && (cur.top - y).abs() <= 2 && (cur_w - ww).abs() <= 2 && (cur_h - wh).abs() <= 2 {
+            return;
         }
+    }
+
+    logger::info(
+        "OVERLAY",
+        format!(
+            "posicionando pos={pos} -> ({x},{y}) {ww}x{wh} (scale={scale:.2}, mon=[{},{}..{},{}], in_game={in_game})",
+            rc.left, rc.top, rc.right, rc.bottom
+        ),
+    );
+
+    let _ = win.set_size(PhysicalSize::new(ww as u32, wh as u32));
+    let _ = win.set_position(PhysicalPosition::new(x, y));
+    unsafe {
+        SetWindowPos(
+            h,
+            HWND_TOPMOST,
+            x,
+            y,
+            ww,
+            wh,
+            SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
+        );
     }
 }
 

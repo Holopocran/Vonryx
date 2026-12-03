@@ -680,14 +680,21 @@
     }
   })();
 
+  function fmtBuildTag(tag) {
+    const m = /^v?(\d+)\.(\d+)\.(\d+)$/i.exec((tag || "").trim());
+    if (!m) return tag;
+    return Number(m[3]) > 0 ? `v${m[1]}.${m[2]} · Build ${m[3]}` : `v${m[1]}.${m[2]}`;
+  }
+
   // Busca automaticamente a última release publicada no GitHub
   fetch("https://api.github.com/repos/Holopocran/Vonryx/releases/latest")
     .then((r) => (r.ok ? r.json() : null))
     .then((rel) => {
       if (!rel || !rel.tag_name) return;
+      const nice = fmtBuildTag(rel.tag_name);
       const exe = (rel.assets || []).find((a) => a.name && a.name.endsWith("-setup.exe"));
-      document.getElementById("ver-pill").textContent = `${rel.tag_name} · Windows 10/11 · Open Source MIT`;
-      document.getElementById("dl-label").textContent = `Baixar VONRYX ${rel.tag_name}`;
+      document.getElementById("ver-pill").textContent = `${nice} · Windows 10/11 · Open Source MIT`;
+      document.getElementById("dl-label").textContent = `Baixar VONRYX ${nice}`;
       if (exe) {
         const mb = (exe.size / (1024 * 1024)).toFixed(2).replace(".", ",");
         document.getElementById("dl-main").href = exe.browser_download_url;

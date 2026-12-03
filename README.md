@@ -2,7 +2,7 @@
 
 > **Diagnóstico de PC, Telemetria de FPS In-Game, Overlay Anti-Cheat Safe, Otimizador 1-Clique (Windows + Jogos), Auto-Update Assinado e Gerador de Showcase Interativo.**
 
-Versão atual: **`0.3.0`** · Plataforma: **Windows 10/11 (x64)** · Stack: **Tauri 2 (Rust 2024) + React 19 + TypeScript + Vite 8 + Intel PresentMon 2.6.0**
+Versão atual: **`v0.3 · Build 1` (`0.3.1`)** · Plataforma: **Windows 10/11 (x64)** · Stack: **Tauri 2 (Rust 2024) + React 19 + TypeScript + Vite 8 + Intel PresentMon 2.6.0**
 
 <p align="center">
   <img src="docs/design-lab/icones/04-roxo-laranja/master-1024.png" alt="Ícone Oficial VONRYX — Obsidian Monolith #04 (Roxo & Laranja)" width="180" />

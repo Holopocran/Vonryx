@@ -173,6 +173,10 @@ export const api = {
   triggerOverlayStutter: () => invoke<void>("trigger_overlay_stutter"),
   generateReport: (open = true) => invoke<string>("generate_report", { open }),
   openDataFolder: () => invoke<void>("open_data_folder"),
+  openLogsFolder: () => invoke<void>("open_logs_folder"),
+  getRecentLogs: (maxLines = 150) => invoke<string>("get_recent_logs", { maxLines }),
+  logFrontendError: (source: string, message: string) =>
+    invoke<void>("log_frontend_error", { source, message }).catch(() => {}),
   launchGame: (gameId: string, measure: boolean) => invoke<LaunchOutcome>("launch_game", { gameId, measure }),
   openGameFolder: (gameId: string) => invoke<void>("open_game_folder", { gameId }),
   getAutostart: () => invoke<boolean>("get_autostart"),
@@ -186,3 +190,17 @@ export const api = {
 
 export const fmt = (n: number, d = 0) =>
   Number(n || 0).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+
+/** Exibe `0.3.1` como `v0.3 · Build 1` (mantendo a série major.minor limpa e usando patch como Build). */
+export function formatVersionBuild(ver?: string | null): string {
+  const clean = (ver || "0.3.1").replace(/^v/i, "").trim();
+  const parts = clean.split(".");
+  if (parts.length >= 3) {
+    const build = Number(parts[2]);
+    if (Number.isFinite(build) && build > 0) {
+      return `v${parts[0]}.${parts[1]} · Build ${build}`;
+    }
+    return `v${parts[0]}.${parts[1]}`;
+  }
+  return `v${clean}`;
+}

@@ -2,6 +2,18 @@
 
 Todas as mudanças relevantes de cada versão do **VONRYX**.
 
+## [0.3.1] - 2026-12-03 (v0.3 · Build 1)
+
+### Correções
+- **Posicionamento do Overlay nos 4 cantos + fim do corte no `01 · Laser Pill`:** reescrito o cálculo de monitor usando `MonitorFromWindow` + `GetMonitorInfoW` + `GetDpiForWindow` (em prévia acompanha o monitor do app respeitando a barra de tarefas; em jogo acompanha o monitor do jogo em primeiro plano), aumentada a área útil para `480×290` para nenhum estilo cortar e garantida sincronização real via `GetWindowRect` + `set_position` + `SetWindowPos(SWP_ASYNCWINDOWPOS)`.
+- **Fim de travamento/deadlock ao ativar o Overlay em outros PCs:** `set_config` e `set_overlay_preview` agora executam de forma assíncrona fora da UI thread (eliminando deadlock documentado do WebView2 ao criar janela secundária em comandos síncronos no Windows), além de proteção contra `NaN` na ordenação de frametimes em `capture.rs`.
+
+### Novidades
+- **Sistema de Logs Locais Rotativos + Captura de Crashes (`%LOCALAPPDATA%\VONRYX\logs\vonryx.log`):** grava boot, diagnóstico, jogos, captura, overlay, updater, panics Rust (com backtrace) e erros da interface (`ErrorBoundary` + `window.onerror`) com rotação automática em 2 MB (até 3 arquivos) e botões **Copiar logs** e **Abrir pasta de logs** direto em **Ajustes**.
+- **Versionamento por Builds na série `v0.3`:** a interface agora exibe **`v0.3 · Build 1`** (`0.3.1`), mantendo a versão principal limpa e reservando mudanças de minor (`0.4`, `0.5`) apenas para grandes ciclos de novidades.
+
+---
+
 ## [0.3.0] - 2026-12-02
 
 ### Novidades

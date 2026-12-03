@@ -1,6 +1,6 @@
 # VONRYX — Arquitetura Técnica
 
-Documento de referência técnica da versão **`0.3.0`** em `C:\Dev\VONRYX`.
+Documento de referência técnica da versão **`v0.3 · Build 1` (`0.3.1`)** em `C:\Dev\VONRYX`.
 
 ---
 
@@ -28,7 +28,8 @@ Mantido deliberadamente enxuto (**10 crates** diretos) — rede HTTP de metadado
 | Módulo | Responsabilidade |
 | :--- | :--- |
 | `main.rs` | Ponto de entrada Windows (`#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]`), delega para `vonryx_lib::run()`. |
-| `lib.rs` | Inicialização do Tauri, single-instance, redimensionamento adaptativo (`1460×780` em monitores ultrawide `aspect >= 2.0` vs. `1240×780` em 16:9), ícone na bandeja, disparo dos monitores e auto-update em background e registro dos **36 comandos IPC**. |
+| `lib.rs` | Inicialização do Tauri, single-instance, panic hook + logs rotativos, redimensionamento adaptativo (`1460×780` em monitores ultrawide `aspect >= 2.0` vs. `1240×780` em 16:9), ícone na bandeja, disparo dos monitores e auto-update em background e registro dos **39 comandos IPC**. |
+| `logger.rs` | Logger local rotativo (`%LOCALAPPDATA%\VONRYX\logs\vonryx.log`, até 3 arquivos × 2 MB), `std::panic::set_hook` global com backtrace e captura de erros da interface (`log_frontend_error`). |
 | `single_instance.rs` | Mutex/Evento nomeado `Local\VONRYX_SHOW_WINDOW` com SDDL `"D:(A;;GA;;;AU)S:(ML;;NW;;;ME)"` + `AllowSetForegroundWindow(ASFW_ANY)` para que cliques não elevados no atalho acordem uma instância já aberta elevada na bandeja sem colidir o perfil do WebView2. |
 | `diagnostics.rs` | Coleta hardware (CPU, GPU, VRAM real via Registro, RAM por pente + velocidade nominal via part number, placa-mãe, BIOS, SO, discos físicos distinguindo `BusType == 7` como USB e volumes) + 12 verificações com nota `0–100`. Usa `cfgmgr32.dll` (`CM_Locate_DevNodeW` + `CM_Get_First_Log_Conf(ALLOC_LOG_CONF)` + `ResType_MemLarge`) para ler a janela PCIe BAR real da GPU. |
 | `tweaks.rs` | Aplica e reverte os **5 ajustes seguros do Windows** (`power_plan`, `game_mode`, `game_dvr`, `hags`, `refresh`). Usa `powercfg`, `winreg` (com UAC sob demanda para `HKLM` quando não elevado) e `user32.dll` (`EnumDisplaySettingsW` + `ChangeDisplaySettingsW` com `CDS_TEST` antes de `CDS_UPDATEREGISTRY`). Salva backup imutável em `tweaks_backup.json`. |
@@ -58,7 +59,7 @@ Mantido deliberadamente enxuto (**10 crates** diretos) — rede HTTP de metadado
 | **Captura & Sessões** | `capture_status`, `start_capture`, `stop_capture`, `list_sessions`, `delete_session`, `label_session` |
 | **Overlay** | `overlay_runtime`, `set_overlay_preview`, `trigger_overlay_stutter` |
 | **Atualizações** | `get_update_status`, `check_for_updates`, `install_pending_update` |
-| **Configuração & Relatório** | `get_config`, `set_config`, `generate_report`, `save_share_card`, `open_data_folder`, `get_autostart`, `set_autostart` |
+| **Configuração & Relatório** | `get_config`, `set_config`, `generate_report`, `save_share_card`, `open_data_folder`, `open_logs_folder`, `get_recent_logs`, `log_frontend_error`, `get_autostart`, `set_autostart` |
 
 ### Eventos Emitidos do Backend para o Frontend
 - `capture-status` — Estado da gravação (ativo, jogo, tempo, elevado, modo anti-cheat)

@@ -212,7 +212,7 @@ impl LiveTracker {
         let fps = if ft > 0.0 { 1000.0 / ft } else { 0.0 };
 
         let mut sorted: Vec<f64> = self.window_ft.iter().copied().collect();
-        sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        sorted.sort_by(|a, b| a.total_cmp(b));
         if sorted.len() >= 12 {
             self.cached_median = sorted[sorted.len() / 2];
         }

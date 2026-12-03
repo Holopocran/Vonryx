@@ -8,7 +8,7 @@
 //!    automaticamente (NSIS silencioso `/S /UPDATE /R`) e reinicia o VONRYX sozinho.
 //!    Se houver uma partida em andamento, aguarda o encerramento da captura para aplicar sem atrapalhar.
 
-use crate::{capture, store};
+use crate::{capture, logger, store};
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -134,6 +134,7 @@ impl UpdaterManager {
             let mut g = self.inner.lock().unwrap();
             g.busy = false;
             if let Err(err_msg) = result {
+                logger::warn("UPDATER", format!("checagem falhou (force={force}): {err_msg}"));
                 if force {
                     g.status.state = "error".to_string();
                     g.status.error = Some(err_msg);
