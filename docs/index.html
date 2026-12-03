@@ -149,13 +149,6 @@
   /* Hero */
   .hero { padding: 64px 0 48px; display: grid; grid-template-columns: 1.05fr 1.15fr; gap: 38px; align-items: center; }
   @media (max-width: 920px) { .hero { grid-template-columns: 1fr; padding-top: 38px; } }
-  .pill {
-    display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 99px;
-    background: rgba(var(--pri-rgb), 0.14); border: 1px solid rgba(var(--pri-rgb), 0.45);
-    font: 700 11px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--pri-tint);
-    margin-bottom: 18px; transition: background-color var(--ease), border-color var(--ease), color var(--ease);
-  }
-  .pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--grn); box-shadow: 0 0 10px var(--grn); }
   h1 { font: 700 48px/1.05 var(--display); letter-spacing: 0.01em; margin-bottom: 16px; }
   @media (max-width: 600px) { h1 { font-size: 36px; } }
   h1 b { color: var(--pri); text-shadow: 0 0 22px rgba(var(--pri-rgb), 0.6); transition: color var(--ease); }
@@ -507,22 +500,21 @@
   <!-- HERO -->
   <div class="hero">
     <div>
-      <div class="pill anim-in d1"><i></i> <span id="ver-pill">Windows 10/11 · Open Source MIT</span></div>
-      <h1 class="anim-in d2">Performance real.<br><b>Zero</b> chute.</h1>
-      <p class="hero-lead anim-in d3">
-        Diagnóstico completo do PC, telemetria real de <strong>FPS in-game</strong> (100% seguro contra anti-cheat), overlay em 5 estilos e otimizador em 1 clique por jogo — leve, local e feito para extrair cada quadro.
+      <h1 class="anim-in d1">Performance real.<br><b>Zero</b> chute.</h1>
+      <p class="hero-lead anim-in d2">
+        Diagnóstico completo do PC, telemetria real de <strong>FPS in-game</strong>, overlay em 5 estilos e otimizador em 1 clique por jogo — leve, local e feito para extrair cada quadro.
       </p>
-      <div class="cta-row anim-in d4">
+      <div class="cta-row anim-in d3">
         <a id="dl-main" class="btn-dl" href="releases.html">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <div>
-            <span id="dl-label">Baixar VONRYX para Windows</span>
-            <small id="dl-meta">Instalador Windows x64</small>
+            <span id="dl-label">Baixar VONRYX</span>
+            <small id="dl-meta">Windows 10/11 · 64-bit</small>
           </div>
         </a>
         <a class="btn-sec" href="releases.html">Releases</a>
       </div>
-      <div class="hero-meta anim-in d5">
+      <div class="hero-meta anim-in d4">
         <span><b>100% Anti-Cheat Safe</b></span>
         <span><b>Zero telemetria externa</b></span>
         <span><b>~3,5 MB</b> ultraleve</span>
@@ -544,7 +536,7 @@
   <section id="recursos">
     <div class="kicker">Tudo em um só lugar</div>
     <h2>Feito para quem quer FPS de verdade</h2>
-    <p class="sec-sub">Sem bloatware, sem conta obrigatória e sem injetar nada nos seus jogos.</p>
+    <p class="sec-sub">Sem bloatware e sem conta obrigatória — instale e use na hora.</p>
     <div class="bento" id="bento-feats">
       <div class="feat">
         <span class="feat-tag">FPS In-Game Real</span>
@@ -581,9 +573,9 @@
 
   <!-- INTERACTIVE OVERLAY -->
   <section id="overlay">
-    <div class="kicker">Anti-Cheat Safe · Click-Through</div>
+    <div class="kicker">Click-Through · Em Jogo</div>
     <h2>5 estilos de Overlay em jogo</h2>
-    <p class="sec-sub">Troque ao vivo dentro da partida com <code>Alt+Shift+P</code> ou esconda com <code>Alt+Shift+O</code>. Só aparece quando o jogo está em foco.</p>
+    <p class="sec-sub">Só aparece quando o jogo está em foco — alterne estilos ao vivo sem sair da partida.</p>
     <div class="ov-stage">
       <div class="ov-stage-bg xfade">
         <img class="layer-base" src="design-lab/brand-kit/vonryx-tiny-workers.jpg?v=2" alt="" />
@@ -631,7 +623,7 @@
       <div class="feat">
         <span class="step-num">Etapa 1</span>
         <h3>Baixe o instalador</h3>
-        <p>Clique em <strong>Baixar VONRYX para Windows</strong>. Se o Chrome/Edge pausar o download, clique em <strong><code>...</code> → Manter → Mostrar mais → Manter assim mesmo</strong>.</p>
+        <p>Clique em <strong>Baixar VONRYX</strong>. Se o navegador pausar o download, clique em <strong><code>...</code> → Manter → Mostrar mais → Manter assim mesmo</strong>.</p>
       </div>
       <div class="feat">
         <span class="step-num">Etapa 2</span>
@@ -640,8 +632,8 @@
       </div>
       <div class="feat">
         <span class="step-num">Etapa 3</span>
-        <h3>Pronto — atualiza sozinho</h3>
-        <p>Depois da primeira instalação, o VONRYX já fica pronto em segundo plano e aplica futuras atualizações automaticamente sem você baixar mais nada.</p>
+        <h3>Otimize e jogue</h3>
+        <p>Abra o VONRYX, escolha o perfil do seu jogo em 1 clique e acompanhe seu ganho real de FPS na hora.</p>
       </div>
     </div>
   </section>
@@ -856,19 +848,18 @@
     return /^v/i.test(clean) ? clean : `v${clean}`;
   }
 
-  // Busca automaticamente a última release publicada no GitHub
+  // Busca automaticamente a última release publicada
   fetch("https://api.github.com/repos/Holopocran/Vonryx/releases/latest")
     .then((r) => (r.ok ? r.json() : null))
     .then((rel) => {
       if (!rel || !rel.tag_name) return;
       const nice = fmtBuildTag(rel.tag_name);
       const exe = (rel.assets || []).find((a) => a.name && a.name.endsWith("-setup.exe"));
-      document.getElementById("ver-pill").textContent = `${nice} · Windows 10/11 · Open Source MIT`;
       document.getElementById("dl-label").textContent = `Baixar VONRYX ${nice}`;
       if (exe) {
         const mb = (exe.size / (1024 * 1024)).toFixed(2).replace(".", ",");
         document.getElementById("dl-main").href = exe.browser_download_url;
-        document.getElementById("dl-meta").textContent = `${exe.name} · ${mb} MB`;
+        document.getElementById("dl-meta").textContent = `Windows 10/11 · 64-bit · ${mb} MB`;
       }
     })
     .catch(() => {});
