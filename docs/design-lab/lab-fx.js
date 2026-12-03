@@ -14,14 +14,58 @@
     }
   }
 
-  function applyLabTheme(t) {
+  function spawnLabWave(x, y, maxR) {
+    const ring = document.createElement("div");
+    ring.className = "lab-theme-shockwave";
+    ring.style.width = `${maxR * 2}px`;
+    ring.style.height = `${maxR * 2}px`;
+    ring.style.left = `${x}px`;
+    ring.style.top = `${y}px`;
+    document.body.appendChild(ring);
+    const anim = ring.animate(
+      [
+        { transform: "translate(-50%, -50%) scale(0)", opacity: 0.95 },
+        { transform: "translate(-50%, -50%) scale(1)", opacity: 0 },
+      ],
+      { duration: 720, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }
+    );
+    anim.onfinish = () => ring.remove();
+  }
+
+  function applyLabTheme(t, ev) {
     const theme = t === "crimson-cyan" ? "crimson-cyan" : "purple-orange";
-    document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem(STORAGE_KEY, theme); } catch {}
-    document.querySelectorAll("[data-lab-theme]").forEach((b) => {
-      b.classList.toggle("on", b.dataset.labTheme === theme);
-    });
-    window.dispatchEvent(new CustomEvent("vonryx-theme-change", { detail: { theme } }));
+    const prev = document.documentElement.dataset.theme;
+    const commit = () => {
+      document.documentElement.dataset.theme = theme;
+      try { localStorage.setItem(STORAGE_KEY, theme); } catch {}
+      document.querySelectorAll("[data-lab-theme]").forEach((b) => {
+        b.classList.toggle("on", b.dataset.labTheme === theme);
+      });
+      window.dispatchEvent(new CustomEvent("vonryx-theme-change", { detail: { theme } }));
+    };
+    if (!ev || prev === theme) {
+      commit();
+      return;
+    }
+    const rect = ev.currentTarget ? ev.currentTarget.getBoundingClientRect() : null;
+    const x = ev.clientX || (rect ? rect.left + rect.width / 2 : window.innerWidth / 2);
+    const y = ev.clientY || (rect ? rect.top + rect.height / 2 : 36);
+    const maxR = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    window.dispatchEvent(new CustomEvent("vonryx-theme-pulse", { detail: { x, y } }));
+
+    if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const vt = document.startViewTransition(commit);
+      vt.ready.then(() => {
+        spawnLabWave(x, y, maxR);
+        document.documentElement.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${maxR}px at ${x}px ${y}px)`] },
+          { duration: 680, easing: "cubic-bezier(0.22, 1, 0.36, 1)", pseudoElement: "::view-transition-new(root)" }
+        );
+      }).catch(() => {});
+    } else {
+      commit();
+      spawnLabWave(x, y, maxR);
+    }
   }
 
   window.VonryxLab = {
@@ -104,6 +148,16 @@
       window.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; }, { passive: true });
       window.addEventListener("mouseleave", () => { mouse.x = mouse.y = -999; });
     }
+    window.addEventListener("vonryx-theme-pulse", (e) => {
+      const ox = e.detail?.x ?? w / 2, oy = e.detail?.y ?? 40;
+      pts.forEach((p) => {
+        const dx = p.x - ox, dy = p.y - oy;
+        const dist = Math.max(40, Math.hypot(dx, dy));
+        const boost = Math.min(180, 14000 / dist);
+        p.vx += (dx / dist) * boost;
+        p.vy += (dy / dist) * boost;
+      });
+    });
 
     function draw(ts) {
       requestAnimationFrame(draw);
@@ -125,6 +179,8 @@
 
       for (let i = 0; i < pts.length; i++) {
         const p = pts[i];
+        const spd = Math.hypot(p.vx, p.vy);
+        if (spd > 28) { const damp = Math.pow(0.18, dt); p.vx *= damp; p.vy *= damp; }
         p.x += p.vx * dt; p.y += p.vy * dt;
         if (p.x < 0) { p.x = 0; p.vx *= -1; } else if (p.x > w) { p.x = w; p.vx *= -1; }
         if (p.y < 0) { p.y = 0; p.vy *= -1; } else if (p.y > h) { p.y = h; p.vy *= -1; }
@@ -153,7 +209,7 @@
     requestAnimationFrame(draw);
 
     document.querySelectorAll("[data-lab-theme]").forEach((btn) => {
-      btn.addEventListener("click", () => applyLabTheme(btn.dataset.labTheme));
+      btn.addEventListener("click", (ev) => applyLabTheme(btn.dataset.labTheme, ev));
     });
 
     // Atalho ESC para voltar ao Design Lab (ignora se houver modal/lightbox aberto ou campo focado)

@@ -637,6 +637,21 @@
     transition: opacity 0.18s, transform 0.18s; pointer-events: none;
   }
   .toast.show { opacity: 1; transform: none; }
+
+  /* Theme change circular wave (View Transitions API + Neon Shockwave Ring) */
+  ::view-transition-old(root),
+  ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+  ::view-transition-old(root) { z-index: 1; }
+  ::view-transition-new(root) { z-index: 2; }
+  .theme-shockwave {
+    position: fixed; left: 0; top: 0; pointer-events: none; z-index: 9998;
+    border-radius: 50%;
+    border: 2.5px solid var(--pri);
+    box-shadow: 0 0 28px rgba(var(--pri-rgb), 0.7), inset 0 0 24px rgba(var(--sec-rgb), 0.35);
+    will-change: transform, opacity;
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0.95;
+  }
 </style>
 </head>
 <body>
@@ -1200,8 +1215,53 @@
     });
   }
 
+  function spawnThemeWave(x, y, maxR) {
+    const ring = document.createElement("div");
+    ring.className = "theme-shockwave";
+    ring.style.width = `${maxR * 2}px`;
+    ring.style.height = `${maxR * 2}px`;
+    ring.style.left = `${x}px`;
+    ring.style.top = `${y}px`;
+    document.body.appendChild(ring);
+    const anim = ring.animate(
+      [
+        { transform: "translate(-50%, -50%) scale(0)", opacity: 0.95 },
+        { transform: "translate(-50%, -50%) scale(1)", opacity: 0 },
+      ],
+      { duration: 720, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }
+    );
+    anim.onfinish = () => ring.remove();
+  }
+
+  function switchThemeAnimated(targetTheme, ev) {
+    const prev = document.documentElement.dataset.theme || "purple-orange";
+    if (!ev || prev === targetTheme) {
+      applyTheme(targetTheme);
+      return;
+    }
+    const rect = ev.currentTarget ? ev.currentTarget.getBoundingClientRect() : null;
+    const x = ev.clientX || (rect ? rect.left + rect.width / 2 : window.innerWidth / 2);
+    const y = ev.clientY || (rect ? rect.top + rect.height / 2 : 36);
+    const maxR = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    window.dispatchEvent(new CustomEvent("vonryx-theme-pulse", { detail: { x, y } }));
+
+    if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const vt = document.startViewTransition(() => applyTheme(targetTheme));
+      vt.ready.then(() => {
+        spawnThemeWave(x, y, maxR);
+        document.documentElement.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${maxR}px at ${x}px ${y}px)`] },
+          { duration: 680, easing: "cubic-bezier(0.22, 1, 0.36, 1)", pseudoElement: "::view-transition-new(root)" }
+        );
+      }).catch(() => {});
+    } else {
+      applyTheme(targetTheme);
+      spawnThemeWave(x, y, maxR);
+    }
+  }
+
   document.querySelectorAll("[data-set-theme]").forEach((btn) => {
-    btn.addEventListener("click", () => applyTheme(btn.dataset.setTheme));
+    btn.addEventListener("click", (ev) => switchThemeAnimated(btn.dataset.setTheme, ev));
   });
 
   initSwatches();
@@ -1265,6 +1325,16 @@
       window.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; }, { passive: true });
       window.addEventListener("mouseleave", () => { mouse.x = mouse.y = -999; });
     }
+    window.addEventListener("vonryx-theme-pulse", (e) => {
+      const ox = e.detail?.x ?? w / 2, oy = e.detail?.y ?? 40;
+      pts.forEach((p) => {
+        const dx = p.x - ox, dy = p.y - oy;
+        const dist = Math.max(40, Math.hypot(dx, dy));
+        const boost = Math.min(180, 14000 / dist);
+        p.vx += (dx / dist) * boost;
+        p.vy += (dy / dist) * boost;
+      });
+    });
 
     function draw(ts) {
       requestAnimationFrame(draw);
@@ -1286,6 +1356,8 @@
 
       for (let i = 0; i < pts.length; i++) {
         const p = pts[i];
+        const spd = Math.hypot(p.vx, p.vy);
+        if (spd > 28) { const damp = Math.pow(0.18, dt); p.vx *= damp; p.vy *= damp; }
         p.x += p.vx * dt; p.y += p.vy * dt;
         if (p.x < 0) { p.x = 0; p.vx *= -1; } else if (p.x > w) { p.x = w; p.vx *= -1; }
         if (p.y < 0) { p.y = 0; p.vy *= -1; } else if (p.y > h) { p.y = h; p.vy *= -1; }

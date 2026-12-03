@@ -259,9 +259,131 @@
   footer a { color: var(--pri-tint); text-decoration: none; }
   footer a:hover { text-decoration: underline; }
   .foot-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+
+  /* ================= BOOT IGNITION SPLASH + HERO CHOREOGRAPHY ================= */
+  #boot-splash {
+    position: fixed; inset: 0; z-index: 9999;
+    background: var(--bg);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    pointer-events: auto;
+    will-change: opacity, transform;
+    transition: opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1), transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  #boot-splash::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(520px 320px at 50% 46%, rgba(var(--pri-rgb), 0.22), transparent 70%),
+      radial-gradient(380px 240px at 58% 54%, rgba(var(--sec-rgb), 0.14), transparent 72%);
+  }
+  #boot-splash.done { opacity: 0; transform: scale(1.04); pointer-events: none; }
+  .boot-v { position: relative; z-index: 2; width: 112px; height: 112px; overflow: visible; }
+  .boot-v .b-beam { stroke-dasharray: 100; stroke-dashoffset: 100; animation: bootIgnite 0.78s cubic-bezier(0.22, 0.88, 0.32, 1) 0.08s forwards; }
+  .boot-v .b-glow { stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0; animation: bootIgnite 0.78s cubic-bezier(0.22, 0.88, 0.32, 1) 0.08s forwards, bootGlowIn 0.78s ease-out 0.08s forwards; }
+  .boot-v .b-spark { opacity: 0; transform-origin: 60px 83px; animation: bootSpark 0.75s ease-out 0.05s forwards; }
+  .boot-word {
+    position: relative; z-index: 2;
+    font: 700 28px/1 var(--display); letter-spacing: 0.44em; padding-left: 0.44em; color: #fff;
+    opacity: 0; transform: translateY(10px);
+    animation: bootWord 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0.34s forwards;
+  }
+  .boot-word b { color: var(--pri); text-shadow: 0 0 18px rgba(var(--pri-rgb), 0.85); }
+  .boot-bar {
+    position: relative; z-index: 2; width: 180px; height: 2px; border-radius: 99px;
+    background: rgba(255,255,255,0.08); overflow: hidden;
+  }
+  .boot-bar i {
+    display: block; height: 100%; width: 100%;
+    background: linear-gradient(90deg, var(--pri), var(--sec));
+    transform-origin: left center; transform: scaleX(0);
+    animation: bootBar 0.88s cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards;
+  }
+  @keyframes bootIgnite { to { stroke-dashoffset: 0; } }
+  @keyframes bootGlowIn { 0% { opacity: 0; } 30% { opacity: 0.95; } 100% { opacity: 0.85; } }
+  @keyframes bootSpark { 0% { opacity: 0; transform: scale(0.3); } 30% { opacity: 1; transform: scale(1.3); } 100% { opacity: 0.4; transform: scale(0.95); } }
+  @keyframes bootWord { to { opacity: 1; transform: none; letter-spacing: 0.28em; padding-left: 0.28em; } }
+  @keyframes bootBar { to { transform: scaleX(1); } }
+
+  /* Hero choreographed entrance (runs cleanly as splash fades) */
+  .anim-in {
+    opacity: 0; transform: translateY(20px);
+    will-change: opacity, transform;
+    transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .anim-in.art-in { transform: translateY(22px) scale(0.95); }
+  body.page-ready .anim-in { opacity: 1; transform: none; }
+  body.page-ready .d1 { transition-delay: 0.04s; }
+  body.page-ready .d2 { transition-delay: 0.11s; }
+  body.page-ready .d3 { transition-delay: 0.18s; }
+  body.page-ready .d4 { transition-delay: 0.25s; }
+  body.page-ready .d5 { transition-delay: 0.32s; }
+  body.page-ready .d6 { transition-delay: 0.20s; }
+
+  /* Scroll reveal for sections & cards */
+  .reveal {
+    opacity: 0; transform: translateY(24px);
+    will-change: opacity, transform;
+    transition: opacity 0.62s cubic-bezier(0.22, 1, 0.36, 1), transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .reveal.in { opacity: 1; transform: none; }
+
+  /* Theme change circular wave (View Transitions API + Neon Shockwave Ring) */
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  ::view-transition-old(root) { z-index: 1; }
+  ::view-transition-new(root) { z-index: 2; }
+
+  .theme-shockwave {
+    position: fixed; left: 0; top: 0; pointer-events: none; z-index: 9998;
+    border-radius: 50%;
+    border: 2.5px solid var(--pri);
+    box-shadow: 0 0 28px rgba(var(--pri-rgb), 0.7), inset 0 0 24px rgba(var(--sec-rgb), 0.35);
+    will-change: transform, opacity;
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0.95;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #boot-splash { display: none !important; }
+    .anim-in, .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+  }
 </style>
 </head>
 <body>
+<script>
+  try {
+    if (localStorage.getItem("vonryx-lab-theme") === "crimson-cyan") {
+      document.documentElement.dataset.theme = "crimson-cyan";
+    }
+  } catch {}
+</script>
+<div id="boot-splash" aria-hidden="true">
+  <svg class="boot-v" viewBox="0 0 120 120" fill="none">
+    <defs>
+      <filter id="bootGlow" x="-45%" y="-45%" width="190%" height="190%">
+        <feGaussianBlur stdDeviation="3.4" result="b1" />
+        <feMerge><feMergeNode in="b1" /><feMergeNode in="SourceGraphic" /></feMerge>
+      </filter>
+    </defs>
+    <rect x="6" y="6" width="108" height="108" rx="26" fill="var(--bg2)" stroke="var(--line-hi)" stroke-width="1.8" />
+    <polygon points="18,24 31,32 56,92 53,99" fill="#3a3152" />
+    <polygon points="18,24 41,24 36,32 31,32" fill="#776b96" />
+    <polygon points="41,24 60,65 60,83 36,32" fill="#181227" />
+    <polygon points="102,24 89,32 64,92 67,99" fill="#3e2d3b" />
+    <polygon points="79,24 102,24 89,32 84,32" fill="var(--sec)" opacity="0.88" />
+    <polygon points="79,24 84,32 60,83 60,65" fill="#181227" />
+    <polygon points="53,99 67,99 64,92 60,83 56,92" fill="#1a142b" />
+    <circle class="b-spark" cx="60" cy="83" r="4.2" fill="var(--pri)" filter="url(#bootGlow)" />
+    <path class="b-glow" pathLength="100" d="M60 83 L36 32" stroke="var(--pri)" stroke-width="5.2" stroke-linecap="round" filter="url(#bootGlow)" />
+    <path class="b-glow" pathLength="100" d="M60 83 L84 32" stroke="var(--pri)" stroke-width="5.2" stroke-linecap="round" filter="url(#bootGlow)" />
+    <path class="b-beam" pathLength="100" d="M60 83 L36 32" stroke="var(--pri-tint)" stroke-width="2.2" stroke-linecap="round" />
+    <path class="b-beam" pathLength="100" d="M60 83 L84 32" stroke="var(--pri-tint)" stroke-width="2.2" stroke-linecap="round" />
+  </svg>
+  <div class="boot-word">VON<b>RYX</b></div>
+  <div class="boot-bar"><i></i></div>
+</div>
 <div class="cyber-grid" aria-hidden="true"></div>
 <canvas id="bg-particles" aria-hidden="true"></canvas>
 <div class="laser"></div>
@@ -293,12 +415,12 @@
   <!-- HERO -->
   <div class="hero">
     <div>
-      <div class="pill"><i></i> <span id="ver-pill">Windows 10/11 · Open Source MIT</span></div>
-      <h1>Performance real.<br><b>Zero</b> chute.</h1>
-      <p class="hero-lead">
+      <div class="pill anim-in d1"><i></i> <span id="ver-pill">Windows 10/11 · Open Source MIT</span></div>
+      <h1 class="anim-in d2">Performance real.<br><b>Zero</b> chute.</h1>
+      <p class="hero-lead anim-in d3">
         Diagnóstico completo do PC, telemetria real de <strong>FPS in-game</strong> (Intel PresentMon, sem injeção de DLL), overlay em 5 estilos e otimizador em 1 clique por jogo — leve, local e com atualizações automáticas.
       </p>
-      <div class="cta-row">
+      <div class="cta-row anim-in d4">
         <a id="dl-main" class="btn-dl" href="https://github.com/Holopocran/Vonryx/releases/latest">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <div>
@@ -308,20 +430,20 @@
         </a>
         <a class="btn-sec" href="https://github.com/Holopocran/Vonryx/releases/latest" target="_blank" rel="noopener">Ver Releases</a>
       </div>
-      <div class="hero-meta">
+      <div class="hero-meta anim-in d5">
         <span><b>100% Anti-Cheat Safe</b> (zero DLL)</span>
         <span><b>Zero telemetria externa</b></span>
         <span><b>~3,5 MB</b> nativo Rust</span>
       </div>
     </div>
 
-    <div class="hero-art xfade">
+    <div class="hero-art xfade anim-in art-in d6">
       <img class="layer-base" src="design-lab/brand-kit/vonryx-motion-freeze.jpg?v=2" alt="VONRYX Motion-Freeze — Roxo &amp; Laranja" />
       <img class="layer-alt" src="design-lab/brand-kit/vonryx-motion-freeze-crimson.jpg?v=2" alt="VONRYX Motion-Freeze — Vermelho &amp; Ciano" />
     </div>
   </div>
 
-  <div class="trust-bar">
+  <div class="trust-bar anim-in d5">
     <div><strong>✓ Código aberto (MIT) &amp; Microsoft Defender 100% limpo.</strong> Todos os dados ficam salvos apenas no seu PC.</div>
     <div><a href="#instalar" style="color:var(--sec);font-weight:700;text-decoration:none;">Dica se o navegador avisar no download →</a></div>
   </div>
@@ -465,19 +587,97 @@
   document.querySelectorAll("#ov-tabs button").forEach((b) => b.addEventListener("click", () => renderOv(b.dataset.ov)));
   renderOv("01");
 
-  function setLandingTheme(t) {
-    const theme = t === "crimson-cyan" ? "crimson-cyan" : "purple-orange";
+  function spawnShockwave(x, y, maxR) {
+    const ring = document.createElement("div");
+    ring.className = "theme-shockwave";
+    const size = maxR * 2;
+    ring.style.width = `${size}px`;
+    ring.style.height = `${size}px`;
+    ring.style.left = `${x}px`;
+    ring.style.top = `${y}px`;
+    document.body.appendChild(ring);
+    const anim = ring.animate(
+      [
+        { transform: "translate(-50%, -50%) scale(0)", opacity: 0.95 },
+        { transform: "translate(-50%, -50%) scale(1)", opacity: 0 },
+      ],
+      { duration: 720, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }
+    );
+    anim.onfinish = () => ring.remove();
+  }
+
+  function applyThemeDom(theme) {
     document.documentElement.dataset.theme = theme;
     try { localStorage.setItem("vonryx-lab-theme", theme); } catch {}
     document.querySelectorAll("[data-set-theme]").forEach((b) => b.classList.toggle("on", b.dataset.setTheme === theme));
   }
+
+  function setLandingTheme(t, ev) {
+    const theme = t === "crimson-cyan" ? "crimson-cyan" : "purple-orange";
+    const prev = document.documentElement.dataset.theme || "purple-orange";
+    if (!ev || prev === theme) {
+      applyThemeDom(theme);
+      return;
+    }
+    const rect = ev.currentTarget ? ev.currentTarget.getBoundingClientRect() : null;
+    const x = ev.clientX || (rect ? rect.left + rect.width / 2 : window.innerWidth / 2);
+    const y = ev.clientY || (rect ? rect.top + rect.height / 2 : 36);
+    const maxR = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+
+    window.dispatchEvent(new CustomEvent("vonryx-theme-pulse", { detail: { x, y } }));
+
+    if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const vt = document.startViewTransition(() => applyThemeDom(theme));
+      vt.ready.then(() => {
+        spawnShockwave(x, y, maxR);
+        document.documentElement.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${maxR}px at ${x}px ${y}px)`] },
+          { duration: 680, easing: "cubic-bezier(0.22, 1, 0.36, 1)", pseudoElement: "::view-transition-new(root)" }
+        );
+      }).catch(() => {});
+    } else {
+      applyThemeDom(theme);
+      spawnShockwave(x, y, maxR);
+    }
+  }
   document.querySelectorAll("[data-set-theme]").forEach((btn) => {
-    btn.addEventListener("click", () => setLandingTheme(btn.dataset.setTheme));
+    btn.addEventListener("click", (ev) => setLandingTheme(btn.dataset.setTheme, ev));
   });
-  try {
-    const saved = localStorage.getItem("vonryx-lab-theme");
-    if (saved === "crimson-cyan") setLandingTheme(saved);
-  } catch {}
+  applyThemeDom(document.documentElement.dataset.theme || "purple-orange");
+
+  // Boot splash Monolith V + Hero coreografado + Scroll Reveal GPU
+  (function initIntroAndReveal() {
+    const splash = document.getElementById("boot-splash");
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const finishBoot = () => {
+      if (splash) {
+        splash.classList.add("done");
+        setTimeout(() => { splash.style.display = "none"; }, 560);
+      }
+      document.body.classList.add("page-ready");
+    };
+    if (reduced || !splash) {
+      finishBoot();
+    } else {
+      setTimeout(finishBoot, 980);
+    }
+
+    const targets = document.querySelectorAll("section .feat, section .ov-stage, section .split, section h2");
+    targets.forEach((el) => el.classList.add("reveal"));
+    if ("IntersectionObserver" in window && !reduced) {
+      const obs = new IntersectionObserver((entries) => {
+        entries.forEach((en) => {
+          if (en.isIntersecting) {
+            en.target.classList.add("in");
+            obs.unobserve(en.target);
+          }
+        });
+      }, { threshold: 0.12 });
+      targets.forEach((el) => obs.observe(el));
+    } else {
+      targets.forEach((el) => el.classList.add("in"));
+    }
+  })();
 
   // Busca automaticamente a última release publicada no GitHub
   fetch("https://api.github.com/repos/Holopocran/Vonryx/releases/latest")
@@ -529,6 +729,16 @@
       window.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; }, { passive: true });
       window.addEventListener("mouseleave", () => { mouse.x = mouse.y = -999; });
     }
+    window.addEventListener("vonryx-theme-pulse", (e) => {
+      const ox = e.detail?.x ?? w / 2, oy = e.detail?.y ?? 40;
+      pts.forEach((p) => {
+        const dx = p.x - ox, dy = p.y - oy;
+        const dist = Math.max(40, Math.hypot(dx, dy));
+        const boost = Math.min(180, 14000 / dist);
+        p.vx += (dx / dist) * boost;
+        p.vy += (dy / dist) * boost;
+      });
+    });
 
     function draw(ts) {
       requestAnimationFrame(draw);
@@ -550,6 +760,9 @@
 
       for (let i = 0; i < pts.length; i++) {
         const p = pts[i];
+        // Damping suave caso venha de um pulso de troca de cor
+        const spd = Math.hypot(p.vx, p.vy);
+        if (spd > 28) { const damp = Math.pow(0.18, dt); p.vx *= damp; p.vy *= damp; }
         p.x += p.vx * dt; p.y += p.vy * dt;
         if (p.x < 0) { p.x = 0; p.vx *= -1; } else if (p.x > w) { p.x = w; p.vx *= -1; }
         if (p.y < 0) { p.y = 0; p.vy *= -1; } else if (p.y > h) { p.y = h; p.vy *= -1; }
