@@ -1,4 +1,8 @@
 !macro NSIS_HOOK_POSTINSTALL
+  ; Garante o atalho no Menu Iniciar mesmo em auto-updates silenciosos (onde $UpdateMode = 1 pula shortcuts.nsh)
+  IfFileExists "$SMPROGRAMS\VONRYX.lnk" +3 0
+    CreateShortcut "$SMPROGRAMS\VONRYX.lnk" "$INSTDIR\vonryx.exe" "" "$INSTDIR\vonryx.exe" 0
+    !insertmacro SetLnkAppUserModelId "$SMPROGRAMS\VONRYX.lnk"
   ; Registra tarefa agendada elevada uma unica vez durante a instalacao (sem UAC futuro)
   nsExec::ExecToLog 'schtasks.exe /Create /TN "VONRYX" /TR "\"$INSTDIR\vonryx.exe\" --minimized" /SC ONLOGON /RL HIGHEST /F'
 !macroend

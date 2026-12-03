@@ -7,6 +7,9 @@ Todas as mudanças relevantes de cada versão do **VONRYX**.
 ### Novidades
 - **Nova Página Personalizada (Showcase VONRYX):** redesenhada do zero com a identidade visual oficial do aplicativo — troca ao vivo entre **★ Roxo & Laranja** e **Vermelho & Ciano** com onda neon, partículas animadas, Score Ring, ficha de setup, saúde do sistema, gráficos interativos atualizados ao alternar sessões e placar filtrável.
 
+### Correções
+- **Atalho garantido no Menu Iniciar do Windows:** o instalador agora garante a criação do atalho `VONRYX` no Menu Iniciar tanto em instalações novas quanto após atualizações automáticas silenciosas.
+
 ### Melhorias
 - **Otimizador por Jogo & Otimizador do Windows focados em resultado:** interface mais limpa e direta em 1 clique, sem exibir detalhes técnicos internos nem caminhos de arquivos.
 - **Ajustes simplificados:** ferramentas de diagnóstico e pastas recolhidas em **Suporte**, e campo de nome personalizado com sugestão genérica.

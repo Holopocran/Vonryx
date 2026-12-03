@@ -198,7 +198,7 @@
 <script src="design-lab/lab-fx.js?v=4"></script>
 <script>
   const FALLBACK_RELEASES = [
-    { tag: "v0.3.2", date: "2026-12-03", exeName: "VONRYX_0.3.2_x64-setup.exe", exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.3.2/VONRYX_0.3.2_x64-setup.exe", sizeMb: "3,4", notes: [] },
+    { tag: "v0.3.2-1", date: "2026-12-03", exeName: "VONRYX_0.3.2-1_x64-setup.exe", exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.3.2-1/VONRYX_0.3.2-1_x64-setup.exe", sizeMb: "3,4", notes: [] },
     { tag: "v0.3.1", date: "2026-12-03", exeName: "VONRYX_0.3.1_x64-setup.exe", exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.3.1/VONRYX_0.3.1_x64-setup.exe", sizeMb: "3,4", notes: [] },
     { tag: "v0.3.0", date: "2026-12-02", exeName: "VONRYX_0.3.0_x64-setup.exe", exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.3.0/VONRYX_0.3.0_x64-setup.exe", sizeMb: "3,4", notes: [] },
     { tag: "v0.2.2", date: "2026-12-02", exeName: "VONRYX_0.2.2_x64-setup.exe", exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.2.2/VONRYX_0.2.2_x64-setup.exe", sizeMb: "3,4", notes: [] },
@@ -208,7 +208,7 @@
   ];
 
   function fmtBuildTitle(tag) {
-    const clean = (tag || "").trim().replace(/\+.*$/, "");
+    const clean = (tag || "").trim().replace(/[-+].*$/, "");
     if (!clean) return "";
     return /^v/i.test(clean) ? clean : `v${clean}`;
   }
@@ -246,7 +246,7 @@
       .map((r, idx) => {
         const isLatest = idx === 0;
         const nice = fmtBuildTitle(r.tag);
-        const dlText = isLatest ? `Baixar ${nice} (.exe)` : `Baixar ${r.tag} (.exe)`;
+        const dlText = `Baixar ${nice} (.exe)`;
         const dlClass = isLatest ? "btn-dl" : "btn-dl ghost";
         const dlMeta = r.downloads != null ? `<span>Downloads: <b>${r.downloads}</b></span>` : "";
         return `
@@ -291,13 +291,17 @@
     .then((r) => (r.ok ? r.json() : null))
     .then((rows) => {
       if (!Array.isArray(rows) || !rows.length) return;
+      const seen = new Set();
       const live = rows
         .filter((r) => !r.draft)
         .map((r) => {
           const assets = r.assets || [];
           const exe = assets.find((a) => a.name && a.name.endsWith("-setup.exe"));
           if (!exe) return null;
-          const fb = FALLBACK_RELEASES.find((f) => f.tag === r.tag_name);
+          const baseKey = fmtBuildTitle(r.tag_name).toLowerCase();
+          if (seen.has(baseKey)) return null;
+          seen.add(baseKey);
+          const fb = FALLBACK_RELEASES.find((f) => fmtBuildTitle(f.tag).toLowerCase() === baseKey);
           return {
             tag: r.tag_name,
             date: r.published_at || r.created_at || (fb && fb.date) || "",

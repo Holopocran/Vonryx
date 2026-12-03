@@ -23,8 +23,17 @@ use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const AUTOSTART_TASK: &str = "VONRYX";
 
-/// Numeração interna sequencial de builds (registrada apenas em `vonryx.log`, nunca exibida na UI/site).
-pub const BUILD_NUMBER: u32 = 4;
+/// Formata a versão interna SemVer (`0.3.2-1`) como `v0.3.2(001)` para rastreamento em `vonryx.log`.
+/// Na UI e no site, o número de build é ocultado e exibe apenas `v0.3.2`.
+pub fn format_internal_build(ver: &str) -> String {
+    let clean = ver.trim().trim_start_matches(['v', 'V']);
+    if let Some((base, pre)) = clean.split_once('-') {
+        if let Ok(n) = pre.parse::<u32>() {
+            return format!("v{base}({n:03})");
+        }
+    }
+    format!("v{clean}")
+}
 
 struct AppState {
     games: Arc<Mutex<Vec<games::Game>>>,
@@ -659,9 +668,9 @@ pub fn run() {
     logger::info(
         "BOOT",
         format!(
-            "iniciando VONRYX v{} (build={}, elevado={}, minimized={})",
+            "iniciando VONRYX {} (semver={}, elevado={}, minimized={})",
+            format_internal_build(env!("CARGO_PKG_VERSION")),
             env!("CARGO_PKG_VERSION"),
-            BUILD_NUMBER,
             capture::elevated(),
             start_minimized
         ),
@@ -861,5 +870,21 @@ mod tests {
     #[test]
     fn openfilenamew_size_matches_win64() {
         assert_eq!(std::mem::size_of::<super::OpenFileNameW>(), 152);
+    }
+
+    #[test]
+    fn internal_build_label_and_semver_progression() {
+        assert_eq!(super::format_internal_build("0.3.2-1"), "v0.3.2(001)");
+        assert_eq!(super::format_internal_build("0.3.2-12"), "v0.3.2(012)");
+        assert_eq!(super::format_internal_build("0.3.1"), "v0.3.1");
+
+        // Garante que o tauri-plugin-updater detecta 0.3.1 -> 0.3.2-1 -> 0.3.2-2 -> 0.3.2-10
+        let v31 = semver::Version::parse("0.3.1").unwrap();
+        let b1 = semver::Version::parse("0.3.2-1").unwrap();
+        let b2 = semver::Version::parse("0.3.2-2").unwrap();
+        let b10 = semver::Version::parse("0.3.2-10").unwrap();
+        assert!(b1 > v31);
+        assert!(b2 > b1);
+        assert!(b10 > b2);
     }
 }

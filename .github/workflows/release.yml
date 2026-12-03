@@ -30,14 +30,24 @@ jobs:
         shell: pwsh
         run: |
           $pkg = Get-Content -Raw 'src-tauri/tauri.conf.json' | ConvertFrom-Json
-          $ver = [regex]::Escape($pkg.version)
-          $body = "VONRYX v$($pkg.version) — consulte o CHANGELOG.md para os detalhes desta versão."
+          $rawVer = [string]$pkg.version
+          $baseVer = ($rawVer -replace '[-+].*$', '')
+          $displayVer = "v$baseVer"
+          if ($rawVer -match '^([^-+]+)-(\d+)$') {
+            $displayVer = "v$($Matches[1])($([int]$Matches[2] | ForEach-Object { $_.ToString('000') }))"
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "release_name=VONRYX $displayVer"
+
+          $body = "VONRYX $displayVer — consulte o CHANGELOG.md para os detalhes desta atualização."
           if (Test-Path 'CHANGELOG.md') {
             $md = Get-Content -Raw 'CHANGELOG.md'
-            $pattern = "(?ms)^## \[$ver\][^\r\n]*\r?\n(.*?)(?=^## \[|\z)"
-            if ($md -match $pattern) {
-              $extracted = $Matches[1].Trim()
-              if ($extracted) { $body = $extracted }
+            foreach ($cand in @($rawVer, $baseVer)) {
+              $verEsc = [regex]::Escape($cand)
+              $pattern = "(?ms)^## \[$verEsc\][^\r\n]*\r?\n(.*?)(?=^## \[|\z)"
+              if ($md -match $pattern) {
+                $extracted = $Matches[1].Trim()
+                if ($extracted) { $body = $extracted; break }
+              }
             }
           }
           $eof = "VONRYX_EOF_$([guid]::NewGuid().ToString('N'))"
@@ -75,7 +85,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: v__VERSION__
-          releaseName: 'VONRYX v__VERSION__'
+          releaseName: ${{ steps.notes.outputs.release_name }}
           releaseBody: ${{ steps.notes.outputs.body }}
           # Publica a release automaticamente ao finalizar o build assinado da tag
           releaseDraft: false

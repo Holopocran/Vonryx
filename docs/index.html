@@ -805,7 +805,7 @@
   })();
 
   function fmtBuildTag(tag) {
-    const clean = (tag || "").trim().replace(/\+.*$/, "");
+    const clean = (tag || "").trim().replace(/[-+].*$/, "");
     if (!clean) return "";
     return /^v/i.test(clean) ? clean : `v${clean}`;
   }

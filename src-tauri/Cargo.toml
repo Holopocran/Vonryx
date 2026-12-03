@@ -1,6 +1,6 @@
 [package]
 name = "vonryx"
-version = "0.3.2"
+version = "0.3.2-1"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2024"
@@ -28,6 +28,9 @@ winreg = "0.56.0"
 sysinfo = "0.40.4"
 is_elevated = "0.1.2"
 chrono = { version = "0.4.45", features = ["serde"] }
+
+[dev-dependencies]
+semver = "1"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

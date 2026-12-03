@@ -681,7 +681,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const fmtBR = (v, d = 1) => Number(v || 0).toFixed(d).replace(".", ",");
 const fmtInt = (n) => Math.round(Number(n || 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 const cleanVer = (v) => {
-  const c = String(v || "0.3.2").replace(/^v/i, "").replace(/\+.*$/, "").trim();
+  const c = String(v || "0.3.2").replace(/^v/i, "").replace(/[-+].*$/, "").trim();
   return "v" + c;
 };
 const shortCpu = (s) => (s || "CPU").replace(/\s+\d+-Core Processor/i, "").replace(/\(R\)|\(TM\)|CPU/gi, "").replace(/\s+/g, " ").trim();
