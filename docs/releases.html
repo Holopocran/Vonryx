@@ -65,19 +65,22 @@
   .search-input:focus { border-color: var(--pri); }
   .sync-note { font: 600 11px/1 var(--mono); color: var(--mut); }
 
-  .rel-list { display: flex; flex-direction: column; gap: 18px; }
+  .rel-list { display: flex; flex-direction: column; gap: 12px; }
   .rel-card {
     background: linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.01)), var(--panel);
-    border: 1px solid var(--line); border-radius: 18px; padding: 22px 24px;
+    border: 1px solid var(--line); border-radius: 16px; padding: 16px 22px;
   }
-  .rel-card.latest { border-color: rgba(var(--pri-rgb), 0.62); }
+  .rel-card.latest { border-color: rgba(var(--pri-rgb), 0.62); padding: 22px 24px; }
 
   .rel-top {
     display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  }
+  .rel-card.latest .rel-top {
     padding-bottom: 16px; margin-bottom: 14px; border-bottom: 1px solid var(--line);
   }
   .rel-id { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .rel-ver { font: 700 26px/1 var(--display); }
+  .rel-ver { font: 700 20px/1 var(--display); }
+  .rel-card.latest .rel-ver { font-size: 26px; }
   .badge-latest {
     font: 700 10px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase;
     padding: 5px 10px; border-radius: 99px;
@@ -331,9 +334,9 @@
         const nice = fmtBuildTitle(r.tag);
         const dlText = isLatest ? `Baixar ${nice} (.exe)` : `Baixar ${r.tag} (.exe)`;
         const dlClass = isLatest ? "btn-dl" : "btn-dl ghost";
-        const notesHtml = r.notes.length
+        const notesHtml = isLatest && r.notes.length
           ? `<ul class="rel-notes">${r.notes.map((n) => `<li>${n}</li>`).join("")}</ul>`
-          : `<p style="color:var(--mut);font-size:13px;">Instalador oficial Windows x64.</p>`;
+          : "";
         const dlMeta = r.downloads != null ? `<span>Downloads: <b>${r.downloads}</b></span>` : "";
         return `
           <article class="rel-card ${isLatest ? "latest" : ""}">
@@ -356,6 +359,7 @@
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                   <span>${escHtml(dlText)}</span>
                 </a>
+                ${!isLatest ? `<a class="btn-sig" href="changelog.html#${escHtml(r.tag.replace(/\./g, ""))}" title="Ver mudanças no Changelog">Notas</a>` : ""}
                 ${r.sigUrl ? `<a class="btn-sig" href="${escHtml(r.sigUrl)}" download title="Assinatura criptográfica Ed25519">.sig</a>` : ""}
               </div>
             </div>
