@@ -2427,7 +2427,7 @@ function Ajustes({
       <div className="card form upd-card stagger" style={{ ...stagger(2), marginTop: 16 }}>
         <div className="row between">
           <div>
-            <div className="kicker" style={{ marginBottom: 4 }}>Atualizações automáticas · Assinatura Ed25519</div>
+            <div className="kicker" style={{ marginBottom: 4 }}>Atualizações automáticas · Verificação digital</div>
             <h2 className="ov-sec-title">Versão do VONRYX</h2>
           </div>
           <span className="tag">{formatVersionBuild(upd?.current_version ?? "0.3.1")}</span>
@@ -2448,7 +2448,7 @@ function Ajustes({
               {upd?.state === "error" && upd.error
                 ? upd.error
                 : upd?.state === "installing"
-                  ? "Assinatura Ed25519 verificada. O VONRYX vai instalar silenciosamente e reabrir sozinho."
+                  ? "Assinatura digital verificada. O VONRYX vai instalar silenciosamente e reabrir sozinho."
                   : upd?.state === "ready"
                     ? "Será aplicada automaticamente assim que a captura atual terminar."
                     : "Verifica silenciosamente (máx. 1 vez a cada 6h, nunca durante jogos), baixa e aplica sozinho."}

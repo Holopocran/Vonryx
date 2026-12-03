@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>VONRYX — Privacidade, Segurança &amp; Assinatura de Código</title>
-<meta name="description" content="Política de privacidade zero-telemetria, arquitetura 100% anti-cheat safe, verificação Ed25519 e política de assinatura de código SignPath Foundation do VONRYX." />
+<meta name="description" content="Política de privacidade zero-telemetria, arquitetura 100% anti-cheat safe, atualizações verificadas digitalmente e política de assinatura de código do VONRYX." />
 <link rel="icon" type="image/png" href="design-lab/icones/04-roxo-laranja/preview-64.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -151,7 +151,7 @@
   <div class="kpi-grid" id="kpi-grid">
     <div class="kpi ok"><span class="kpi-tag">Privacidade</span><b>0% Telemetria</b><small>Nenhum dado pessoal, analytics ou log de uso sai do seu PC.</small></div>
     <div class="kpi ok"><span class="kpi-tag">Jogos &amp; Anti-Cheat</span><b>0 Injeção de DLL</b><small>Captura ETW via Intel PresentMon 2.6.0 fora do processo do jogo.</small></div>
-    <div class="kpi"><span class="kpi-tag">Auto-Update</span><b>Ed25519 Verificado</b><small>Todo pacote de atualização é validado criptograficamente antes de instalar.</small></div>
+    <div class="kpi"><span class="kpi-tag">Auto-Update</span><b>Assinatura Digital</b><small>Todo pacote de atualização é validado criptograficamente antes de instalar.</small></div>
     <div class="kpi ok"><span class="kpi-tag">Antivírus</span><b>Defender Limpo</b><small>Analisado pela Microsoft Security Intelligence sem ameaças detectadas.</small></div>
   </div>
 
@@ -167,7 +167,7 @@
         <p>O VONRYX <strong>não coleta, não vende e não envia</strong> telemetria pessoal, estatísticas de uso, lista de jogos ou diagnósticos para nenhum servidor.</p>
         <ul>
           <li><strong>Metadados públicos de capas (Steam / GOG):</strong> consultas somente de leitura às APIs públicas da Steam e da GOG para baixar capas, banners e gênero dos jogos (salvos em cache local).</li>
-          <li><strong>Verificação de atualização no GitHub Releases:</strong> leitura periódica (máx. 1× a cada 6h, nunca em jogo) de <code>latest.json</code> no repositório oficial público para baixar atualizações assinadas.</li>
+          <li><strong>Verificação de atualização oficial:</strong> consulta periódica (máx. 1× a cada 6h, nunca em jogo) ao servidor de distribuição oficial para baixar atualizações assinadas.</li>
         </ul>
       </div>
       <div class="card">
@@ -223,38 +223,29 @@
       <div class="card">
         <h3>Cadeia de Build &amp; SignPath Foundation</h3>
         <ul>
-          <li><strong>Build 100% no GitHub Actions:</strong> todas as releases oficiais são compiladas exclusivamente a partir do repositório público <a href="https://github.com/Holopocran/Vonryx" target="_blank" rel="noopener">github.com/Holopocran/Vonryx</a> via <code>.github/workflows/release.yml</code>, apenas em tags semver (<code>v*.*.*</code>) da branch <code>main</code>.</li>
-          <li><strong>Assinatura Ed25519 no Updater:</strong> cada atualização é validada com chave pública embutida no binário — qualquer pacote alterado é rejeitado automaticamente.</li>
+          <li><strong>Builds automatizados e reprodutíveis:</strong> todas as versões oficiais são compiladas automaticamente em ambiente isolado a partir do código-fonte público aberto.</li>
+          <li><strong>Verificação digital no Updater:</strong> cada atualização é validada com chave pública embutida no binário — qualquer pacote alterado é rejeitado automaticamente.</li>
           <li><strong>SignPath Foundation:</strong> Free code signing provided by <a href="https://signpath.io/" target="_blank" rel="noopener">SignPath.io</a>, certificate by <a href="https://signpath.org/" target="_blank" rel="noopener">SignPath Foundation</a>.</li>
         </ul>
       </div>
       <div class="card">
-        <h3>Papéis da Equipe &amp; Aviso de SmartScreen</h3>
+        <h3>Responsáveis &amp; Aviso de SmartScreen</h3>
         <ul>
-          <li><strong>Committers &amp; Reviewers:</strong> Mantenedores do repositório (<code>@Holopocran</code>).</li>
-          <li><strong>Approvers:</strong> Proprietário do repositório (<code>@Holopocran</code>).</li>
-          <li><strong>Por que o Windows SmartScreen pode avisar na 1ª instalação?</strong> Até a emissão do certificado Authenticode pela SignPath Foundation, instaladores NSIS independentes sem reputação acumulada podem exibir o alerta padrão de editor desconhecido — o código-fonte completo é público sob licença <a href="https://github.com/Holopocran/Vonryx/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>.</li>
+          <li><strong>Manutenção &amp; Revisão:</strong> Equipe oficial VONRYX.</li>
+          <li><strong>Aprovação de releases:</strong> Somente builds oficiais aprovados entram na distribuição pública.</li>
+          <li><strong>Por que o Windows SmartScreen pode avisar na 1ª instalação?</strong> Até a emissão do certificado Authenticode pela SignPath Foundation, instaladores independentes sem reputação acumulada podem exibir o alerta padrão de editor desconhecido — o código-fonte completo é aberto sob licença MIT.</li>
         </ul>
       </div>
     </div>
 
     <div class="defender-banner">
-      <div><strong>Microsoft Security Intelligence:</strong> instalador submetido e confirmado <strong>100% limpo</strong> no Microsoft Defender (<code>Submission ID: 1ed22f26-4a49-425c-a2f5-768c75b589c8</code>) e limpo nos principais antivírus (Kaspersky, BitDefender, ESET, Avast, AVG, Malwarebytes).</div>
+      <div><strong>Microsoft Security Intelligence:</strong> instalador submetido e confirmado <strong>100% limpo</strong> no Microsoft Defender e nos principais antivírus (Kaspersky, BitDefender, ESET, Avast, AVG e Malwarebytes).</div>
       <span class="pill-ok">✓ Verificado Limpo</span>
     </div>
   </section>
 
-  <!-- 04. REPORTAR VULNERABILIDADE -->
-  <div class="cta-box">
-    <div>
-      <h3>Encontrou alguma vulnerabilidade de segurança?</h3>
-      <p>Por favor, abra um <strong>Security Advisory privado</strong> no GitHub ou contate o mantenedor antes de divulgar publicamente para corrigirmos com prioridade.</p>
-    </div>
-    <a class="cta-btn" href="https://github.com/Holopocran/Vonryx/security/advisories" target="_blank" rel="noopener">Reportar no GitHub →</a>
-  </div>
-
   <footer>
-    <div><strong>VONRYX</strong> · Código aberto sob licença <a href="https://github.com/Holopocran/Vonryx/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a> · Free code signing by <a href="https://signpath.io/" target="_blank" rel="noopener">SignPath.io</a> / <a href="https://signpath.org/" target="_blank" rel="noopener">SignPath Foundation</a></div>
+    <div><strong>VONRYX</strong> · Software Open Source (Licença MIT) · Free code signing by <a href="https://signpath.io/" target="_blank" rel="noopener">SignPath.io</a> / <a href="https://signpath.org/" target="_blank" rel="noopener">SignPath Foundation</a></div>
     <div style="display:flex;gap:16px;flex-wrap:wrap;">
       <a href="index.html">Site Oficial</a>
       <a href="releases.html">Releases</a>

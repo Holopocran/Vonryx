@@ -165,18 +165,18 @@
 
   <div class="hero-head">
     <div>
-      <div class="kicker">Histórico Oficial de Releases</div>
+      <div class="kicker">Histórico Oficial de Versões</div>
       <h1>VON<b>RYX</b> — Changelog</h1>
-      <p class="sub">Todas as novidades, melhorias de engenharia e correções em campo de cada versão lançada — com atualização automática assinada (Ed25519).</p>
+      <p class="sub">Todas as novidades, melhorias de engenharia e correções em campo de cada versão lançada — com atualização automática silenciosa.</p>
     </div>
     <a class="rel-dl" href="releases.html">↓ Todas as Releases (.exe)</a>
   </div>
 
   <div class="stats-row" id="stats-row">
     <div class="stat-card"><small>Build Atual</small><b>v0.3 <em>BUILD 1</em></b></div>
-    <div class="stat-card"><small>Releases Publicadas</small><b>6 <em>TAGS</em></b></div>
     <div class="stat-card"><small>Perfis no Otimizador</small><b>21 <em>+ UNREAL</em></b></div>
-    <div class="stat-card"><small>Atualização</small><b>Ed25519 <em>AUTO</em></b></div>
+    <div class="stat-card"><small>Estilos de Overlay</small><b>5 <em>HUDs</em></b></div>
+    <div class="stat-card"><small>Atualização</small><b>Automática <em>SILENCIOSA</em></b></div>
   </div>
 
   <div class="filter-bar">
@@ -230,7 +230,7 @@
         <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Card PNG Compartilhável em 1 Clique (<code>Compartilhar card</code>):</strong> gera um card 1200×675 no tema ativo com hardware, FPS in-game (Médio, 1% Low, Mín–Máx, Frametime), sparkline neon e delta automático <code>Antes → Depois</code> — copia direto para o Clipboard (<code>Ctrl+V</code> no WhatsApp/Discord) e salva em <code>%LOCALAPPDATA%\VONRYX\cards\</code>.</div></li>
         <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Fluxo Automático <code>Antes → Otimizar → Depois</code>:</strong> ao aplicar um perfil no Otimizador por Jogo, a sessão anterior sem rótulo vira automaticamente <code>Antes</code> e a próxima sessão gravada recebe <code>Depois · &lt;Perfil&gt;</code>, gerando comparativos no app, no Card PNG e no Showcase sem renomear nada.</div></li>
         <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>+7 Novos Perfis no Otimizador por Jogo (21 dedicados + Unreal genérico):</strong> adicionados <em>Counter-Strike 2</em>, <em>Valorant</em>, <em>Fortnite</em>, <em>Red Dead Redemption 2</em>, <em>Cyberpunk 2077</em>, <em>Elden Ring</em> e <em>Call of Duty / Warzone</em> com 3 novos parsers nativos (<code>ValveKv</code>, <code>XmlTextTag</code>, <code>JsonCyberpunk</code>), todos conscientes de hardware/iGPU e com backup byte-a-byte.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Site Oficial &amp; Brand Kit Animado (Swiss Bento):</strong> landing page oficial no GitHub Pages com download dinâmico, splash de ignição Monolith V, onda circular neon na troca de tema e Brand Board animado com foco individual.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Site Oficial &amp; Brand Kit Animado:</strong> página oficial de apresentação e downloads diretos com splash de ignição Monolith V, onda circular neon na troca de tema e foco individual.</div></li>
       </ul>
     </article>
 
@@ -246,7 +246,7 @@
       </div>
       <ul class="chg-list">
         <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Instalador Windows com identidade visual oficial VONRYX:</strong> ícone nativo DIB 32-bit no executável de instalação/desinstalação e na barra de título, novo cabeçalho (<code>header.bmp</code>) e arte lateral (<code>sidebar.bmp</code>) na paleta Violeta-Obsidiana + Roxo &amp; Laranja.</div></li>
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Publicação direta no CI/CD:</strong> novas tags publicam automaticamente no GitHub Releases com assinatura Ed25519 sem etapa manual de rascunho.</div></li>
+        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Publicação direta de releases:</strong> novas versões ficam disponíveis imediatamente para download e atualização automática com assinatura digital.</div></li>
       </ul>
     </article>
 
@@ -261,7 +261,7 @@
         <a class="rel-dl" href="https://github.com/Holopocran/Vonryx/releases/download/v0.2.1/VONRYX_0.2.1_x64-setup.exe" download>↓ Baixar .exe</a>
       </div>
       <ul class="chg-list">
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Atualização 100% automática e silenciosa:</strong> aplica atualizações verificadas por Ed25519 em segundo plano (<code>installMode: "quiet"</code>) e reinicia o app sozinho sem exigir clique.</div></li>
+        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Atualização 100% automática e silenciosa:</strong> aplica atualizações verificadas digitalmente em segundo plano e reinicia o app sozinho sem exigir clique.</div></li>
         <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Proteção durante partidas:</strong> se uma atualização chegar durante um jogo em captura, ela aguarda o encerramento da partida e aplica automaticamente logo após salvar a sessão.</div></li>
         <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Feedback visual na barra de título e em Ajustes:</strong> exibe progresso e aviso discreto durante a aplicação da atualização.</div></li>
       </ul>
@@ -278,7 +278,7 @@
         <a class="rel-dl" href="https://github.com/Holopocran/Vonryx/releases/download/v0.2.0/VONRYX_0.2.0_x64-setup.exe" download>↓ Baixar .exe</a>
       </div>
       <ul class="chg-list">
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Atualizações automáticas com assinatura Ed25519:</strong> verificação silenciosa em segundo plano (cooldown de 6 horas, nunca em jogo) com <code>tauri-plugin-updater</code>.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Atualizações automáticas com verificação digital:</strong> checagem silenciosa em segundo plano (respeitando intervalo mínimo e nunca durante jogos).</div></li>
         <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Identidade visual com dois temas:</strong> tema oficial <strong>★ Roxo &amp; Laranja</strong> e opção clássica <strong>Vermelho &amp; Ciano</strong> aplicados ao app, splash, overlay e Showcase HTML.</div></li>
         <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Abrir jogo direto pelo VONRYX:</strong> botões <strong>Jogar</strong> e <strong>Jogar e medir</strong> integrados a 8 launchers (Steam, Epic, Ubisoft, GOG, Xbox, EA, Battle.net, Rockstar) e jogos manuais.</div></li>
         <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Métricas de FPS in-game reais (Médio, Mínimo e Máximo):</strong> filtro automático de picos de loading/menus 2D e toggle no gráfico entre <em>Só in-game</em> e <em>Sessão completa</em>.</div></li>
@@ -310,7 +310,7 @@
   </div>
 
   <footer>
-    <div><strong>VONRYX</strong> · Open Source sob licença <a href="https://github.com/Holopocran/Vonryx/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a></div>
+    <div><strong>VONRYX</strong> · Software Open Source (Licença MIT)</div>
     <div style="display:flex;gap:16px;flex-wrap:wrap;">
       <a href="index.html">Site Oficial</a>
       <a href="releases.html">Releases</a>

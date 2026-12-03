@@ -166,22 +166,22 @@
 
   <div class="hero-head">
     <div>
-      <div class="kicker">Downloads Diretos · Windows 10/11 (x64)</div>
+      <div class="kicker">Downloads Diretos · Windows 10/11</div>
       <h1>VON<b>RYX</b> — Releases</h1>
-      <p class="sub">Baixe diretamente o instalador mais recente ou qualquer versão anterior sem sair do site — todos os pacotes são compilados via CI oficial com verificação Ed25519.</p>
+      <p class="sub">Baixe diretamente o instalador oficial mais recente ou qualquer versão anterior sem sair do site — todos os pacotes são verificados digitalmente.</p>
     </div>
   </div>
 
   <div class="stats-row" id="stats-row">
-    <div class="stat-card"><small>Build Mais Recente</small><b id="stat-latest">v0.3 <em>BUILD 1</em></b></div>
-    <div class="stat-card"><small>Versões Disponíveis</small><b id="stat-count">6 <em>RELEASES</em></b></div>
-    <div class="stat-card"><small>Arquitetura</small><b>Windows <em>x64</em></b></div>
-    <div class="stat-card"><small>Integridade</small><b>Ed25519 <em>.SIG</em></b></div>
+    <div class="stat-card"><small>Build Atual</small><b id="stat-latest">v0.3 <em>BUILD 1</em></b></div>
+    <div class="stat-card"><small>Sistema</small><b>Windows <em>10 / 11</em></b></div>
+    <div class="stat-card"><small>Arquitetura</small><b>64-bit <em>x64</em></b></div>
+    <div class="stat-card"><small>Integridade</small><b>Verificado <em>OFICIAL</em></b></div>
   </div>
 
   <div class="search-bar">
-    <input id="rel-search" class="search-input" type="search" placeholder="Filtrar por versão ou build (ex.: 0.3, 0.2.2, 0.1.0)…" />
-    <span class="sync-note" id="sync-note">Sincronizando releases publicadas…</span>
+    <input id="rel-search" class="search-input" type="search" placeholder="Filtrar por versão ou build…" />
+    <span class="sync-note" id="sync-note">Carregando versões…</span>
   </div>
 
   <div class="rel-list" id="rel-list"></div>
@@ -191,7 +191,7 @@
   </div>
 
   <footer>
-    <div><strong>VONRYX</strong> · Open Source sob licença <a href="https://github.com/Holopocran/Vonryx/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a></div>
+    <div><strong>VONRYX</strong> · Software Open Source (Licença MIT)</div>
     <div style="display:flex;gap:16px;flex-wrap:wrap;">
       <a href="index.html">Site Oficial</a>
       <a href="changelog.html">Changelog</a>
@@ -203,79 +203,12 @@
 <script src="design-lab/lab-fx.js"></script>
 <script>
   const FALLBACK_RELEASES = [
-    {
-      tag: "v0.3.1",
-      date: "2026-12-03",
-      exeName: "VONRYX_0.3.1_x64-setup.exe",
-      exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.3.1/VONRYX_0.3.1_x64-setup.exe",
-      sigUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.3.1/VONRYX_0.3.1_x64-setup.exe.sig",
-      sizeMb: "3,4",
-      notes: [
-        "<strong>Overlay corrigido nos 4 cantos:</strong> novo posicionamento Win32 por monitor ativo e janela ampliada (480×290) sem cortar o Laser Pill.",
-        "<strong>Fim de travamentos em outros PCs:</strong> comandos do overlay assíncronos (sem deadlock do WebView2).",
-        "<strong>Logs locais rotativos + captura de crashes:</strong> <code>%LOCALAPPDATA%\\VONRYX\\logs\\vonryx.log</code> com botões Copiar logs e Abrir pasta em Ajustes.",
-        "<strong>Versionamento por Builds:</strong> exibido como <code>v0.3 · Build 1</code>."
-      ]
-    },
-    {
-      tag: "v0.3.0",
-      date: "2026-12-02",
-      exeName: "VONRYX_0.3.0_x64-setup.exe",
-      exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.3.0/VONRYX_0.3.0_x64-setup.exe",
-      sigUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.3.0/VONRYX_0.3.0_x64-setup.exe.sig",
-      sizeMb: "3,4",
-      notes: [
-        "<strong>Card PNG Compartilhável em 1 Clique:</strong> imagem 1200×675 copiada direto pro Clipboard (Ctrl+V no WhatsApp/Discord).",
-        "<strong>Fluxo automático Antes → Depois:</strong> rotulagem automática ao otimizar jogos.",
-        "<strong>+7 novos perfis no otimizador (21 + Unreal):</strong> CS2, Valorant, Fortnite, RDR2, Cyberpunk 2077, Elden Ring e Call of Duty / Warzone."
-      ]
-    },
-    {
-      tag: "v0.2.2",
-      date: "2026-12-02",
-      exeName: "VONRYX_0.2.2_x64-setup.exe",
-      exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.2.2/VONRYX_0.2.2_x64-setup.exe",
-      sigUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.2.2/VONRYX_0.2.2_x64-setup.exe.sig",
-      sizeMb: "3,4",
-      notes: [
-        "<strong>Instalador Windows com identidade visual oficial VONRYX:</strong> ícone DIB32 + header e sidebar oficiais Roxo & Laranja.",
-        "<strong>Publicação direta no CI/CD</strong> sem etapa manual de rascunho."
-      ]
-    },
-    {
-      tag: "v0.2.1",
-      date: "2026-12-02",
-      exeName: "VONRYX_0.2.1_x64-setup.exe",
-      exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.2.1/VONRYX_0.2.1_x64-setup.exe",
-      sigUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.2.1/VONRYX_0.2.1_x64-setup.exe.sig",
-      sizeMb: "3,4",
-      notes: [
-        "<strong>Atualização 100% automática e silenciosa</strong> (Ed25519 + <code>installMode: quiet</code>) aguardando o fim da partida se houver jogo aberto."
-      ]
-    },
-    {
-      tag: "v0.2.0",
-      date: "2026-12-01",
-      exeName: "VONRYX_0.2.0_x64-setup.exe",
-      exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.2.0/VONRYX_0.2.0_x64-setup.exe",
-      sigUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.2.0/VONRYX_0.2.0_x64-setup.exe.sig",
-      sizeMb: "3,35",
-      notes: [
-        "<strong>Temas duais (Roxo & Laranja / Vermelho & Ciano), Jogar e medir, FPS in-game real (Médio/Mín/Máx), Otimizador iGPU e Auto-Update Ed25519.</strong>",
-        "Correção de overlay sem precisar rodar como Admin e fim do overlay fantasma."
-      ]
-    },
-    {
-      tag: "v0.1.0",
-      date: "2026-11-30",
-      exeName: "VONRYX_0.1.0_x64-setup.exe",
-      exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.1.0/VONRYX_0.1.0_x64-setup.exe",
-      sigUrl: null,
-      sizeMb: "3,2",
-      notes: [
-        "<strong>Release inicial:</strong> Diagnóstico do PC (0–100), 5 ajustes do Windows em 1 clique, biblioteca 8 launchers, Intel PresentMon 2.6.0, 5 overlays e Showcase HTML."
-      ]
-    }
+    { tag: "v0.3.1", date: "2026-12-03", exeName: "VONRYX_0.3.1_x64-setup.exe", exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.3.1/VONRYX_0.3.1_x64-setup.exe", sizeMb: "3,4", notes: [] },
+    { tag: "v0.3.0", date: "2026-12-02", exeName: "VONRYX_0.3.0_x64-setup.exe", exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.3.0/VONRYX_0.3.0_x64-setup.exe", sizeMb: "3,4", notes: [] },
+    { tag: "v0.2.2", date: "2026-12-02", exeName: "VONRYX_0.2.2_x64-setup.exe", exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.2.2/VONRYX_0.2.2_x64-setup.exe", sizeMb: "3,4", notes: [] },
+    { tag: "v0.2.1", date: "2026-12-02", exeName: "VONRYX_0.2.1_x64-setup.exe", exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.2.1/VONRYX_0.2.1_x64-setup.exe", sizeMb: "3,4", notes: [] },
+    { tag: "v0.2.0", date: "2026-12-01", exeName: "VONRYX_0.2.0_x64-setup.exe", exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.2.0/VONRYX_0.2.0_x64-setup.exe", sizeMb: "3,35", notes: [] },
+    { tag: "v0.1.0", date: "2026-11-30", exeName: "VONRYX_0.1.0_x64-setup.exe", exeUrl: "https://github.com/Holopocran/Vonryx/releases/download/v0.1.0/VONRYX_0.1.0_x64-setup.exe", sizeMb: "3,2", notes: [] }
   ];
 
   function fmtBuildTitle(tag) {
@@ -353,7 +286,6 @@
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                   <span>${escHtml(dlText)}</span>
                 </a>
-                ${r.sigUrl ? `<a class="btn-sig" href="${escHtml(r.sigUrl)}" download title="Assinatura criptográfica Ed25519">.sig</a>` : ""}
               </div>
             </div>
           </article>
@@ -369,7 +301,6 @@
       document.getElementById("stat-latest").innerHTML =
         m && Number(m[3]) > 0 ? `v${m[1]}.${m[2]} <em>BUILD ${m[3]}</em>` : `${escHtml(first.tag)} <em>ATUAL</em>`;
     }
-    document.getElementById("stat-count").innerHTML = `${allReleases.length} <em>RELEASES</em>`;
   }
 
   renderReleases();
@@ -409,11 +340,11 @@
         allReleases = live;
         updateStats();
         renderReleases(document.getElementById("rel-search").value);
-        document.getElementById("sync-note").textContent = `${live.length} releases sincronizadas ao vivo`;
+        document.getElementById("sync-note").textContent = "Downloads diretos atualizados";
       }
     })
     .catch(() => {
-      document.getElementById("sync-note").textContent = "Exibindo lista local de releases";
+      document.getElementById("sync-note").textContent = "Downloads diretos disponíveis";
     });
 </script>
 </body>
