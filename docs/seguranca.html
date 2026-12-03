@@ -150,7 +150,7 @@
 
   <div class="kpi-grid" id="kpi-grid">
     <div class="kpi ok"><span class="kpi-tag">Privacidade</span><b>0% Telemetria</b><small>Nenhum dado pessoal, analytics ou log de uso sai do seu PC.</small></div>
-    <div class="kpi ok"><span class="kpi-tag">Jogos &amp; Anti-Cheat</span><b>0 Injeção de DLL</b><small>Captura ETW via Intel PresentMon 2.6.0 fora do processo do jogo.</small></div>
+    <div class="kpi ok"><span class="kpi-tag">Jogos &amp; Anti-Cheat</span><b>100% Seguro</b><small>Leitura externa fora do processo do jogo, sem interferir na memória da partida.</small></div>
     <div class="kpi"><span class="kpi-tag">Auto-Update</span><b>Assinatura Digital</b><small>Todo pacote de atualização é validado criptograficamente antes de instalar.</small></div>
     <div class="kpi ok"><span class="kpi-tag">Antivírus</span><b>Defender Limpo</b><small>Analisado pela Microsoft Security Intelligence sem ameaças detectadas.</small></div>
   </div>
@@ -172,17 +172,13 @@
       </div>
       <div class="card">
         <h3>Onde seus dados ficam salvos?</h3>
-        <p>Tudo fica exclusivamente na sua pasta local <code>%LOCALAPPDATA%\VONRYX\</code>:</p>
-        <table class="path-table">
-          <thead><tr><th>Arquivo / Pasta</th><th>Conteúdo</th></tr></thead>
-          <tbody>
-            <tr><td>config.json</td><td>Tema, preferências do overlay e auto-monitor</td></tr>
-            <tr><td>diagnosis.json</td><td>Último Raio-X local do hardware e Score 0–100</td></tr>
-            <tr><td>sessions\*.json</td><td>Métricas de FPS e linha do tempo das partidas</td></tr>
-            <tr><td>game_backups\</td><td>Cópias byte-a-byte originais antes de otimizar</td></tr>
-            <tr><td>cards\ &amp; reports\</td><td>Cards PNG e Showcase HTML gerados por você</td></tr>
-          </tbody>
-        </table>
+        <p>Tudo fica armazenado exclusivamente no seu próprio computador — nunca na nuvem:</p>
+        <ul>
+          <li><strong>Preferências &amp; tema:</strong> configurações visuais, estilo do overlay e inicialização ficam salvos localmente.</li>
+          <li><strong>Diagnóstico &amp; histórico de FPS:</strong> seu Score 0–100 e as medições de cada partida pertencem apenas a você.</li>
+          <li><strong>Restauração segura:</strong> o estado original é preservado automaticamente para reverter otimizações em 1 clique.</li>
+          <li><strong>Cards &amp; Showcase:</strong> imagens e relatórios gerados ficam disponíveis apenas no seu PC.</li>
+        </ul>
       </div>
     </div>
   </section>
@@ -190,24 +186,24 @@
   <!-- 02. ANTI-CHEAT & INTEGRIDADE -->
   <section>
     <div class="sec-head">
-      <h2>Segurança em Jogos &amp; Proteção dos Arquivos</h2>
+      <h2>Segurança em Jogos &amp; Proteção do Sistema</h2>
       <span>Seguro para Vanguard · EAC · BattlEye · Javelin · Ricochet</span>
     </div>
     <div class="cards-2" id="sec-cards">
       <div class="card">
         <h3>100% Anti-Cheat Safe</h3>
         <ul>
-          <li><strong>Sem hook gráfico nem injeção de DLL:</strong> os frames são lidos via <em>Event Tracing for Windows (ETW)</em> usando o binário oficial open-source <strong>Intel PresentMon 2.6.0 (MIT)</strong>.</li>
-          <li><strong>Overlay isolado:</strong> janela nativa transparente click-through (<code>WS_EX_TRANSPARENT</code>) gerenciada pelo Windows fora da memória do jogo.</li>
-          <li><strong>Fallback automático:</strong> em títulos com anti-cheat kernel-level que bloqueiam eventos de swapchain, o VONRYX usa contadores PDH nativos do Windows (GPU/CPU/VRAM) sem interferir no jogo.</li>
+          <li><strong>Zero interferência na memória do jogo:</strong> o VONRYX lê o desempenho externamente sem alterar executáveis nem injetar módulos nos seus jogos.</li>
+          <li><strong>Overlay isolado:</strong> exibido pelo próprio Windows acima da tela, completamente separado do processo da partida.</li>
+          <li><strong>Compatibilidade ampla:</strong> funciona com segurança mesmo em títulos competitivos com sistemas anti-cheat rigorosos.</li>
         </ul>
       </div>
       <div class="card">
-        <h3>Backups Imutáveis &amp; Reversão em 1 Clique</h3>
+        <h3>Reversão Segura em 1 Clique</h3>
         <ul>
-          <li><strong>Backup imutável byte-a-byte:</strong> tanto os 5 ajustes do Windows quanto o Otimizador por Jogo salvam o arquivo/registro original apenas na primeira alteração — alternar perfis nunca sobrescreve seu backup original.</li>
-          <li><strong>Guarda de processo ativo:</strong> o otimizador impede edição enquanto o jogo estiver aberto para evitar corrupção ou sobrescrita.</li>
-          <li><strong>Escrita atômica:</strong> todos os arquivos de configuração são gravados em <code>.tmp</code> antes de substituir o destino final.</li>
+          <li><strong>Estado original preservado:</strong> tanto o Otimizador do Windows quanto o Otimizador por Jogo guardam o padrão original intacto para você restaurar quando quiser.</li>
+          <li><strong>Proteção durante o jogo:</strong> o aplicativo bloqueia otimizações enquanto o jogo estiver aberto para evitar conflitos.</li>
+          <li><strong>Aplicação segura:</strong> todas as alterações são aplicadas de forma controlada e verificada.</li>
         </ul>
       </div>
     </div>

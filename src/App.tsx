@@ -895,6 +895,53 @@ function Kpi({ k, v, sub, idx = 0 }: { k: string; v?: string; sub?: string; idx?
   );
 }
 
+const FRIENDLY_CHECK_TITLES: Record<string, string> = {
+  power_plan: "Desempenho de Energia",
+  game_mode: "Prioridade para Jogos",
+  hags: "Aceleração Gráfica",
+  game_dvr: "Recursos em Segundo Plano",
+  refresh: "Taxa de Atualização da Tela",
+  hvci: "Proteção de Memória",
+  rebar: "Acesso Rápido à Memória de Vídeo",
+};
+
+function friendlyCheckTitle(id: string, fallback: string): string {
+  return FRIENDLY_CHECK_TITLES[id] ?? fallback;
+}
+
+function friendlyCheckDetail(c: Check): string {
+  switch (c.id) {
+    case "power_plan":
+      return c.status === "problema"
+        ? "Modo econômico ativo — limitando o desempenho em jogos"
+        : "Energia configurada para desempenho em jogos";
+    case "game_mode":
+      return c.status === "problema"
+        ? "Prioridade dedicada para jogos desativada"
+        : "Prioridade dedicada para jogos ativa";
+    case "hags":
+      return c.status === "problema"
+        ? "Aceleração gráfica desativada — pode melhorar a fluidez"
+        : "Aceleração gráfica em dia";
+    case "game_dvr":
+      return c.status === "problema"
+        ? "Processos em segundo plano consumindo FPS"
+        : "Sem sobrecarga em segundo plano";
+    case "hvci":
+      return c.status === "ok"
+        ? "Configuração favorável para jogos"
+        : "Proteção extra ativa (foco em segurança do sistema)";
+    case "rebar":
+      return c.status === "ok"
+        ? "Ativado — placa de vídeo com acesso ampliado à memória"
+        : c.status === "problema"
+          ? "Desativado — pode liberar mais FPS em jogos compatíveis"
+          : "Verifique a opção na BIOS da placa-mãe";
+    default:
+      return c.detail;
+  }
+}
+
 function CheckCard({
   c, compact, idx = 0, backup, tweakBusy, onApply, onRevert,
 }: {
@@ -902,29 +949,32 @@ function CheckCard({
   backup?: TweakBackup; tweakBusy?: string | null;
   onApply?: (id: string) => void; onRevert?: (id: string) => void;
 }) {
-  const [open, setOpen] = useState(!compact && c.status === "problema");
+  const showManualSteps = !c.fixable && c.how_to.length > 0;
+  const [open, setOpen] = useState(!compact && c.status === "problema" && showManualSteps);
   const icon = { problema: "!", ok: "✓", info: "i" }[c.status];
   const canApply = c.status === "problema" && !!c.fixable && !!onApply;
   const canRevert = !!backup && !!onRevert;
   const busyHere = tweakBusy === c.id || tweakBusy === `revert:${c.id}` || tweakBusy === "all" || tweakBusy === "revert-all";
+  const title = friendlyCheckTitle(c.id, c.title);
+  const detail = friendlyCheckDetail(c);
 
   return (
     <div
-      className={`card chk st-${c.status} stagger ${c.how_to.length ? "expandable" : ""}`}
+      className={`card chk st-${c.status} stagger ${showManualSteps ? "expandable" : ""}`}
       style={stagger(idx)}
-      onClick={() => c.how_to.length && setOpen(!open)}
+      onClick={() => showManualSteps && setOpen(!open)}
     >
       <div className="dot">{icon}</div>
       <div className="grow">
         <div className="chk-top">
-          <b>{c.title}</b>
+          <b>{title}</b>
           <span className="tag">{c.category}</span>
           {c.status === "problema" && <span className="tag hot">impacto {c.impact}</span>}
           {canApply && <span className="tag auto">{c.requires_reboot ? "1 clique · reinício" : "1 clique"}</span>}
-          {backup && <span className="tag applied">aplicado · antes: {backup.previous_summary}</span>}
+          {backup && <span className="tag applied">✓ otimizado pelo VONRYX</span>}
         </div>
-        <div className="mut sm">{c.detail}</div>
-        {open && c.how_to.length > 0 && <ol className="steps-in">{c.how_to.map((h, i) => <li key={i}>{h}</li>)}</ol>}
+        <div className="mut sm">{detail}</div>
+        {open && showManualSteps && <ol className="steps-in">{c.how_to.map((h, i) => <li key={i}>{h}</li>)}</ol>}
       </div>
       {(canApply || canRevert) && (
         <div className="chk-actions" onClick={(e) => e.stopPropagation()}>
@@ -933,9 +983,9 @@ function CheckCard({
               className="btn primary sm"
               disabled={!!tweakBusy}
               onClick={() => onApply(c.id)}
-              title={c.requires_reboot ? "Aplica com backup automático (requer reiniciar o PC)" : "Aplica com backup automático"}
+              title={c.requires_reboot ? "Otimização segura e reversível (requer reiniciar o PC)" : "Otimização segura e reversível"}
             >
-              {tweakBusy === c.id ? "Aplicando…" : "Aplicar"}
+              {tweakBusy === c.id ? "Otimizando…" : "Otimizar"}
             </button>
           )}
           {canRevert && (
@@ -943,14 +993,14 @@ function CheckCard({
               className="btn ghost sm"
               disabled={!!tweakBusy}
               onClick={() => onRevert(c.id)}
-              title={`Restaurar valor original: ${backup.previous_summary}`}
+              title="Restaurar configuração original do Windows"
             >
-              {busyHere && tweakBusy === `revert:${c.id}` ? "Revertendo…" : "Reverter"}
+              {busyHere && tweakBusy === `revert:${c.id}` ? "Restaurando…" : "Restaurar"}
             </button>
           )}
         </div>
       )}
-      {c.how_to.length > 0 && <span className={`chev ${open ? "open" : ""}`}>▾</span>}
+      {showManualSteps && <span className={`chev ${open ? "open" : ""}`}>▾</span>}
     </div>
   );
 }
@@ -970,7 +1020,6 @@ function Diagnostico({
   const okCount = checks.filter((c) => c.status === "ok").length;
   const probCount = checks.filter((c) => c.status === "problema").length;
   const fixableProblems = checks.filter((c) => c.status === "problema" && c.fixable);
-  const fixableTotal = checks.filter((c) => c.fixable).length;
   const hasRebootPending = appliedTweaks.some((b) => b.requires_reboot);
 
   return (
@@ -999,27 +1048,27 @@ function Diagnostico({
         <div className="card tweak-backup-box stagger" style={stagger(0)}>
           <div className="row between" style={{ gap: 12, marginBottom: 8 }}>
             <div>
-              <div className="kicker" style={{ fontSize: 10 }}>Backup ativo · Reversível</div>
+              <div className="kicker" style={{ fontSize: 10 }}>Otimizador do Windows · Reversível</div>
               <b style={{ fontSize: 14 }}>
-                {appliedTweaks.length} {appliedTweaks.length === 1 ? "ajuste aplicado" : "ajustes aplicados"} pelo VONRYX
+                {appliedTweaks.length} {appliedTweaks.length === 1 ? "otimização ativa" : "otimizações ativas"} pelo VONRYX
               </b>
               {hasRebootPending && (
-                <span className="tag hot" style={{ marginLeft: 8 }}>Reinício pendente (HAGS)</span>
+                <span className="tag hot" style={{ marginLeft: 8 }}>Reinício pendente</span>
               )}
             </div>
             <button className="btn ghost sm" onClick={onRevertAll} disabled={!!tweakBusy}>
-              {tweakBusy === "revert-all" ? "Revertendo…" : "Reverter tudo"}
+              {tweakBusy === "revert-all" ? "Restaurando…" : "Restaurar tudo"}
             </button>
           </div>
           <div className="tweak-backup-list">
             {appliedTweaks.map((b) => (
               <div key={b.id} className="tweak-backup-row">
                 <div className="grow">
-                  <b>{b.title}</b>
-                  <span className="mut sm"> · {b.previous_summary} → <em className="c-cyan">{b.applied_summary}</em></span>
+                  <b>{friendlyCheckTitle(b.id, b.title)}</b>
+                  <span className="mut sm"> · <em className="c-cyan">Otimizado</em></span>
                 </div>
                 <button className="btn ghost sm" onClick={() => onRevert(b.id)} disabled={!!tweakBusy}>
-                  {tweakBusy === `revert:${b.id}` ? "Revertendo…" : "Reverter"}
+                  {tweakBusy === `revert:${b.id}` ? "Restaurando…" : "Restaurar"}
                 </button>
               </div>
             ))}
@@ -1033,12 +1082,11 @@ function Diagnostico({
           <div className="grow sm">
             {fixableProblems.length > 0 ? (
               <>
-                <b>{fixableProblems.length} {fixableProblems.length === 1 ? "ajuste seguro do Windows pode" : "ajustes seguros do Windows podem"} ser aplicados com 1 clique</b>{" "}
-                — o VONRYX salva o estado original automaticamente para você reverter quando quiser. Itens de BIOS e VBS continuam apenas guiados por segurança.
+                <b>Otimizador do Windows pronto:</b> {fixableProblems.length} {fixableProblems.length === 1 ? "melhoria disponível" : "melhorias disponíveis"} em 1 clique — 100% reversível quando quiser.
               </>
             ) : (
               <>
-                <b>Otimização 1-clique pronta:</b> os {fixableTotal || 5} ajustes seguros do Windows (Energia, Modo de Jogo, Game DVR, HAGS e Hz do monitor) já estão em dia neste PC. Quando houver algo fora do ideal, o botão <b>Aplicar</b> aparece com backup e reversão automática.
+                <b>Otimizador do Windows em dia:</b> seu sistema já está calibrado para desempenho máximo em jogos.
               </>
             )}
           </div>
@@ -1550,6 +1598,12 @@ const OPT_PRESETS: { id: "quality" | "recommended" | "fps"; label: string }[] = 
 const presetName = (p: string | null | undefined) =>
   p === "fps" ? "Máximo FPS" : p === "quality" ? "Qualidade" : "Recomendado";
 
+const PRESET_BENEFIT: Record<"quality" | "recommended" | "fps", string> = {
+  quality: "Prioriza fidelidade visual mantendo o frametime mais estável e menos engasgos.",
+  recommended: "Calibrado para o seu hardware buscando alta fluidez sem abrir mão da qualidade visual.",
+  fps: "Foco máximo em taxa de quadros (FPS) e menor tempo de resposta para partidas competitivas.",
+};
+
 function GameOptimizerCard({
   game, notify, refreshOptimizedGames, refreshSessions,
 }: {
@@ -1559,7 +1613,6 @@ function GameOptimizerCard({
   const [plan, setPlan] = useState<GameOptimizationPlan | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<"apply" | "revert" | null>(null);
-  const [showOk, setShowOk] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -1603,15 +1656,13 @@ function GameOptimizerCard({
   if (loading && !plan) {
     return (
       <div className="card opt-card stagger" style={stagger(1)}>
-        <div className="mut sm">Analisando arquivo de configuração de {game.name}…</div>
+        <div className="mut sm">Preparando otimização para {game.name}…</div>
       </div>
     );
   }
   if (!plan) return null;
 
   const pending = plan.changes.filter((c) => c.changed);
-  const okItems = plan.changes.filter((c) => !c.changed);
-  const fileLabel = plan.config_path ? plan.config_path.split(/[\\/]/).pop() : null;
 
   return (
     <div className="card opt-card stagger" style={stagger(1)}>
@@ -1619,21 +1670,26 @@ function GameOptimizerCard({
         <div className="grow">
           <div className="row" style={{ gap: 8, marginBottom: 4 }}>
             <span className="kicker" style={{ fontSize: 10 }}>
-              {plan.supported ? "⚡ Otimização do jogo · 1 clique" : "💡 Recomendações por telemetria"}
+              {plan.supported ? "⚡ Otimização inteligente · 1 clique" : "⚡ Monitoramento ativo"}
             </span>
-            {fileLabel && <span className="tag" title={plan.config_path ?? undefined}>{fileLabel}</span>}
             {plan.has_backup && (
               <span className="tag applied">
-                Backup salvo · {presetName(plan.applied_preset)}
+                ✓ Otimizado · {presetName(plan.applied_preset)}
               </span>
             )}
           </div>
-          <h3 className="opt-title">{plan.profile_name}</h3>
-          <p className="opt-summary">{plan.summary}</p>
+          <h3 className="opt-title">
+            {plan.supported ? `Otimizador para ${game.name}` : `Desempenho em ${game.name}`}
+          </h3>
+          <p className="opt-summary">
+            {plan.supported
+              ? PRESET_BENEFIT[preset]
+              : "Perfil dedicado em preparação — clique em Jogar e medir para acompanhar seu FPS real em jogo."}
+          </p>
         </div>
 
         {plan.supported && (
-          <div className="opt-presets" role="group" aria-label="Perfil gráfico">
+          <div className="opt-presets" role="group" aria-label="Perfil de otimização">
             {OPT_PRESETS.map((p) => (
               <button
                 key={p.id}
@@ -1652,81 +1708,27 @@ function GameOptimizerCard({
         <div className="opt-actions-bar">
           {!plan.config_found ? (
             <div className="mut sm">
-              Abra <b>{game.name}</b> uma vez para criar o arquivo de configuração inicial e liberar o botão de aplicar.
+              Abra <b>{game.name}</b> uma vez para calibrar o perfil e liberar a otimização em 1 clique.
             </div>
           ) : (
             <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
               {pending.length > 0 ? (
                 <button className="btn primary" disabled={!!busy} onClick={apply}>
-                  {busy === "apply"
-                    ? "Aplicando otimização…"
-                    : `⚡ Aplicar otimização (${pending.length} ${pending.length === 1 ? "ajuste" : "ajustes"})`}
+                  {busy === "apply" ? "Otimizando jogo…" : "⚡ Otimizar jogo"}
                 </button>
               ) : (
                 <span className="opt-done-pill">✓ Já otimizado neste perfil</span>
               )}
               {plan.has_backup && (
                 <button className="btn ghost" disabled={!!busy} onClick={revert}>
-                  {busy === "revert" ? "Restaurando…" : "Reverter original"}
+                  {busy === "revert" ? "Restaurando…" : "Restaurar padrão"}
                 </button>
               )}
             </div>
           )}
           <span className="mut sm" style={{ fontSize: 11.5 }}>
-            Backup automático do original · feche o jogo antes de aplicar
+            100% reversível em 1 clique · feche o jogo antes de aplicar
           </span>
-        </div>
-      )}
-
-      {plan.supported && plan.config_found && pending.length > 0 && (
-        <div className="opt-diff-list">
-          {pending.map((c) => (
-            <div key={c.key} className="opt-diff-row">
-              <div className="grow">
-                <b>{c.label}</b>
-                <div className="mut sm">{c.reason}</div>
-              </div>
-              <div className="opt-vals">
-                <span className="opt-cur">{c.current}</span>
-                <span className="opt-arrow">→</span>
-                <span className="opt-tgt">{c.target}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {plan.supported && plan.config_found && okItems.length > 0 && (
-        <div className="opt-ok-wrap">
-          <button className="btn link sm" onClick={() => setShowOk(!showOk)}>
-            {showOk
-              ? `Ocultar ${okItems.length} ${okItems.length === 1 ? "item já em dia" : "itens já em dia"} ▴`
-              : `Ver ${okItems.length} ${okItems.length === 1 ? "item já em dia" : "itens já em dia"} neste perfil ▾`}
-          </button>
-          {showOk && (
-            <div className="opt-diff-list ok-list">
-              {okItems.map((c) => (
-                <div key={c.key} className="opt-diff-row is-ok">
-                  <div className="grow">
-                    <b>{c.label}</b>
-                    <span className="mut sm"> · {c.reason}</span>
-                  </div>
-                  <span className="tag applied">✓ {c.target}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {plan.telemetry_tips.length > 0 && (
-        <div className="opt-tips">
-          {plan.telemetry_tips.map((tip, i) => (
-            <div key={i} className="opt-tip-item">
-              <span className="opt-tip-dot" />
-              <span>{tip}</span>
-            </div>
-          ))}
         </div>
       )}
     </div>
@@ -1804,8 +1806,8 @@ function GameDetail({ game, sessions, diag, theme, cap, setCap, notify, refreshS
       const res = await exportFpsShareCard({ game, session: active, compare, diag, theme });
       notify(
         res.copied
-          ? "Card PNG copiado! Aperte Ctrl+V no WhatsApp/Discord (também salvo em cards/)"
-          : `Card PNG salvo em ${res.savedPath}`
+          ? "Card PNG copiado! Aperte Ctrl+V no WhatsApp ou Discord"
+          : "Card PNG salvo com sucesso!"
       );
     } catch (e) {
       notify(String(e), true);
@@ -1853,9 +1855,6 @@ function GameDetail({ game, sessions, diag, theme, cap, setCap, notify, refreshS
           </div>
           <h1 style={{ margin: 0 }}>{game.name}</h1>
           {meta && <div className="gdetail-meta">{meta}</div>}
-          <div className="mut sm grow-path" style={{ marginTop: 6 }} title={game.exe_path || game.install_dir}>
-            {game.exe_path || game.install_dir}
-          </div>
         </div>
         <div className="gdetail-cta">
           {live ? (
@@ -2184,6 +2183,7 @@ function Ajustes({
   const [autostart, setAutostart] = useState(false);
   const [autoBusy, setAutoBusy] = useState(false);
   const [ovPreview, setOvPreview] = useState(false);
+  const [showSupport, setShowSupport] = useState(false);
   const ov: OverlayConfig = { ...DEFAULT_OVERLAY, ...cfg.overlay };
 
   useEffect(() => {
@@ -2411,31 +2411,41 @@ function Ajustes({
 
         <div className="row between" style={{ flexWrap: "wrap", gap: 10 }}>
           <p className="mut sm">Fechar a janela mantém o VONRYX na bandeja. Para encerrar, clique direito no ícone → Sair.</p>
-          <div className="row" style={{ gap: 8 }}>
+          <button
+            type="button"
+            className="btn link sm"
+            onClick={() => setShowSupport((v) => !v)}
+          >
+            {showSupport ? "Ocultar suporte ▴" : "Suporte ▾"}
+          </button>
+        </div>
+
+        {showSupport && (
+          <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 10 }}>
             <button
-              className="btn ghost"
+              className="btn ghost sm"
               onClick={async () => {
                 try {
                   const text = await api.getRecentLogs(150);
                   await navigator.clipboard?.writeText(text);
-                  notify("Últimos logs copiados! Cole no suporte (Ctrl+V).");
+                  notify("Relatório de suporte copiado! Cole no atendimento (Ctrl+V).");
                 } catch (e) {
                   notify(String(e), true);
                 }
               }}
             >
-              Copiar logs
+              Copiar diagnóstico de suporte
             </button>
-            <button className="btn ghost" onClick={() => api.openLogsFolder()}>Abrir pasta de logs</button>
-            <button className="btn ghost" onClick={() => api.openDataFolder()}>Abrir pasta de dados</button>
+            <button className="btn ghost sm" onClick={() => api.openLogsFolder()}>Abrir pasta de suporte</button>
+            <button className="btn ghost sm" onClick={() => api.openDataFolder()}>Abrir pasta de dados</button>
           </div>
-        </div>
+        )}
       </div>
 
       <div className="card form upd-card stagger" style={{ ...stagger(2), marginTop: 16 }}>
         <div className="row between">
           <div>
-            <div className="kicker" style={{ marginBottom: 4 }}>Atualizações automáticas · Verificação digital</div>
+            <div className="kicker" style={{ marginBottom: 4 }}>Atualizações automáticas</div>
             <h2 className="ov-sec-title">Versão do VONRYX</h2>
           </div>
           <span className="tag">{formatVersionBuild(upd?.current_version ?? "0.3.1")}</span>
@@ -2450,16 +2460,16 @@ function Ajustes({
               {upd?.state === "installing" && `Aplicando ${formatVersionBuild(upd.version)} automaticamente e reiniciando…`}
               {upd?.state === "up_to_date" && "Você está usando a versão mais recente"}
               {upd?.state === "error" && "Não foi possível verificar agora"}
-              {(!upd || upd.state === "idle") && "Atualização automática silenciosa ativa"}
+              {(!upd || upd.state === "idle") && "Atualização automática ativa"}
             </b>
             <small>
               {upd?.state === "error" && upd.error
                 ? upd.error
                 : upd?.state === "installing"
-                  ? "Assinatura digital verificada. O VONRYX vai instalar silenciosamente e reabrir sozinho."
+                  ? "O VONRYX vai aplicar a atualização silenciosamente e reabrir sozinho."
                   : upd?.state === "ready"
-                    ? "Será aplicada automaticamente assim que a captura atual terminar."
-                    : "Verifica silenciosamente (máx. 1 vez a cada 6h, nunca durante jogos), baixa e aplica sozinho."}
+                    ? "Será aplicada automaticamente assim que você fechar o jogo."
+                    : "Mantém o VONRYX sempre atualizado em segundo plano, nunca durante partidas."}
             </small>
             {upd?.last_checked && (
               <small style={{ display: "block", marginTop: 4, opacity: 0.72 }}>

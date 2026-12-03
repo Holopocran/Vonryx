@@ -209,10 +209,10 @@
         <a class="rel-dl" href="https://github.com/Holopocran/Vonryx/releases/download/v0.3.1/VONRYX_0.3.1_x64-setup.exe" download>↓ Baixar .exe</a>
       </div>
       <ul class="chg-list">
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Overlay corrigido nos 4 cantos + sem cortar o <code>01 · Laser Pill</code>:</strong> novo posicionamento Win32 por monitor ativo (<code>MonitorFromWindow</code> + <code>GetMonitorInfoW</code> + <code>GetDpiForWindow</code>), janela ampliada para <code>480×290</code> e verificação real de posição via <code>GetWindowRect</code>.</div></li>
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Fim de travamentos ao abrir o Overlay em outros PCs:</strong> <code>set_config</code> e <code>set_overlay_preview</code> agora rodam de forma assíncrona fora da UI thread (eliminando deadlock do WebView2 no Windows) + proteção contra <code>NaN</code> na ordenação de frametimes.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Sistema de Logs Locais Rotativos + Captura de Crashes:</strong> grava eventos, backtraces de panic e erros do frontend (<code>ErrorBoundary</code>) em <code>%LOCALAPPDATA%\VONRYX\logs\vonryx.log</code> (até 3 arquivos de 2 MB) com botões <strong>Copiar logs</strong> e <strong>Abrir pasta de logs</strong> em Ajustes.</div></li>
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Rastreamento interno de compilações nos logs:</strong> registra automaticamente a identificação interna da compilação em <code>vonryx.log</code> mantendo a versão pública estável em <code>v0.3.1</code>.</div></li>
+        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Overlay corrigido nos 4 cantos + visual sem cortes:</strong> alinhamento preciso em monitores com qualquer resolução ou escala do Windows, garantindo que todos os 5 estilos (inclusive o <code>Laser Pill</code>) apareçam inteiros na tela.</div></li>
+        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Estabilidade ao abrir o Overlay em diferentes PCs:</strong> corrigido travamento que ocorria ao ativar a prévia do overlay em algumas máquinas e melhorada a estabilidade durante medições longas.</div></li>
+        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Interface mais limpa e focada em resultado:</strong> Otimizador por Jogo e Otimizador do Windows redesenhados para entregar perfis diretos em 1 clique sem poluição técnica.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Diagnóstico de suporte integrado:</strong> facilita o envio rápido de diagnóstico caso você precise de ajuda em Ajustes → Suporte.</div></li>
       </ul>
     </article>
 
@@ -227,10 +227,10 @@
         <a class="rel-dl" href="https://github.com/Holopocran/Vonryx/releases/download/v0.3.0/VONRYX_0.3.0_x64-setup.exe" download>↓ Baixar .exe</a>
       </div>
       <ul class="chg-list">
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Card PNG Compartilhável em 1 Clique (<code>Compartilhar card</code>):</strong> gera um card 1200×675 no tema ativo com hardware, FPS in-game (Médio, 1% Low, Mín–Máx, Frametime), sparkline neon e delta automático <code>Antes → Depois</code> — copia direto para o Clipboard (<code>Ctrl+V</code> no WhatsApp/Discord) e salva em <code>%LOCALAPPDATA%\VONRYX\cards\</code>.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Fluxo Automático <code>Antes → Otimizar → Depois</code>:</strong> ao aplicar um perfil no Otimizador por Jogo, a sessão anterior sem rótulo vira automaticamente <code>Antes</code> e a próxima sessão gravada recebe <code>Depois · &lt;Perfil&gt;</code>, gerando comparativos no app, no Card PNG e no Showcase sem renomear nada.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>+7 Novos Perfis no Otimizador por Jogo (21 dedicados + Unreal genérico):</strong> adicionados <em>Counter-Strike 2</em>, <em>Valorant</em>, <em>Fortnite</em>, <em>Red Dead Redemption 2</em>, <em>Cyberpunk 2077</em>, <em>Elden Ring</em> e <em>Call of Duty / Warzone</em> com 3 novos parsers nativos (<code>ValveKv</code>, <code>XmlTextTag</code>, <code>JsonCyberpunk</code>), todos conscientes de hardware/iGPU e com backup byte-a-byte.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Site Oficial &amp; Brand Kit Animado:</strong> página oficial de apresentação e downloads diretos com splash de ignição Monolith V, onda circular neon na troca de tema e foco individual.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Card PNG Compartilhável em 1 Clique (<code>Compartilhar card</code>):</strong> gera um card no tema ativo com seu hardware, FPS real (Médio, 1% Low, Mín–Máx), gráfico neon e comparativo <code>Antes → Depois</code> pronto para colar no WhatsApp ou Discord.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Comparativo Automático <code>Antes → Otimizar → Depois</code>:</strong> ao otimizar um jogo, o VONRYX organiza automaticamente suas medições para destacar o ganho real de FPS sem precisar renomear nada.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>+7 Novos Jogos no Otimizador (21 dedicados + suporte ampliado):</strong> adicionados <em>Counter-Strike 2</em>, <em>Valorant</em>, <em>Fortnite</em>, <em>Red Dead Redemption 2</em>, <em>Cyberpunk 2077</em>, <em>Elden Ring</em> e <em>Call of Duty / Warzone</em>, calibrados para o seu hardware e 100% reversíveis.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Novo Site Oficial VONRYX:</strong> apresentação completa, downloads diretos e troca de tema sincronizada ao vivo.</div></li>
       </ul>
     </article>
 
@@ -245,8 +245,8 @@
         <a class="rel-dl" href="https://github.com/Holopocran/Vonryx/releases/download/v0.2.2/VONRYX_0.2.2_x64-setup.exe" download>↓ Baixar .exe</a>
       </div>
       <ul class="chg-list">
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Instalador Windows com identidade visual oficial VONRYX:</strong> ícone nativo DIB 32-bit no executável de instalação/desinstalação e na barra de título, novo cabeçalho (<code>header.bmp</code>) e arte lateral (<code>sidebar.bmp</code>) na paleta Violeta-Obsidiana + Roxo &amp; Laranja.</div></li>
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Publicação direta de releases:</strong> novas versões ficam disponíveis imediatamente para download e atualização automática com assinatura digital.</div></li>
+        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Instalador Windows com identidade visual oficial VONRYX:</strong> novo ícone oficial e artes exclusivas do assistente de instalação na paleta Roxo &amp; Laranja.</div></li>
+        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Distribuição direta de versões:</strong> novas atualizações chegam automaticamente e com verificação de integridade.</div></li>
       </ul>
     </article>
 
@@ -261,9 +261,9 @@
         <a class="rel-dl" href="https://github.com/Holopocran/Vonryx/releases/download/v0.2.1/VONRYX_0.2.1_x64-setup.exe" download>↓ Baixar .exe</a>
       </div>
       <ul class="chg-list">
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Atualização 100% automática e silenciosa:</strong> aplica atualizações verificadas digitalmente em segundo plano e reinicia o app sozinho sem exigir clique.</div></li>
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Proteção durante partidas:</strong> se uma atualização chegar durante um jogo em captura, ela aguarda o encerramento da partida e aplica automaticamente logo após salvar a sessão.</div></li>
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Feedback visual na barra de título e em Ajustes:</strong> exibe progresso e aviso discreto durante a aplicação da atualização.</div></li>
+        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Atualização 100% automática e silenciosa:</strong> aplica atualizações em segundo plano e reabre o app sozinho sem interromper o uso.</div></li>
+        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Proteção durante partidas:</strong> se uma atualização chegar enquanto você joga, ela aguarda o fim da partida para aplicar com segurança.</div></li>
+        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Indicador discreto de progresso:</strong> exibe o andamento na barra de título e em Ajustes.</div></li>
       </ul>
     </article>
 
@@ -278,14 +278,14 @@
         <a class="rel-dl" href="https://github.com/Holopocran/Vonryx/releases/download/v0.2.0/VONRYX_0.2.0_x64-setup.exe" download>↓ Baixar .exe</a>
       </div>
       <ul class="chg-list">
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Atualizações automáticas com verificação digital:</strong> checagem silenciosa em segundo plano (respeitando intervalo mínimo e nunca durante jogos).</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Identidade visual com dois temas:</strong> tema oficial <strong>★ Roxo &amp; Laranja</strong> e opção clássica <strong>Vermelho &amp; Ciano</strong> aplicados ao app, splash, overlay e Showcase HTML.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Atualizações automáticas:</strong> mantém o aplicativo sempre em dia em segundo plano sem atrapalhar suas partidas.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Identidade visual com dois temas:</strong> tema oficial <strong>★ Roxo &amp; Laranja</strong> e opção clássica <strong>Vermelho &amp; Ciano</strong> aplicados ao app, overlay e Showcase.</div></li>
         <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Abrir jogo direto pelo VONRYX:</strong> botões <strong>Jogar</strong> e <strong>Jogar e medir</strong> integrados a 8 launchers (Steam, Epic, Ubisoft, GOG, Xbox, EA, Battle.net, Rockstar) e jogos manuais.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Métricas de FPS in-game reais (Médio, Mínimo e Máximo):</strong> filtro automático de picos de loading/menus 2D e toggle no gráfico entre <em>Só in-game</em> e <em>Sessão completa</em>.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Otimizador inteligente por hardware (iGPU / pouca VRAM):</strong> detecção automática de GPUs integradas, escala 720p/900p quando FPS &lt; 35 e perfis seguros para <em>The Witcher 3</em>, <em>GTA V</em> e Unreal Engine.</div></li>
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Overlay com FPS ao vivo sem precisar rodar como Admin:</strong> corrigido lock exclusivo do PresentMon 2.6.0 usando streaming compartilhado (<code>FileShare.ReadWrite</code>) e encerramento limpo sem processo órfão.</div></li>
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Fim do "overlay fantasma" e overlay preso:</strong> removido <code>filter: drop-shadow</code> que causava rastro no WebView2 transparente e garantido <code>ShowWindow(SW_HIDE)</code> ao desativar.</div></li>
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Correção de câmera lenta em <em>The Witcher 3</em> em GPUs Intel/iGPU:</strong> desativação segura de Frame Generation / Anti-Lag incompatíveis e enums oficiais de FSR 2 / XeSS / DLSS.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Métricas de FPS in-game reais (Médio, Mínimo e Máximo):</strong> filtro automático que ignora telas de carregamento e menus para mostrar o desempenho verdadeiro da partida.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Otimizador inteligente por hardware:</strong> calibração automática para placas integradas e GPUs com pouca VRAM, incluindo perfis dedicados para <em>The Witcher 3</em> e <em>GTA V</em>.</div></li>
+        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Overlay ao vivo sem precisar executar como Administrador:</strong> medição de FPS em tempo real funcionando direto na inicialização padrão.</div></li>
+        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Correção visual do overlay:</strong> eliminados rastros visuais na tela e garantido ocultamento imediato ao desativar.</div></li>
+        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Fluidez corrigida em <em>The Witcher 3</em>:</strong> resolvido problema de câmera lenta em placas integradas.</div></li>
       </ul>
     </article>
 
@@ -301,10 +301,10 @@
         <a class="rel-dl" href="https://github.com/Holopocran/Vonryx/releases/download/v0.1.0/VONRYX_0.1.0_x64-setup.exe" download>↓ Baixar .exe</a>
       </div>
       <ul class="chg-list">
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Diagnóstico completo do PC com Score VONRYX (0–100):</strong> auditoria real de GPU, Resizable BAR / SAM (<code>cfgmgr32.dll</code>), driver, HAGS, Hz do monitor, RAM XMP/Dual Channel, SSD/HDD, Game DVR, Game Mode e plano de energia.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>5 ajustes seguros do Windows em 1 clique</strong> com backup imutável e reversão individual ou total.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Detecção automática em 8 launchers</strong> com download nativo de capas, banners e metadados via <code>winhttp.dll</code>.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Telemetria Intel PresentMon 2.6.0 (anti-cheat safe)</strong> + fallback PDH de GPU/CPU/VRAM + <strong>Overlay click-through em 5 estilos</strong> (<code>Alt+Shift+O</code> / <code>Alt+Shift+P</code>) + <strong>Showcase HTML interativo</strong>.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Diagnóstico completo do PC com Score VONRYX (0–100):</strong> analisa automaticamente processador, placa de vídeo, memória, monitor e saúde do sistema para apontar onde ganhar mais FPS.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Otimizador do Windows em 1 clique:</strong> aplica melhorias seguras de desempenho com restauração rápida ao padrão original.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Detecção automática em 8 launchers:</strong> importa sua biblioteca completa com capas e banners automáticos.</div></li>
+        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Medição real de FPS (100% anti-cheat safe)</strong> + <strong>Overlay em 5 estilos</strong> (<code>Alt+Shift+O</code> / <code>Alt+Shift+P</code>) + <strong>Showcase interativo</strong>.</div></li>
       </ul>
     </article>
   </div>

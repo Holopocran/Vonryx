@@ -2010,13 +2010,13 @@ fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
 
 pub fn apply_optimization(game: &Game, preset_str: &str, sessions: &[Session]) -> Result<GameOptimizeOutcome, String> {
     if is_game_running(game) {
-        return Err(format!("Feche {} antes de aplicar a otimização para evitar que o jogo sobrescreva o arquivo.", game.name));
+        return Err(format!("Feche {} antes de otimizar o jogo.", game.name));
     }
     let preset = Preset::parse(preset_str);
     let diag = store::load_diagnosis();
     let hw = HwProfile::from_diag(diag.as_ref());
     let spec = build_spec(game, preset, &hw)
-        .ok_or("Este jogo ainda não suporta aplicação automática em arquivo")?;
+        .ok_or("Perfil dedicado em preparação para este jogo")?;
 
     let bdir = backup_dir_for(&game.id);
     fs::create_dir_all(&bdir).map_err(|e| e.to_string())?;
@@ -2055,8 +2055,8 @@ pub fn apply_optimization(game: &Game, preset_str: &str, sessions: &[Session]) -
                 .ok_or("Caminho de configuração do jogo não encontrado")?;
             if !primary.exists() {
                 return Err(format!(
-                    "Arquivo de configuração ainda não existe ({}) — abra o jogo uma vez para criá-lo.",
-                    primary.display()
+                    "Abra {} uma vez para calibrar o perfil antes de otimizar.",
+                    game.name
                 ));
             }
             let mut primary_text = fs::read_to_string(primary)
@@ -2152,10 +2152,9 @@ pub fn apply_optimization(game: &Game, preset_str: &str, sessions: &[Session]) -
     Ok(GameOptimizeOutcome {
         plan,
         message: format!(
-            "Perfil '{}' aplicado em {}! A próxima sessão medida será marcada automaticamente como 'Depois · {}'.",
+            "Otimização '{}' aplicada em {}! Jogue agora para comparar seu FPS.",
             preset.label_pt(),
-            game.name,
-            preset.label_pt()
+            game.name
         ),
     })
 }
@@ -2188,7 +2187,7 @@ pub fn revert_optimization(game: &Game, preset_str: &str, sessions: &[Session]) 
     let plan = get_plan(game, preset_str, sessions);
     Ok(GameOptimizeOutcome {
         plan,
-        message: format!("Configuração original de {} restaurada com sucesso!", game.name),
+        message: format!("Padrão original de {} restaurado com sucesso!", game.name),
     })
 }
 

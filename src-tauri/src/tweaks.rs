@@ -347,7 +347,7 @@ fn apply_one_raw(id: &str, backups: &mut BackupStore) -> Result<(String, bool), 
                 requires_reboot: false,
                 payload: BackupPayload::PowerPlan { guid: prev_guid },
             });
-            Ok((format!("Plano de energia alterado para {target_label}"), false))
+            Ok(("Desempenho de energia otimizado para jogos".into(), false))
         }
         "game_mode" => {
             let path = "Software\\Microsoft\\GameBar";
@@ -373,7 +373,7 @@ fn apply_one_raw(id: &str, backups: &mut BackupStore) -> Result<(String, bool), 
                     }],
                 },
             });
-            Ok(("Modo de Jogo do Windows ativado".into(), false))
+            Ok(("Prioridade para jogos ativada".into(), false))
         }
         "game_dvr" => {
             let p1 = "Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR";
@@ -402,7 +402,7 @@ fn apply_one_raw(id: &str, backups: &mut BackupStore) -> Result<(String, bool), 
                     ],
                 },
             });
-            Ok(("Gravação em segundo plano do Xbox Game Bar desativada".into(), false))
+            Ok(("Recursos em segundo plano otimizados".into(), false))
         }
         "hags" => {
             let path = "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers";
@@ -426,7 +426,7 @@ fn apply_one_raw(id: &str, backups: &mut BackupStore) -> Result<(String, bool), 
                     previous: prev,
                 },
             });
-            Ok(("HAGS ativado — reinicie o PC para entrar em vigor".into(), true))
+            Ok(("Aceleração gráfica otimizada — reinicie o PC para entrar em vigor".into(), true))
         }
         "refresh" => {
             let cur = current_display_mode()?;
@@ -527,11 +527,11 @@ pub fn apply_all_safe() -> Result<TweakOutcome, String> {
         return Err(errors.join(" · "));
     }
     let mut message = format!(
-        "{applied_count} {} aplicado(s) com backup salvo",
-        if applied_count == 1 { "ajuste" } else { "ajustes" }
+        "{applied_count} {} aplicada(s) no Windows",
+        if applied_count == 1 { "otimização" } else { "otimizações" }
     );
     if reboot {
-        message.push_str(" (reinicie o PC para ativar o HAGS)");
+        message.push_str(" (reinicie o PC para concluir)");
     }
     if !errors.is_empty() {
         message.push_str(&format!(" · {} falhou", errors.len()));
@@ -556,9 +556,9 @@ pub fn revert_tweak(id: &str) -> Result<TweakOutcome, String> {
     let diagnosis = diagnostics::run()?;
     let _ = store::save_diagnosis(&diagnosis);
     let message = if reboot {
-        format!("{} revertido para '{}' (reinicie o PC)", backup.title, backup.previous_summary)
+        "Configuração original restaurada (reinicie o PC para concluir)".into()
     } else {
-        format!("{} revertido para '{}'", backup.title, backup.previous_summary)
+        "Configuração original restaurada com sucesso".into()
     };
     Ok(TweakOutcome {
         diagnosis,
