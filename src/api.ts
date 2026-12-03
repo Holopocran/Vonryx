@@ -191,16 +191,8 @@ export const api = {
 export const fmt = (n: number, d = 0) =>
   Number(n || 0).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 
-/** Exibe `0.3.1` como `v0.3 · Build 1` (mantendo a série major.minor limpa e usando patch como Build). */
+/** Exibe a versão limpa (ex.: `v0.3.1`), ocultando metadados/numeração interna de build da UI. */
 export function formatVersionBuild(ver?: string | null): string {
-  const clean = (ver || "0.3.1").replace(/^v/i, "").trim();
-  const parts = clean.split(".");
-  if (parts.length >= 3) {
-    const build = Number(parts[2]);
-    if (Number.isFinite(build) && build > 0) {
-      return `v${parts[0]}.${parts[1]} · Build ${build}`;
-    }
-    return `v${parts[0]}.${parts[1]}`;
-  }
+  const clean = (ver || "0.3.1").replace(/^v/i, "").replace(/\+.*$/, "").trim();
   return `v${clean}`;
 }

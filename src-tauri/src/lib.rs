@@ -23,6 +23,10 @@ use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const AUTOSTART_TASK: &str = "VONRYX";
 
+/// Numeração interna sequencial de builds (registrada apenas em `vonryx.log`, nunca exibida na UI/site).
+/// A versão pública permanece estagnada em `0.3.1` até o próximo marco de versão.
+pub const BUILD_NUMBER: u32 = 2;
+
 struct AppState {
     games: Arc<Mutex<Vec<games::Game>>>,
     capture: capture::Shared,
@@ -656,8 +660,9 @@ pub fn run() {
     logger::info(
         "BOOT",
         format!(
-            "iniciando VONRYX v{} (elevado={}, minimized={})",
+            "iniciando VONRYX v{} (build={}, elevado={}, minimized={})",
             env!("CARGO_PKG_VERSION"),
+            BUILD_NUMBER,
             capture::elevated(),
             start_minimized
         ),

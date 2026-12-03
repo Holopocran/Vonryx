@@ -432,7 +432,7 @@ export default function App() {
       const st = await api.checkForUpdates(force);
       setUpd(st);
       if (st.state === "up_to_date") {
-        notify(`VONRYX ${formatVersionBuild(st.current_version)} já está no build mais recente`);
+        notify(`VONRYX ${formatVersionBuild(st.current_version)} já está na versão mais recente`);
       } else if (st.state === "installing" && st.version) {
         notify(`Atualização v${st.version} baixada — aplicando automaticamente…`);
       } else if (st.state === "ready" && st.version) {
@@ -2444,11 +2444,11 @@ function Ajustes({
         <div className="upd-status-row">
           <div className="grow">
             <b>
-              {upd?.state === "checking" && "Verificando novos builds…"}
+              {upd?.state === "checking" && "Verificando atualizações…"}
               {upd?.state === "downloading" && `Baixando ${formatVersionBuild(upd.version)} em segundo plano (${upd.pct}%)…`}
-              {upd?.state === "ready" && `Novo build ${formatVersionBuild(upd.version)} pronto (aguardando fim do jogo)`}
+              {upd?.state === "ready" && `Nova atualização ${formatVersionBuild(upd.version)} pronta (aguardando fim do jogo)`}
               {upd?.state === "installing" && `Aplicando ${formatVersionBuild(upd.version)} automaticamente e reiniciando…`}
-              {upd?.state === "up_to_date" && "Você está usando o build mais recente"}
+              {upd?.state === "up_to_date" && "Você está usando a versão mais recente"}
               {upd?.state === "error" && "Não foi possível verificar agora"}
               {(!upd || upd.state === "idle") && "Atualização automática silenciosa ativa"}
             </b>

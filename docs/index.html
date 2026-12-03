@@ -805,9 +805,9 @@
   })();
 
   function fmtBuildTag(tag) {
-    const m = /^v?(\d+)\.(\d+)\.(\d+)$/i.exec((tag || "").trim());
-    if (!m) return tag;
-    return Number(m[3]) > 0 ? `v${m[1]}.${m[2]} · Build ${m[3]}` : `v${m[1]}.${m[2]}`;
+    const clean = (tag || "").trim().replace(/\+.*$/, "");
+    if (!clean) return "";
+    return /^v/i.test(clean) ? clean : `v${clean}`;
   }
 
   // Busca automaticamente a última release publicada no GitHub

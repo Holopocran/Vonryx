@@ -173,7 +173,7 @@
   </div>
 
   <div class="stats-row" id="stats-row">
-    <div class="stat-card"><small>Build Atual</small><b id="stat-latest">v0.3 <em>BUILD 1</em></b></div>
+    <div class="stat-card"><small>Versão Atual</small><b id="stat-latest">v0.3.1 <em>ESTÁVEL</em></b></div>
     <div class="stat-card"><small>Sistema</small><b>Windows <em>10 / 11</em></b></div>
     <div class="stat-card"><small>Arquitetura</small><b>64-bit <em>x64</em></b></div>
     <div class="stat-card"><small>Integridade</small><b>Verificado <em>OFICIAL</em></b></div>
@@ -182,7 +182,7 @@
   <div class="rel-list" id="rel-list"></div>
 
   <div class="tip-box">
-    <strong>Dica:</strong> recomendável baixar sempre o build mais recente — o VONRYX inclui atualização automática silenciosa e preserva todas as suas sessões, backups e configurações locais em <code>%LOCALAPPDATA%\VONRYX\</code>.
+    <strong>Dica:</strong> recomendável baixar sempre a versão mais recente — o VONRYX inclui atualização automática silenciosa e preserva todas as suas sessões, backups e configurações locais em <code>%LOCALAPPDATA%\VONRYX\</code>.
   </div>
 
   <footer>
@@ -207,9 +207,9 @@
   ];
 
   function fmtBuildTitle(tag) {
-    const m = /^v?(\d+)\.(\d+)\.(\d+)$/i.exec((tag || "").trim());
-    if (!m) return tag;
-    return Number(m[3]) > 0 ? `v${m[1]}.${m[2]} · Build ${m[3]}` : `v${m[1]}.${m[2]}`;
+    const clean = (tag || "").trim().replace(/\+.*$/, "");
+    if (!clean) return "";
+    return /^v/i.test(clean) ? clean : `v${clean}`;
   }
 
   function fmtDateBr(iso) {
@@ -255,7 +255,6 @@
                 <div class="rel-id">
                   <span class="rel-ver">${escHtml(nice)}</span>
                   ${isLatest ? '<span class="badge-latest">★ Mais recente</span>' : ""}
-                  <span class="badge-tag">${escHtml(r.tag)}</span>
                 </div>
                 <div class="rel-meta">
                   <span>Arquivo: <b>${escHtml(r.exeName)}</b></span>
@@ -280,9 +279,7 @@
   function updateStats() {
     const first = allReleases[0];
     if (first) {
-      const m = /^v?(\d+)\.(\d+)\.(\d+)$/i.exec(first.tag || "");
-      document.getElementById("stat-latest").innerHTML =
-        m && Number(m[3]) > 0 ? `v${m[1]}.${m[2]} <em>BUILD ${m[3]}</em>` : `${escHtml(first.tag)} <em>ATUAL</em>`;
+      document.getElementById("stat-latest").innerHTML = `${escHtml(fmtBuildTitle(first.tag))} <em>ESTÁVEL</em>`;
     }
   }
 
