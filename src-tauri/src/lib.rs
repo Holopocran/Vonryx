@@ -674,6 +674,8 @@ async fn launch_game(
         state.overlay.apply_config(&app, st.active.then_some(st.pid));
         let _ = app.emit("capture-status", &st);
     }
+    // Estilo EA App: minimiza para a área de notificação ao abrir o jogo e reabre ao encerrar
+    hide_main_to_tray(&app);
     Ok(outcome)
 }
 
@@ -780,11 +782,19 @@ fn save_share_card(filename: String, png_bytes: Vec<u8>) -> Result<String, Strin
     Ok(path.to_string_lossy().to_string())
 }
 
+fn hide_main_to_tray(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.hide();
+    }
+}
+
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
+        let _ = w.set_always_on_top(true);
         let _ = w.set_focus();
+        let _ = w.set_always_on_top(false);
     }
 }
 
@@ -920,7 +930,7 @@ pub fn run() {
                     spawn_enrich_metadata(app_h, g);
                 });
             }
-            let (h1, h2) = (app.handle().clone(), app.handle().clone());
+            let (h1, h2, h3) = (app.handle().clone(), app.handle().clone(), app.handle().clone());
             capture::spawn_monitor(
                 cap_bg.clone(),
                 games_bg.clone(),
@@ -949,6 +959,9 @@ pub fn run() {
                         }
                     };
                     upd_post_game.try_install_deferred(&h2, &cap_post_game);
+                },
+                move || {
+                    show_main(&h3);
                 },
             );
             Ok(())

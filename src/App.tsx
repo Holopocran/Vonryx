@@ -2459,6 +2459,7 @@ function GameDetail({ game, appliedProfile, setGames, sessions, diag, theme, cap
     setLaunching(measure ? "measure" : "play");
     try {
       const res = await api.launchGame(game.id, measure);
+      setPickedId(null);
       if (res.started_capture) {
         setCap(await api.captureStatus());
         notify(`Gravando ${res.game_name} — jogue normalmente`);
@@ -2470,7 +2471,7 @@ function GameDetail({ game, appliedProfile, setGames, sessions, diag, theme, cap
     } catch (e) {
       notify(String(e), true);
     } finally {
-      setTimeout(() => setLaunching(null), 1400);
+      setLaunching(null);
     }
   };
   const stop = async () => {
@@ -2578,7 +2579,7 @@ function GameDetail({ game, appliedProfile, setGames, sessions, diag, theme, cap
                 style={{ height: 40 }}
                 disabled={!!launching}
                 onClick={() => launch(false)}
-                title="Abre o jogo normalmente, sem iniciar medição de FPS"
+                title="Abre o jogo sem medição de FPS — o VONRYX minimiza para a bandeja e reabre ao encerrar"
               >
                 <svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
                   <path d="M2.5 1.7L10.3 6 2.5 10.3V1.7z" />
@@ -2590,7 +2591,7 @@ function GameDetail({ game, appliedProfile, setGames, sessions, diag, theme, cap
                 style={{ height: 40 }}
                 disabled={!!launching || !!cap?.active}
                 onClick={() => launch(true)}
-                title="Abre o jogo com medição de FPS e overlay (ou mede agora se já estiver aberto)"
+                title="Abre o jogo com medição de FPS e overlay — o VONRYX minimiza para a bandeja e reabre ao encerrar"
               >
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
                   <path d="M2.5 1.7L10.3 6 2.5 10.3V1.7z" />

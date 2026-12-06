@@ -669,6 +669,8 @@ struct Active {
     _boost: Option<ActiveGameBoost>,
     fallback_active: bool,
     save_session: bool,
+    /// Reabre a janela principal automaticamente ao encerrar (quando iniciado pelo VONRYX).
+    restore_on_exit: bool,
     started: Instant,
     started_at: String,
 }
@@ -1003,6 +1005,8 @@ struct LaunchIntent {
     mode: LaunchMode,
     at: Instant,
     seen_pid: Option<u32>,
+    /// Reabre a janela principal quando o jogo/monitoramento encerrar (comportamento estilo EA App).
+    restore_on_exit: bool,
 }
 
 #[derive(Default)]
@@ -1170,10 +1174,14 @@ impl Capture {
     }
 
     fn start(&mut self, game: Game, exe: String, pid: u32) -> Result<(), String> {
-        self.start_inner(game, exe, pid, true)
+        self.start_inner(game, exe, pid, true, false)
     }
 
-    fn start_inner(&mut self, game: Game, exe: String, pid: u32, save_session: bool) -> Result<(), String> {
+    fn start_with_restore(&mut self, game: Game, exe: String, pid: u32, restore_on_exit: bool) -> Result<(), String> {
+        self.start_inner(game, exe, pid, true, restore_on_exit)
+    }
+
+    fn start_inner(&mut self, game: Game, exe: String, pid: u32, save_session: bool, restore_on_exit: bool) -> Result<(), String> {
         if self.active.is_some() {
             return Err("Já existe uma captura em andamento".into());
         }
@@ -1241,6 +1249,7 @@ impl Capture {
             _boost: boost,
             fallback_active: uac_declined,
             save_session,
+            restore_on_exit,
             started: Instant::now(),
             started_at: chrono::Local::now().to_rfc3339(),
         });
@@ -1249,7 +1258,15 @@ impl Capture {
 
     /// Encerra a captura atual, processa o CSV (ou fallback GPU/CPU/VRAM se anti-cheat bloqueou) e salva a sessão.
     fn finish(&mut self) -> Option<Result<Session, String>> {
-        let mut a = self.active.take()?;
+        self.finish_with_restore().0
+    }
+
+    /// Encerra a captura atual e informa também se a janela principal deve reabrir automaticamente.
+    fn finish_with_restore(&mut self) -> (Option<Result<Session, String>>, bool) {
+        let Some(mut a) = self.active.take() else {
+            return (None, false);
+        };
+        let restore_on_exit = a.restore_on_exit;
         if a.daemon_attached {
             // Modo elevado: desconecta e faz flush do CSV mantendo a sessão ETW standby pronta para o próximo jogo
             if let Some(d) = self.daemon.as_ref() {
@@ -1288,7 +1305,7 @@ impl Capture {
             if let Some(p) = &a.done_file {
                 let _ = std::fs::remove_file(p);
             }
-            return None;
+            return (None, restore_on_exit);
         }
         let result = (|| {
             let pm_res = OpenOptions::new()
@@ -1361,7 +1378,7 @@ impl Capture {
         if let Err(e) = &result {
             self.last_error = e.clone();
         }
-        Some(result)
+        (Some(result), restore_on_exit)
     }
 }
 
@@ -1534,11 +1551,19 @@ pub fn start_for_foreground(
     if c.active.is_some() {
         return Ok(c.status());
     }
+    let mut restore_on_exit = false;
     if save_session {
         c.skip_pid = None;
-        c.launch_intent = None;
+        if c.launch_intent
+            .as_ref()
+            .is_some_and(|i| i.game_id == game.id)
+        {
+            restore_on_exit = c.launch_intent.take().is_some_and(|i| i.restore_on_exit);
+        } else {
+            c.launch_intent = None;
+        }
     }
-    c.start_inner(game, exe_name, fg_pid, save_session)?;
+    c.start_inner(game, exe_name, fg_pid, save_session, restore_on_exit)?;
     Ok(c.status())
 }
 
@@ -1567,7 +1592,7 @@ pub fn start_if_running(cap: &Shared, game: &Game) -> Result<bool, String> {
     let mut c = cap.lock().unwrap();
     c.skip_pid = None;
     c.launch_intent = None;
-    c.start(g, exe, pid)?;
+    c.start_with_restore(g, exe, pid, true)?;
     Ok(true)
 }
 
@@ -1586,6 +1611,7 @@ pub fn note_launched(cap: &Shared, game_id: &str, measure: bool) {
         },
         at: Instant::now(),
         seen_pid: None,
+        restore_on_exit: true,
     });
 }
 
@@ -1602,10 +1628,17 @@ pub fn shutdown(cap: &Shared) {
 }
 
 /// Loop leve em segundo plano: mantém a sessão ETW standby pronta (quando elevado) e a cada 3 s verifica jogos.
-pub fn spawn_monitor<F, G>(cap: Shared, games: Arc<Mutex<Vec<Game>>>, on_change: F, on_session: G)
+pub fn spawn_monitor<F, G, R>(
+    cap: Shared,
+    games: Arc<Mutex<Vec<Game>>>,
+    on_change: F,
+    on_session: G,
+    on_restore: R,
+)
 where
     F: Fn(CaptureStatus) + Send + 'static,
     G: Fn(Result<Session, String>) + Send + 'static,
+    R: Fn() + Send + 'static,
 {
     std::thread::spawn(move || {
         // Inicia a sessão ETW standby imediatamente ao abrir o VONRYX (antes de qualquer jogo/anti-cheat carregar)
@@ -1629,7 +1662,7 @@ where
                 let mut c = cap.lock().unwrap();
                 let game_alive = sys.process(Pid::from_u32(pid)).is_some();
                 if !game_alive {
-                    let r = c.finish();
+                    let (r, restore_win) = c.finish_with_restore();
                     // Se o daemon standby estava caído (jogo abriu antes do VONRYX), agenda retomada em ~6s
                     // (tempo suficiente para o serviço anti-cheat descarregar após fechar o jogo).
                     if c.daemon.is_none() && elevated() {
@@ -1641,6 +1674,10 @@ where
                         on_session(res);
                     }
                     on_change(st);
+                    if restore_win {
+                        logger::info("CAPTURE", "monitoramento encerrado; reabrindo janela principal");
+                        on_restore();
+                    }
                 } else {
                     let daemon_attached = c.active.as_ref().is_some_and(|a| a.daemon_attached);
                     if daemon_attached {
@@ -1696,9 +1733,49 @@ where
                 }
             }
 
-            // Monitora se (auto_monitor ligado e elevado) OU se o usuário clicou em "Jogar e medir"
+            // Se o usuário clicou em "Jogar" (sem medir) e já identificamos o PID do jogo,
+            // acompanha de forma ultraleve até o processo fechar para reabrir o VONRYX automaticamente.
+            let watched_no_measure = {
+                let c = cap.lock().unwrap();
+                c.launch_intent
+                    .as_ref()
+                    .filter(|i| i.mode == LaunchMode::NoMeasure)
+                    .and_then(|i| i.seen_pid.map(|pid| (i.game_id.clone(), pid, i.restore_on_exit)))
+            };
+            if let Some((watched_gid, watched_pid, restore_win)) = watched_no_measure {
+                if is_pid_alive_fast(watched_pid) {
+                    continue;
+                }
+                sys.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
+                let list = games.lock().unwrap().clone();
+                let same_game: Vec<Game> = list.into_iter().filter(|g| g.id == watched_gid).collect();
+                if let Some((g, _, new_pid, mem)) = find_running(&sys, &same_game) {
+                    if g.exe_path.is_some() || mem >= LAUNCHED_MIN_GAME_MEM {
+                        let mut c = cap.lock().unwrap();
+                        if let Some(i) = c.launch_intent.as_mut() {
+                            i.seen_pid = Some(new_pid);
+                        }
+                        c.skip_pid = Some(new_pid);
+                        continue;
+                    }
+                }
+                {
+                    let mut c = cap.lock().unwrap();
+                    c.launch_intent = None;
+                    if c.skip_pid == Some(watched_pid) {
+                        c.skip_pid = None;
+                    }
+                }
+                if restore_win {
+                    logger::info("CAPTURE", format!("jogo encerrado ({watched_gid}); reabrindo janela principal"));
+                    on_restore();
+                }
+                continue;
+            }
+
+            // Monitora se (auto_monitor ligado e elevado) OU se o usuário clicou em "Jogar" / "Jogar e medir"
             let auto_allowed = store::load_config().auto_monitor && elevated();
-            let pending_measure = {
+            let has_launch_intent = {
                 let mut c = cap.lock().unwrap();
                 if let Some(intent) = &c.launch_intent {
                     let expired = intent.at.elapsed() > Duration::from_secs(120);
@@ -1706,11 +1783,9 @@ where
                         c.launch_intent = None;
                     }
                 }
-                c.launch_intent
-                    .as_ref()
-                    .is_some_and(|i| i.mode == LaunchMode::Measure)
+                c.launch_intent.is_some()
             };
-            if !auto_allowed && !pending_measure {
+            if !auto_allowed && !has_launch_intent {
                 continue;
             }
             sys.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
@@ -1723,12 +1798,14 @@ where
                     .filter(|i| i.game_id == g.id)
                     .map(|i| i.mode);
 
-                // Usuário clicou em "Jogar" (sem medir): ignora este processo até o jogo fechar
+                // Usuário clicou em "Jogar" (sem medir): ignora na captura e acompanha até fechar para reabrir o app
                 if intent_mode == Some(LaunchMode::NoMeasure) {
-                    if let Some(i) = c.launch_intent.as_mut() {
-                        i.seen_pid = Some(pid);
-                    }
                     c.skip_pid = Some(pid);
+                    if g.exe_path.is_some() || mem >= LAUNCHED_MIN_GAME_MEM {
+                        if let Some(i) = c.launch_intent.as_mut() {
+                            i.seen_pid = Some(pid);
+                        }
+                    }
                     continue;
                 }
 
@@ -1742,10 +1819,12 @@ where
                 if c.skip_pid == Some(pid) || mem < min_mem {
                     continue;
                 }
-                if is_forced {
-                    c.launch_intent = None;
-                }
-                match c.start(g, exe, pid) {
+                let restore_on_exit = if is_forced {
+                    c.launch_intent.take().is_some_and(|i| i.restore_on_exit)
+                } else {
+                    false
+                };
+                match c.start_with_restore(g, exe, pid, restore_on_exit) {
                     Ok(()) => {}
                     Err(e) => c.last_error = e,
                 }
@@ -1755,12 +1834,6 @@ where
             } else {
                 let mut c = cap.lock().unwrap();
                 c.skip_pid = None;
-                if c.launch_intent
-                    .as_ref()
-                    .is_some_and(|i| i.mode == LaunchMode::NoMeasure && i.seen_pid.is_some())
-                {
-                    c.launch_intent = None;
-                }
             }
         }
     });
@@ -1779,6 +1852,7 @@ mod tests {
             let i = g.launch_intent.as_ref().unwrap();
             assert_eq!(i.game_id, "steam:292030");
             assert_eq!(i.mode, LaunchMode::NoMeasure);
+            assert!(i.restore_on_exit);
         }
 
         cap.lock().unwrap().skip_pid = Some(9999);
@@ -1788,6 +1862,7 @@ mod tests {
             assert_eq!(g.skip_pid, None);
             let i = g.launch_intent.as_ref().unwrap();
             assert_eq!(i.mode, LaunchMode::Measure);
+            assert!(i.restore_on_exit);
         }
     }
 
