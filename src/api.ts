@@ -82,19 +82,31 @@ export type ThemeId = "purple-orange" | "crimson-cyan";
 export const normalizeTheme = (t?: string | null): ThemeId =>
   t === "crimson-cyan" ? "crimson-cyan" : "purple-orange";
 
-export type OverlayStyle = "01" | "02" | "03" | "04" | "05";
+export type OverlayStyle = "01" | "02" | "03" | "04" | "05" | "06";
 export type OverlayPosition = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 export type OverlayConfig = {
   enabled: boolean;
   style: OverlayStyle;
   position: OverlayPosition;
   opacity: number;
+  scale?: number;
+  show_gpu_details?: boolean;
+  show_cpu_details?: boolean;
+  show_ram?: boolean;
+  show_frametime_graph?: boolean;
+  show_api?: boolean;
+  rtss_bridge?: boolean;
 };
 export type OverlayRuntime = {
   config: OverlayConfig;
   theme?: ThemeId | string;
+  refresh_hz?: number;
   preview: boolean;
   visible: boolean;
+};
+export type CompanionStatus = {
+  afterburner_running: boolean;
+  rtss_running: boolean;
 };
 export type LiveTelemetry = {
   active: boolean;
@@ -107,8 +119,21 @@ export type LiveTelemetry = {
   low01_fps: number;
   frametime_ms: number;
   gpu_pct: number | null;
+  gpu_temp_c?: number | null;
+  gpu_clock_mhz?: number | null;
+  gpu_power_w?: number | null;
+  gpu_fan_pct?: number | null;
   cpu_pct: number | null;
+  cpu_temp_c?: number | null;
+  cpu_clock_mhz?: number | null;
+  cpu_power_w?: number | null;
   vram_gb: number | null;
+  ram_used_gb?: number | null;
+  ram_total_gb?: number | null;
+  graphics_api?: string | null;
+  resolution?: string | null;
+  fps_source?: string;
+  refresh_hz?: number;
   bottleneck: string;
   stutters: number;
   stutter_ms: number | null;
@@ -207,6 +232,7 @@ export const api = {
   setConfig: (config: Config) => invoke<void>("set_config", { config }),
   overlayRuntime: () => invoke<OverlayRuntime>("overlay_runtime"),
   overlayTelemetry: () => invoke<LiveTelemetry | null>("overlay_telemetry"),
+  getCompanionStatus: () => invoke<CompanionStatus>("get_companion_status"),
   setOverlayPreview: (enabled: boolean) => invoke<OverlayRuntime>("set_overlay_preview", { enabled }),
   triggerOverlayStutter: () => invoke<void>("trigger_overlay_stutter"),
   generateReport: (open = true) => invoke<string>("generate_report", { open }),

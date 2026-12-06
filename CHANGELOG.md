@@ -5,6 +5,7 @@ Todas as mudanças relevantes de cada versão do **VONRYX**.
 ## [0.3.2] - 2026-12-06
 
 ### Novidades
+- **Overlay estilo Afterburner/RTSS (`06 · Pro Telemetry`) + sensores completos nativos:** novo estilo de overlay com leitura técnica completa (Temperatura, Clock, Watts e Ventoinha da GPU via driver oficial AMD/NVIDIA, Clock/Uso/Temp da CPU, VRAM, RAM, API gráfica `D3D12`/`D3D11`/`Vulkan`, 1%/0,1% Low e gráfico de frametime), controle de **Tamanho (`80%–130%`)**, seletor de **Métricas exibidas** e integração automática via Shared Memory oficial com **MSI Afterburner** e **RivaTuner Statistics Server (RTSS)** (incluindo fallback de FPS e espelhamento opcional no OSD do RTSS para Tela Cheia Exclusiva).
 - **Fontes de metadados configuráveis e busca direta no app:** além da **Steam**, o VONRYX agora consulta automaticamente **Xbox / Microsoft Store**, **GOG Catalog** e **CheapShark** (cobrindo jogos como *Roblox*, *Asphalt Legends Unite*, Game Pass e títulos fora da Steam), com suporte opcional a **SteamGridDB** e **RAWG.io** em **Ajustes → Fontes de metadados** e botão **Baixar metadados** na página de cada jogo para escolher capa, banner, estúdio, ano e gêneros direto no app.
 - **Nova Página Personalizada (Showcase VONRYX):** redesenhada do zero com a identidade visual oficial do aplicativo — troca ao vivo entre **★ Roxo & Laranja** e **Vermelho & Ciano** com onda neon, partículas animadas, Score Ring, ficha de setup, saúde do sistema, gráficos interativos atualizados ao alternar sessões e placar filtrável.
 
@@ -17,7 +18,8 @@ Todas as mudanças relevantes de cada versão do **VONRYX**.
 - **Atalho garantido no Menu Iniciar do Windows:** o instalador agora garante a criação do atalho `VONRYX` no Menu Iniciar tanto em instalações novas quanto após atualizações automáticas silenciosas.
 
 ### Melhorias
-- **Card de captura lateral mais limpo com botão Parar:** exibe apenas o nome do jogo no topo com indicador laranja pulsante, cronômetro e botão **Parar** direto no card.
+- **Otimização completa para monitores de alta taxa de atualização (144 / 200 / 240 / 360+ Hz):** rolagem inercial calibrada ao intervalo real de quadros da tela, compositing GPU nos cards da biblioteca, telemetria do overlay a 4 Hz, janela de 2000 frames para 1% e 0,1% Low precisos em 200+ FPS, buffer circular ampliado (32768) e gráfico de frametime / faixas de cor de FPS calibrados ao `Hz` real do monitor.
+- **Card de captura lateral adaptado ao tema com botão Parar:** exibe apenas o nome do jogo no topo com indicador pulsante e botão **Parar** na cor secundária de cada tema (laranja em *Roxo & Laranja*, ciano em *Vermelho & Ciano*).
 - **Rolagem suave nos menus e na biblioteca de jogos:** adicionada rolagem inercial suave adaptada à taxa de atualização do monitor (60–240 Hz), respeitando a opção de animações em Ajustes.
 - **Campos de texto limpos:** removidos os textos de exemplo em marca d'água das caixas de diálogo e campos de formulário.
 - **Otimizador por Jogo & Otimizador do Windows focados em resultado:** interface mais limpa e direta em 1 clique, sem exibir detalhes técnicos internos nem caminhos de arquivos.

@@ -247,6 +247,18 @@ html.is-overlay #root {
   color: var(--ov-tint);
   white-space: nowrap;
 }
+.ov-02-hw {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font: 600 9.5px/1 var(--ov-mono);
+  color: var(--ov-mut);
+  white-space: nowrap;
+}
+.ov-02-hw b { color: var(--ov-txt); font-weight: 700; }
 
 /* ================= 03 · COCKPIT CARD ================= */
 .ov-03 {
@@ -431,4 +443,128 @@ html.is-overlay #root {
   color: var(--ov-badge-fg);
   font-size: 9.5px;
   letter-spacing: 0.08em;
+}
+
+/* ================= 06 · PRO TELEMETRY (AFTERBURNER / RTSS) ================= */
+.ov-06 {
+  width: 282px;
+  border-radius: 10px;
+  background: rgba(8, 6, 14, 0.9);
+  border: 1px solid rgba(var(--ov-line-rgb), 0.85);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(14px);
+  overflow: hidden;
+  font-family: var(--ov-mono);
+  font-variant-numeric: tabular-nums;
+}
+.ov-06 .top-line {
+  height: 2px;
+  background: linear-gradient(90deg, var(--ov-pri), var(--ov-sec));
+}
+.ov-06-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+.ov-06-brand {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: 700 10.5px/1 var(--ov-display);
+  letter-spacing: 0.18em;
+  color: var(--ov-txt);
+}
+.ov-06-brand b { color: var(--ov-pri); }
+.ov-06-api {
+  font-style: normal;
+  font: 700 8.5px/1 var(--ov-mono);
+  letter-spacing: 0.06em;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(var(--ov-pri-rgb), 0.18);
+  border: 1px solid rgba(var(--ov-pri-rgb), 0.45);
+  color: var(--ov-tint);
+}
+.ov-06-api.rtss {
+  background: rgba(var(--ov-sec-rgb), 0.18);
+  border-color: rgba(var(--ov-sec-rgb), 0.48);
+  color: var(--ov-sec);
+}
+.ov-06-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 700 9.5px/1 var(--ov-mono);
+  color: var(--ov-tint-2);
+}
+.ov-06-rows {
+  padding: 7px 10px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ov-06-row {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 1.25;
+}
+.ov-06-row .lbl {
+  font-weight: 700;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+.ov-06-row .lbl.gpu { color: var(--ov-pri); }
+.ov-06-row .lbl.cpu { color: var(--ov-sec); }
+.ov-06-row .lbl.fps { color: var(--ov-tint); }
+.ov-06-row .lbl.dim { color: var(--ov-mut); }
+.ov-06-row .vals {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: nowrap;
+  gap: 7px;
+  color: var(--ov-txt);
+  white-space: nowrap;
+}
+.ov-06-row .vals b { font-weight: 700; color: #fff; }
+.ov-06-row .vals b.hi { color: var(--ov-tint); }
+.ov-06-row .vals .dim { color: var(--ov-mut); font-size: 10.5px; }
+.ov-06-row .vals .w { color: var(--ov-sec); font-weight: 700; font-size: 10.5px; }
+.ov-06-row .vals .stut { color: var(--ov-sec); font-weight: 700; font-size: 10px; margin-left: auto; }
+.ov-06-sep {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  margin: 2px 0;
+}
+.ov-06-row.fps-row {
+  align-items: center;
+}
+.ov-06-row .big-fps {
+  font: 700 18px/1 var(--ov-display);
+  color: #fff;
+}
+.ov-06-row .big-fps em {
+  font-style: normal;
+  font: 700 9.5px/1 var(--ov-mono);
+  color: var(--ov-sec);
+}
+.ov-06-row .ms-val {
+  margin-left: auto;
+  font: 700 11px/1 var(--ov-mono);
+  color: var(--ov-tint-2);
+}
+.ov-06-graph {
+  padding: 0 10px 8px;
+}
+.ov-06-graph .spark-svg {
+  width: 100%;
+  height: 26px;
+  display: block;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 5px;
 }

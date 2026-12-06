@@ -227,6 +227,15 @@ fn current_display_mode() -> Result<DevModeW, String> {
     Ok(dm)
 }
 
+/// Retorna a taxa de atualização ativa do monitor principal em Hz (ex.: 60, 144, 200, 240, 360).
+pub fn current_refresh_hz() -> u32 {
+    current_display_mode()
+        .map(|dm| dm.dm_display_frequency)
+        .ok()
+        .filter(|&hz| (30..=1000).contains(&hz))
+        .unwrap_or(60)
+}
+
 fn max_refresh_for_current_mode(cur: &DevModeW) -> u32 {
     let mut best = cur.dm_display_frequency;
     let mut idx: u32 = 0;

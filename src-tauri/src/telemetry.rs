@@ -5,7 +5,9 @@
 //! - Enriquece sessões normais do PresentMon com `cpu_avg_pct` e `vram_max_gb` reais.
 //! - Serve de fallback automático completo quando um anti-cheat bloqueia a leitura de FPS do PresentMon.
 
+use crate::hw_sensors::NativeHwSensors;
 use crate::metrics::Metrics;
+use crate::shared_mem;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
@@ -52,6 +54,12 @@ unsafe extern "system" {
         lpdw_item_count: *mut u32,
         item_buffer: *mut PdhFmtCounterValueItemW,
     ) -> u32;
+    fn PdhGetFormattedCounterValue(
+        h_counter: isize,
+        dw_format: u32,
+        lpdw_type: *mut u32,
+        p_value: *mut PdhFmtCounterValue,
+    ) -> u32;
     fn PdhCloseQuery(h_query: isize) -> u32;
 }
 
@@ -63,6 +71,8 @@ struct PdhGpuMonitor {
     query: isize,
     gpu_3d: isize,
     vram_ded: isize,
+    cpu_freq: isize,
+    cpu_perf: isize,
 }
 
 impl PdhGpuMonitor {
@@ -80,7 +90,15 @@ impl PdhGpuMonitor {
             let p_vram = wide_null("\\GPU Adapter Memory(*)\\Dedicated Usage");
             let rc_vram = PdhAddEnglishCounterW(query, p_vram.as_ptr(), 0, &mut vram_ded);
 
-            if rc_gpu != ERROR_SUCCESS && rc_vram != ERROR_SUCCESS {
+            let mut cpu_freq: isize = 0;
+            let p_cfreq = wide_null("\\Processor Information(_Total)\\Processor Frequency");
+            let rc_cfreq = PdhAddEnglishCounterW(query, p_cfreq.as_ptr(), 0, &mut cpu_freq);
+
+            let mut cpu_perf: isize = 0;
+            let p_cperf = wide_null("\\Processor Information(_Total)\\% Processor Performance");
+            let rc_cperf = PdhAddEnglishCounterW(query, p_cperf.as_ptr(), 0, &mut cpu_perf);
+
+            if rc_gpu != ERROR_SUCCESS && rc_vram != ERROR_SUCCESS && rc_cfreq != ERROR_SUCCESS {
                 let _ = PdhCloseQuery(query);
                 return None;
             }
@@ -90,7 +108,24 @@ impl PdhGpuMonitor {
                 query,
                 gpu_3d: if rc_gpu == ERROR_SUCCESS { gpu_3d } else { 0 },
                 vram_ded: if rc_vram == ERROR_SUCCESS { vram_ded } else { 0 },
+                cpu_freq: if rc_cfreq == ERROR_SUCCESS { cpu_freq } else { 0 },
+                cpu_perf: if rc_cperf == ERROR_SUCCESS { cpu_perf } else { 0 },
             })
+        }
+    }
+
+    fn read_single_value(counter: isize) -> Option<f64> {
+        if counter == 0 {
+            return None;
+        }
+        unsafe {
+            let mut val = PdhFmtCounterValue { c_status: 0, _pad: 0, double_value: 0.0 };
+            let rc = PdhGetFormattedCounterValue(counter, PDH_FMT_DOUBLE, std::ptr::null_mut(), &mut val);
+            if rc == ERROR_SUCCESS && val.c_status <= 1 && val.double_value.is_finite() {
+                Some(val.double_value)
+            } else {
+                None
+            }
         }
     }
 
@@ -134,11 +169,11 @@ impl PdhGpuMonitor {
         }
     }
 
-    /// Retorna `(gpu_3d_pct, vram_dedicated_gb)` para o instante atual.
-    fn sample(&self) -> (Option<f64>, Option<f64>) {
+    /// Retorna `(gpu_3d_pct, vram_dedicated_gb, cpu_clock_mhz)` para o instante atual.
+    fn sample(&self) -> (Option<f64>, Option<f64>, Option<u32>) {
         unsafe {
             if PdhCollectQueryData(self.query) != ERROR_SUCCESS {
-                return (None, None);
+                return (None, None, None);
             }
         }
         let gpu_vals = Self::read_array_values(self.gpu_3d);
@@ -154,7 +189,19 @@ impl PdhGpuMonitor {
             .reduce(f64::max)
             .map(|bytes| bytes / 1_073_741_824.0);
 
-        (gpu_pct, vram_gb)
+        let cpu_clock_mhz = Self::read_single_value(self.cpu_freq).and_then(|base| {
+            if base < 200.0 {
+                return None;
+            }
+            let eff = match Self::read_single_value(self.cpu_perf) {
+                Some(pct) if (5.0..=300.0).contains(&pct) => base * (pct / 100.0),
+                _ => base,
+            };
+            let mhz = eff.round() as u32;
+            (200..=9000).contains(&mhz).then_some(mhz)
+        });
+
+        (gpu_pct, vram_gb, cpu_clock_mhz)
     }
 }
 
@@ -168,11 +215,20 @@ impl Drop for PdhGpuMonitor {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct SysSample {
     pub gpu_pct: Option<f64>,
     pub cpu_pct: f64,
     pub vram_gb: Option<f64>,
+    pub gpu_temp_c: Option<f64>,
+    pub gpu_clock_mhz: Option<u32>,
+    pub gpu_power_w: Option<f64>,
+    pub gpu_fan_pct: Option<u32>,
+    pub cpu_temp_c: Option<f64>,
+    pub cpu_clock_mhz: Option<u32>,
+    pub cpu_power_w: Option<f64>,
+    pub ram_used_gb: Option<f64>,
+    pub ram_total_gb: Option<f64>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -286,6 +342,7 @@ impl SysSampler {
                 s.refresh_cpu_usage();
             }
             let mut pdh = PdhGpuMonitor::open();
+            let hw = NativeHwSensors::open();
             let mut samples: Vec<SysSample> = Vec::with_capacity(256);
             let mut ticks: u32 = 0;
 
@@ -315,8 +372,32 @@ impl SysSampler {
                         (s.global_cpu_usage() as f64).clamp(0.0, 100.0)
                     })
                     .unwrap_or(0.0);
-                let (gpu_pct, vram_gb) = pdh.as_ref().map(|p| p.sample()).unwrap_or((None, None));
-                let sample = SysSample { gpu_pct, cpu_pct, vram_gb };
+                let (pdh_gpu, pdh_vram, pdh_cpu_clk) = pdh.as_ref().map(|p| p.sample()).unwrap_or((None, None, None));
+                let native = hw.sample();
+                let ab = shared_mem::read_afterburner();
+
+                let sample = SysSample {
+                    gpu_pct: pdh_gpu
+                        .or(native.gpu_load_pct)
+                        .or_else(|| ab.and_then(|a| a.gpu_load_pct)),
+                    cpu_pct: ab
+                        .and_then(|a| a.cpu_load_pct)
+                        .filter(|&v| cpu_pct <= 0.1 && v > 0.0)
+                        .unwrap_or(cpu_pct),
+                    vram_gb: pdh_vram.or_else(|| ab.and_then(|a| a.vram_gb)),
+                    gpu_temp_c: native.gpu_temp_c.or_else(|| ab.and_then(|a| a.gpu_temp_c)),
+                    gpu_clock_mhz: native.gpu_clock_mhz.or_else(|| ab.and_then(|a| a.gpu_clock_mhz)),
+                    gpu_power_w: native.gpu_power_w.or_else(|| ab.and_then(|a| a.gpu_power_w)),
+                    gpu_fan_pct: native.gpu_fan_pct.or_else(|| ab.and_then(|a| a.gpu_fan_pct)),
+                    cpu_temp_c: native.cpu_temp_c.or_else(|| ab.and_then(|a| a.cpu_temp_c)),
+                    cpu_clock_mhz: native
+                        .cpu_clock_mhz
+                        .or(pdh_cpu_clk)
+                        .or_else(|| ab.and_then(|a| a.cpu_clock_mhz)),
+                    cpu_power_w: native.cpu_power_w.or_else(|| ab.and_then(|a| a.cpu_power_w)),
+                    ram_used_gb: native.ram_used_gb.or_else(|| ab.and_then(|a| a.ram_used_gb)),
+                    ram_total_gb: native.ram_total_gb,
+                };
                 if let Ok(mut guard) = latest_bg.lock() {
                     *guard = Some(sample);
                 }
@@ -362,8 +443,8 @@ mod tests {
     fn pdh_english_counters_sample_real_gpu_and_vram() {
         let mon = PdhGpuMonitor::open().expect("PdhAddEnglishCounterW deve abrir contadores de GPU");
         thread::sleep(Duration::from_millis(350));
-        let (gpu, vram) = mon.sample();
-        println!("PDH real sample: gpu={gpu:?}% vram={vram:?} GB");
+        let (gpu, vram, cpu_clk) = mon.sample();
+        println!("PDH real sample: gpu={gpu:?}% vram={vram:?} GB cpu_clk={cpu_clk:?} MHz");
         assert!(vram.unwrap_or(0.0) > 0.0, "VRAM dedicada deve ser > 0 GB");
         if let Some(g) = gpu {
             assert!((0.0..=100.0).contains(&g));
@@ -377,6 +458,7 @@ mod tests {
                 gpu_pct: Some(60.0 + i as f64),
                 cpu_pct: 72.0,
                 vram_gb: Some(7.1 + i as f64 * 0.05),
+                ..Default::default()
             })
             .collect();
         let sum = SysSummary::from_samples(&samples, 25.0);

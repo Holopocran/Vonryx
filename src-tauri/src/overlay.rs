@@ -12,8 +12,10 @@
 use crate::capture::{self, LiveSnapshot, LiveTracker};
 use crate::games::Game;
 use crate::logger;
+use crate::shared_mem::{self, RtssAppSample};
 use crate::store::{self, OverlayConfig};
 use serde::Serialize;
+use std::collections::VecDeque;
 use std::fs::OpenOptions;
 use std::io::{Read, Seek, SeekFrom};
 use std::os::windows::fs::OpenOptionsExt;
@@ -26,8 +28,8 @@ use tauri::{
     WebviewWindowBuilder,
 };
 
-const OVERLAY_W: f64 = 480.0;
-const OVERLAY_H: f64 = 290.0;
+const OVERLAY_W: f64 = 500.0;
+const OVERLAY_H: f64 = 340.0;
 const MARGIN: f64 = 14.0;
 
 const GWL_EXSTYLE: i32 = -20;
@@ -58,7 +60,7 @@ const HK_TOGGLE: i32 = 1;
 const HK_CYCLE: i32 = 2;
 
 const FILE_SHARE_ALL: u32 = 0x1 | 0x2 | 0x4;
-const STYLES: [&str; 5] = ["01", "02", "03", "04", "05"];
+const STYLES: [&str; 6] = ["01", "02", "03", "04", "05", "06"];
 
 const SHELL_EXES: &[&str] = &[
     "explorer.exe",
@@ -278,8 +280,21 @@ pub struct LiveTelemetry {
     pub low01_fps: f64,
     pub frametime_ms: f64,
     pub gpu_pct: Option<f64>,
+    pub gpu_temp_c: Option<f64>,
+    pub gpu_clock_mhz: Option<u32>,
+    pub gpu_power_w: Option<f64>,
+    pub gpu_fan_pct: Option<u32>,
     pub cpu_pct: Option<f64>,
+    pub cpu_temp_c: Option<f64>,
+    pub cpu_clock_mhz: Option<u32>,
+    pub cpu_power_w: Option<f64>,
     pub vram_gb: Option<f64>,
+    pub ram_used_gb: Option<f64>,
+    pub ram_total_gb: Option<f64>,
+    pub graphics_api: Option<String>,
+    pub resolution: Option<String>,
+    pub fps_source: String,
+    pub refresh_hz: u32,
     pub bottleneck: String,
     pub stutters: usize,
     pub stutter_ms: Option<f64>,
@@ -291,6 +306,7 @@ pub struct LiveTelemetry {
 pub struct OverlayRuntime {
     pub config: OverlayConfig,
     pub theme: String,
+    pub refresh_hz: u32,
     pub preview: bool,
     pub visible: bool,
 }
@@ -323,21 +339,66 @@ impl Drop for BusyGuard {
 
 fn build_telemetry_payload(
     s: LiveSnapshot,
-    total_frames: usize,
-    fps: f64,
-    low1: f64,
-    low01: f64,
-    ft: f64,
+    mut total_frames: usize,
+    mut fps: f64,
+    mut low1: f64,
+    mut low01: f64,
+    mut ft: f64,
     pm_gpu: Option<f64>,
     stutters: usize,
     stutter_ms: Option<f64>,
-    history_ms: Vec<f64>,
+    mut history_ms: Vec<f64>,
+    rtss: Option<&RtssAppSample>,
+    rtss_history: Option<&[f64]>,
+    runtime_override: Option<String>,
 ) -> LiveTelemetry {
     let gpu_pct = pm_gpu.or_else(|| s.sys.and_then(|x| x.gpu_pct).map(round1));
+    let gpu_temp_c = s.sys.and_then(|x| x.gpu_temp_c).map(round1);
+    let gpu_clock_mhz = s.sys.and_then(|x| x.gpu_clock_mhz);
+    let gpu_power_w = s.sys.and_then(|x| x.gpu_power_w).map(round1);
+    let gpu_fan_pct = s.sys.and_then(|x| x.gpu_fan_pct);
     let cpu_pct = s.sys.map(|x| round1(x.cpu_pct));
+    let cpu_temp_c = s.sys.and_then(|x| x.cpu_temp_c).map(round1);
+    let cpu_clock_mhz = s.sys.and_then(|x| x.cpu_clock_mhz);
+    let cpu_power_w = s.sys.and_then(|x| x.cpu_power_w).map(round1);
     let vram_gb = s.sys.and_then(|x| x.vram_gb).map(round2);
+    let ram_used_gb = s.sys.and_then(|x| x.ram_used_gb).map(round1);
+    let ram_total_gb = s.sys.and_then(|x| x.ram_total_gb).map(round1);
+
+    let mut fps_source = if fps > 0.0 { "PresentMon" } else { "Fallback" };
+    // Se o PresentMon ainda não entregou frames (ex.: anti-cheat ou jogo aberto antes do VONRYX),
+    // aproveita automaticamente os dados oficiais do RTSSSharedMemoryV2 se o RTSS estiver rodando.
+    if fps <= 0.0 {
+        if let Some(r) = rtss {
+            if r.fps > 0.0 {
+                fps = r.fps;
+                ft = r.frametime_ms;
+                if let Some(l1) = r.low1_fps {
+                    low1 = l1;
+                }
+                if let Some(l01) = r.low01_fps {
+                    low01 = l01;
+                }
+                total_frames = total_frames.max(1);
+                if history_ms.is_empty() {
+                    if let Some(rh) = rtss_history {
+                        history_ms = rh.to_vec();
+                    }
+                }
+                fps_source = "RTSS";
+            }
+        }
+    }
+
+    let graphics_api = rtss
+        .and_then(|r| r.graphics_api.clone())
+        .or(runtime_override)
+        .or(s.runtime);
+    let resolution = rtss.and_then(|r| r.resolution.clone());
+
     let warmup_s = if s.streamed { 6 } else { 12 };
-    let fallback_mode = s.fallback_active || (total_frames == 0 && s.elapsed_s >= warmup_s);
+    let fallback_mode =
+        fps <= 0.0 && (s.fallback_active || (total_frames == 0 && s.elapsed_s >= warmup_s));
 
     let bottleneck = match (gpu_pct, cpu_pct) {
         (Some(g), _) if g >= 85.0 => "GPU",
@@ -359,14 +420,109 @@ fn build_telemetry_payload(
         low01_fps: low01,
         frametime_ms: ft,
         gpu_pct,
+        gpu_temp_c,
+        gpu_clock_mhz,
+        gpu_power_w,
+        gpu_fan_pct,
         cpu_pct,
+        cpu_temp_c,
+        cpu_clock_mhz,
+        cpu_power_w,
         vram_gb,
+        ram_used_gb,
+        ram_total_gb,
+        graphics_api,
+        resolution,
+        fps_source: fps_source.to_string(),
+        refresh_hz: crate::tweaks::current_refresh_hz(),
         bottleneck,
         stutters,
         stutter_ms,
         fallback_mode,
         history_ms,
     }
+}
+
+/// Formata o texto colorido (padrão RTSS `<C0=...>` / `<C1=...>`) quando o espelhamento RTSS opcional está ligado.
+fn format_rtss_osd_text(t: &LiveTelemetry, cfg: &OverlayConfig, theme: &str) -> String {
+    let (c_pri, c_sec) = if theme == "crimson-cyan" {
+        ("FF2D55", "22D3EE")
+    } else {
+        ("A855F7", "FF7A18")
+    };
+    let mut out = format!("<C0={c_pri}><C1={c_sec}><C2=FFFFFF><C3=B8B2CC>");
+
+    // Linha GPU
+    let mut gpu_parts = Vec::new();
+    if cfg.show_gpu_details {
+        if let Some(temp) = t.gpu_temp_c {
+            gpu_parts.push(format!("{:.0} C", temp));
+        }
+    }
+    if let Some(load) = t.gpu_pct {
+        gpu_parts.push(format!("{:.0}%", load));
+    }
+    if cfg.show_gpu_details {
+        if let Some(clk) = t.gpu_clock_mhz {
+            gpu_parts.push(format!("{clk} MHz"));
+        }
+        if let Some(w) = t.gpu_power_w {
+            gpu_parts.push(format!("{:.0}W", w));
+        }
+    }
+    if !gpu_parts.is_empty() {
+        out.push_str(&format!("<C0>GPU  <C2>{}\n", gpu_parts.join("  ")));
+    }
+
+    // Linha MEM (VRAM)
+    if cfg.show_ram {
+        if let Some(vram) = t.vram_gb {
+            out.push_str(&format!("<C0>MEM  <C2>{:.1} GB\n", vram));
+        }
+    }
+
+    // Linha CPU
+    let mut cpu_parts = Vec::new();
+    if cfg.show_cpu_details {
+        if let Some(temp) = t.cpu_temp_c {
+            cpu_parts.push(format!("{:.0} C", temp));
+        }
+    }
+    if let Some(load) = t.cpu_pct {
+        cpu_parts.push(format!("{:.0}%", load));
+    }
+    if cfg.show_cpu_details {
+        if let Some(clk) = t.cpu_clock_mhz {
+            cpu_parts.push(format!("{clk} MHz"));
+        }
+    }
+    if !cpu_parts.is_empty() {
+        out.push_str(&format!("<C1>CPU  <C2>{}\n", cpu_parts.join("  ")));
+    }
+
+    // Linha RAM
+    if cfg.show_ram {
+        if let Some(ram) = t.ram_used_gb {
+            out.push_str(&format!("<C1>RAM  <C2>{:.1} GB\n", ram));
+        }
+    }
+
+    // Linha FPS / API
+    let api_lbl = if cfg.show_api {
+        t.graphics_api.as_deref().unwrap_or("FPS")
+    } else {
+        "FPS"
+    };
+    if t.fps > 0.0 {
+        let mut line = format!("<C0>{api_lbl:<5}<C2>{:.0} FPS  <C3>{:.1} ms", t.fps, t.frametime_ms);
+        if t.low1_fps > 0.0 {
+            line.push_str(&format!("  <C1>1% {:.0}", t.low1_fps));
+        }
+        out.push_str(&line);
+    } else {
+        out.push_str(&format!("<C0>VONRYX <C3>Gargalo {}", t.bottleneck));
+    }
+    out
 }
 
 impl OverlayManager {
@@ -380,6 +536,7 @@ impl OverlayManager {
         OverlayRuntime {
             config: full.overlay,
             theme: full.theme,
+            refresh_hz: crate::tweaks::current_refresh_hz(),
             preview: g.preview,
             visible: g.visible,
         }
@@ -388,6 +545,7 @@ impl OverlayManager {
     /// Snapshot não-destrutivo atual da telemetria ao vivo (para hidratação imediata ao abrir a janela overlay).
     pub fn current_telemetry(&self, cap: &capture::Shared) -> Option<LiveTelemetry> {
         let s = cap.lock().unwrap().peek_live_snapshot()?;
+        let rtss = shared_mem::read_rtss_app(s.pid);
         let (total_frames, fps, low1, low01, ft, pm_gpu, stutters, stutter_ms, history_ms) = (
             s.total_frames,
             s.fps,
@@ -410,6 +568,9 @@ impl OverlayManager {
             stutters,
             stutter_ms,
             history_ms,
+            rtss.as_ref(),
+            None,
+            None,
         ))
     }
 
@@ -1018,9 +1179,13 @@ impl SharedCsvTail {
 fn spawn_telemetry_loop(app: AppHandle, mgr: OverlayManager, cap: capture::Shared) {
     std::thread::spawn(move || {
         let mut csv_tail: Option<SharedCsvTail> = None;
+        let mut rtss_history: VecDeque<f64> = VecDeque::with_capacity(64);
+        let mut rtss_history_pid: Option<u32> = None;
+        let mut rtss_osd_active = false;
 
         loop {
-            std::thread::sleep(Duration::from_millis(500));
+            // 250ms (4 Hz): resposta fluida em telas 144/200/240+ Hz com custo de CPU desprezível
+            std::thread::sleep(Duration::from_millis(250));
             let snap = cap.lock().unwrap().live_snapshot();
             let cur_pid = snap.as_ref().map(|s| s.pid);
 
@@ -1041,35 +1206,64 @@ fn spawn_telemetry_loop(app: AppHandle, mgr: OverlayManager, cap: capture::Share
 
             let Some(s) = snap else {
                 csv_tail = None;
+                rtss_history.clear();
+                rtss_history_pid = None;
+                if rtss_osd_active {
+                    shared_mem::clear_rtss_osd();
+                    rtss_osd_active = false;
+                }
                 continue;
             };
 
             let visible = mgr.inner.lock().unwrap().visible;
             if !visible {
+                if rtss_osd_active {
+                    shared_mem::clear_rtss_osd();
+                    rtss_osd_active = false;
+                }
                 continue;
             }
 
-            let (total_frames, fps, low1, low01, ft, pm_gpu, stutters, stutter_ms, history_ms) = if s.streamed {
-                csv_tail = None;
-                (
-                    s.total_frames,
-                    s.fps,
-                    s.low1_fps,
-                    s.low01_fps,
-                    s.frametime_ms,
-                    s.pm_gpu_pct,
-                    s.stutters,
-                    s.stutter_ms,
-                    s.history_ms.clone(),
-                )
-            } else {
-                if csv_tail.as_ref().is_none_or(|t| t.path != s.csv) {
-                    csv_tail = Some(SharedCsvTail::new(s.csv.clone()));
+            let (total_frames, fps, low1, low01, ft, pm_gpu, stutters, stutter_ms, history_ms, tail_runtime) =
+                if s.streamed {
+                    csv_tail = None;
+                    (
+                        s.total_frames,
+                        s.fps,
+                        s.low1_fps,
+                        s.low01_fps,
+                        s.frametime_ms,
+                        s.pm_gpu_pct,
+                        s.stutters,
+                        s.stutter_ms,
+                        s.history_ms.clone(),
+                        None,
+                    )
+                } else {
+                    if csv_tail.as_ref().is_none_or(|t| t.path != s.csv) {
+                        csv_tail = Some(SharedCsvTail::new(s.csv.clone()));
+                    }
+                    let t = csv_tail.as_mut().unwrap();
+                    t.poll();
+                    let rt = t.tracker.runtime();
+                    let (a, b, c, d, e, f, g, h, hist) = t.tracker.take_tick();
+                    (a, b, c, d, e, f, g, h, hist, rt)
+                };
+
+            let rtss = shared_mem::read_rtss_app(s.pid);
+            if rtss_history_pid != Some(s.pid) {
+                rtss_history.clear();
+                rtss_history_pid = Some(s.pid);
+            }
+            if let Some(r) = rtss.as_ref() {
+                if r.frametime_ms > 0.0 && r.frametime_ms < 500.0 {
+                    if rtss_history.len() >= 60 {
+                        rtss_history.pop_front();
+                    }
+                    rtss_history.push_back(r.frametime_ms);
                 }
-                let t = csv_tail.as_mut().unwrap();
-                t.poll();
-                t.tracker.take_tick()
-            };
+            }
+            let rtss_hist_vec: Vec<f64> = rtss_history.iter().copied().collect();
 
             let payload = build_telemetry_payload(
                 s,
@@ -1082,7 +1276,20 @@ fn spawn_telemetry_loop(app: AppHandle, mgr: OverlayManager, cap: capture::Share
                 stutters,
                 stutter_ms,
                 history_ms,
+                rtss.as_ref(),
+                (!rtss_hist_vec.is_empty()).then_some(rtss_hist_vec.as_slice()),
+                tail_runtime,
             );
+
+            let full_cfg = store::load_config();
+            if full_cfg.overlay.rtss_bridge {
+                let text = format_rtss_osd_text(&payload, &full_cfg.overlay, &full_cfg.theme);
+                rtss_osd_active = shared_mem::write_rtss_osd(&text);
+            } else if rtss_osd_active {
+                shared_mem::clear_rtss_osd();
+                rtss_osd_active = false;
+            }
+
             let _ = app.emit_to("overlay", "overlay-telemetry", payload);
         }
     });

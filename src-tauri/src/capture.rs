@@ -76,6 +76,7 @@ pub struct LiveSnapshot {
     pub stutters: usize,
     pub stutter_ms: Option<f64>,
     pub history_ms: Vec<f64>,
+    pub runtime: Option<String>,
     pub sys: Option<SysSample>,
 }
 
@@ -87,6 +88,8 @@ pub struct LiveTracker {
     i_ft: Option<usize>,
     i_gpu: Option<usize>,
     i_swap: Option<usize>,
+    i_runtime: Option<usize>,
+    runtime: Option<String>,
     swap_recent: VecDeque<String>,
     swap_counts: HashMap<String, usize>,
     main_swap: Option<String>,
@@ -136,6 +139,7 @@ impl LiveTracker {
             self.i_ft = Self::col(&header, &["FrameTime", "MsBetweenPresents"]);
             self.i_gpu = Self::col(&header, &["GPUBusy", "MsGPUActive"]);
             self.i_swap = Self::col(&header, &["SwapChainAddress"]);
+            self.i_runtime = Self::col(&header, &["PresentRuntime", "Runtime"]);
             return;
         }
         let Some(i_ft) = self.i_ft else { return };
@@ -213,6 +217,15 @@ impl LiveTracker {
 
         self.total_frames += 1;
         self.last_frame_at = Some(now);
+        if self.runtime.is_none() {
+            if let Some(i_rt) = self.i_runtime {
+                if let Some(rt) = cols.get(i_rt).map(|v| v.trim()) {
+                    if !rt.is_empty() && !rt.eq_ignore_ascii_case("other") && !rt.eq_ignore_ascii_case("unknown") {
+                        self.runtime = Some(rt.to_string());
+                    }
+                }
+            }
+        }
 
         // Ignora pausas longas (>500ms, ex.: Alt+Tab ou loading congelado) na janela viva de FPS
         if ft >= 500.0 {
@@ -221,7 +234,8 @@ impl LiveTracker {
 
         self.bucket_sum += ft;
         self.bucket_cnt += 1;
-        if self.window_ft.len() >= 600 {
+        // Janela de 2000 frames: garante 1% e 0,1% Low precisos mesmo em monitores 200–360 Hz
+        if self.window_ft.len() >= 2000 {
             self.window_ft.pop_front();
         }
         self.window_ft.push_back(ft);
@@ -229,7 +243,7 @@ impl LiveTracker {
         if let Some(i_gpu) = self.i_gpu {
             if let Some(gb) = cols.get(i_gpu).and_then(|v| v.trim().parse::<f64>().ok()) {
                 if gb >= 0.0 && gb <= ft * 1.5 {
-                    if self.window_gpu.len() >= 180 {
+                    if self.window_gpu.len() >= 360 {
                         self.window_gpu.pop_front();
                     }
                     self.window_gpu.push_back((gb / ft * 100.0).clamp(0.0, 100.0));
@@ -281,6 +295,10 @@ impl LiveTracker {
         Some((round1(fps), round1(low1), round1(low01), round1(ft), gpu_pct, median))
     }
 
+    pub fn runtime(&self) -> Option<String> {
+        self.runtime.clone()
+    }
+
     /// Leitura não-destrutiva das métricas atuais (para exibir instantaneamente ao abrir o overlay pelo atalho).
     pub fn peek(&self) -> (usize, f64, f64, f64, f64, Option<f64>, usize, Option<f64>, Vec<f64>) {
         let Some((fps, low1, low01, ft, gpu_pct, _)) = self.compute_stats() else {
@@ -314,7 +332,7 @@ impl LiveTracker {
         if self.bucket_cnt > 0 {
             let avg = self.bucket_sum / self.bucket_cnt as f64;
             let point = self.pending_stutter_ms.unwrap_or(avg);
-            if self.history_ms.len() >= 42 {
+            if self.history_ms.len() >= 60 {
                 self.history_ms.pop_front();
             }
             self.history_ms.push_back(round1(point));
@@ -471,7 +489,7 @@ impl PmDaemon {
             "--no_console_stats".into(),
             "--no_track_input".into(),
             "--set_circular_buffer_size".into(),
-            "16384".into(),
+            "32768".into(),
             "--v2_metrics".into(),
         ];
         for exe in STANDBY_EXCLUDES {
@@ -748,7 +766,7 @@ fn run_relay_worker(cfg: RelayArgs) {
         "--no_console_stats".into(),
         "--no_track_input".into(),
         "--set_circular_buffer_size".into(),
-        "16384".into(),
+        "32768".into(),
         "--v2_metrics".into(),
     ];
 
@@ -941,6 +959,7 @@ impl Capture {
             let mut g = tr.lock().unwrap();
             let (total_frames, fps, low1_fps, low01_fps, frametime_ms, pm_gpu_pct, stutters, stutter_ms, history_ms) =
                 if consume_tick { g.take_tick() } else { g.peek() };
+            let runtime = g.runtime();
             Some(LiveSnapshot {
                 pid: a.pid,
                 game_name: a.game.name.clone(),
@@ -957,6 +976,7 @@ impl Capture {
                 stutters,
                 stutter_ms,
                 history_ms,
+                runtime,
                 sys,
             })
         } else {
@@ -976,6 +996,7 @@ impl Capture {
                 stutters: 0,
                 stutter_ms: None,
                 history_ms: Vec::new(),
+                runtime: None,
                 sys,
             })
         }

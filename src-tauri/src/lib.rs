@@ -2,11 +2,13 @@ mod capture;
 mod diagnostics;
 mod game_optimizer;
 mod games;
+mod hw_sensors;
 mod logger;
 mod metadata;
 mod metrics;
 mod overlay;
 mod report;
+mod shared_mem;
 mod single_instance;
 mod store;
 mod telemetry;
@@ -527,6 +529,11 @@ fn overlay_telemetry(state: State<'_, AppState>) -> Option<overlay::LiveTelemetr
 }
 
 #[tauri::command]
+fn get_companion_status() -> shared_mem::CompanionStatus {
+    shared_mem::companion_status()
+}
+
+#[tauri::command]
 async fn set_overlay_preview(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -858,6 +865,7 @@ pub fn run() {
                         });
                     }
                     "quit" => {
+                        shared_mem::clear_rtss_osd();
                         capture::shutdown(&cap_exit);
                         app.exit(0);
                     }
@@ -966,6 +974,7 @@ pub fn run() {
             set_config,
             overlay_runtime,
             overlay_telemetry,
+            get_companion_status,
             set_overlay_preview,
             trigger_overlay_stutter,
             generate_report,
@@ -986,6 +995,7 @@ pub fn run() {
         .expect("erro ao iniciar o VONRYX")
         .run(move |_app_handle, event| {
             if let tauri::RunEvent::Exit = event {
+                shared_mem::clear_rtss_osd();
                 capture::shutdown(&cap_run_exit);
             }
         });

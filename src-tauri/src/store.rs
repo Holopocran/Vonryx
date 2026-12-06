@@ -20,6 +20,9 @@ fn default_overlay_position() -> String {
 fn default_overlay_opacity() -> u8 {
     92
 }
+fn default_overlay_scale() -> u8 {
+    100
+}
 pub fn default_theme() -> String {
     "purple-orange".to_string()
 }
@@ -28,7 +31,7 @@ pub fn default_theme() -> String {
 pub struct OverlayConfig {
     #[serde(default = "default_true")]
     pub enabled: bool,
-    /// "01" | "02" | "03" | "04" | "05"
+    /// "01" | "02" | "03" | "04" | "05" | "06"
     #[serde(default = "default_overlay_style")]
     pub style: String,
     /// "top-left" | "top-right" | "bottom-left" | "bottom-right"
@@ -37,6 +40,22 @@ pub struct OverlayConfig {
     /// 45..=100
     #[serde(default = "default_overlay_opacity")]
     pub opacity: u8,
+    /// 80..=130 (%) — escala visual estilo RTSS
+    #[serde(default = "default_overlay_scale")]
+    pub scale: u8,
+    #[serde(default = "default_true")]
+    pub show_gpu_details: bool,
+    #[serde(default = "default_true")]
+    pub show_cpu_details: bool,
+    #[serde(default = "default_true")]
+    pub show_ram: bool,
+    #[serde(default = "default_true")]
+    pub show_frametime_graph: bool,
+    #[serde(default = "default_true")]
+    pub show_api: bool,
+    /// Espelhar métricas no slot "VONRYX" do RTSS (para Tela Cheia Exclusiva)
+    #[serde(default)]
+    pub rtss_bridge: bool,
 }
 
 impl Default for OverlayConfig {
@@ -46,6 +65,13 @@ impl Default for OverlayConfig {
             style: default_overlay_style(),
             position: default_overlay_position(),
             opacity: default_overlay_opacity(),
+            scale: default_overlay_scale(),
+            show_gpu_details: true,
+            show_cpu_details: true,
+            show_ram: true,
+            show_frametime_graph: true,
+            show_api: true,
+            rtss_bridge: false,
         }
     }
 }

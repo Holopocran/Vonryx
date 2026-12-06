@@ -2,7 +2,7 @@ import { CSSProperties, ReactNode, RefObject, useCallback, useEffect, useMemo, u
 import { createPortal, flushSync } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { api, fmt, formatVersionBuild, CaptureStatus, Check, Config, Diagnosis, Game, GameMetadataInput, GameOptimizationPlan, MetadataCandidate, MetadataSourcesConfig, Metrics, normalizeTheme, OverlayConfig, OverlayPosition, OverlayStyle, Session, ThemeId, TweakBackup, UpdateStatus } from "./api";
+import { api, fmt, formatVersionBuild, CaptureStatus, Check, CompanionStatus, Config, Diagnosis, Game, GameMetadataInput, GameOptimizationPlan, MetadataCandidate, MetadataSourcesConfig, Metrics, normalizeTheme, OverlayConfig, OverlayPosition, OverlayStyle, Session, ThemeId, TweakBackup, UpdateStatus } from "./api";
 import { MonolithLoader, MonolithMark, SplashScreen, ThemeContext } from "./MonolithMark";
 import { exportFpsShareCard } from "./shareCard";
 import "./App.css";
@@ -121,6 +121,13 @@ const DEFAULT_OVERLAY: OverlayConfig = {
   style: "02",
   position: "top-left",
   opacity: 92,
+  scale: 100,
+  show_gpu_details: true,
+  show_cpu_details: true,
+  show_ram: true,
+  show_frametime_graph: true,
+  show_api: true,
+  rtss_bridge: false,
 };
 
 const DEFAULT_METADATA_SOURCES: MetadataSourcesConfig = {
@@ -132,7 +139,7 @@ const DEFAULT_METADATA_SOURCES: MetadataSourcesConfig = {
   rawg_key: "",
 };
 
-/** Rolagem inercial suave (independente de taxa de atualização: 60–240 Hz) com respeito a scrollbars e containers internos. */
+/** Rolagem inercial suave calibrada ao intervalo real do monitor (60–360+ Hz, inclusive 200 Hz) com respeito a scrollbars e containers internos. */
 function useSmoothScroll(ref: RefObject<HTMLElement | null>, enabled: boolean) {
   useEffect(() => {
     const el = ref.current;
@@ -143,6 +150,8 @@ function useSmoothScroll(ref: RefObject<HTMLElement | null>, enabled: boolean) {
     let current = el.scrollTop;
     let lastTs = 0;
     let lastApplied = el.scrollTop;
+    // Mede automaticamente o intervalo real de quadro do monitor (ex.: ~5 ms em 200 Hz) para zero salto no 1º frame
+    let measuredFrameDt = 1 / 120;
 
     const stop = () => {
       if (rafId !== null) {
@@ -165,19 +174,22 @@ function useSmoothScroll(ref: RefObject<HTMLElement | null>, enabled: boolean) {
     };
 
     const step = (ts: number) => {
-      const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 1 / 60;
+      const dt = lastTs ? Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000)) : measuredFrameDt;
+      if (lastTs && dt >= 0.002 && dt <= 0.025) {
+        measuredFrameDt = measuredFrameDt * 0.8 + dt * 0.2;
+      }
       lastTs = ts;
       const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
       target = Math.max(0, Math.min(maxScroll, target));
       const diff = target - current;
-      if (Math.abs(diff) < 0.45) {
+      if (Math.abs(diff) < 0.2) {
         current = target;
         lastApplied = target;
         el.scrollTop = target;
         stop();
         return;
       }
-      const ease = 1 - Math.exp(-12.5 * dt);
+      const ease = 1 - Math.exp(-15 * dt);
       current += diff * ease;
       lastApplied = current;
       el.scrollTop = current;
@@ -232,10 +244,11 @@ function useSmoothScroll(ref: RefObject<HTMLElement | null>, enabled: boolean) {
 
 const OVERLAY_STYLES: { id: OverlayStyle; name: string; tag: string; desc: string }[] = [
   { id: "01", name: "Laser Pill", tag: "Ultra-slim", desc: "Pílula fina de 1 linha no canto com FPS, 1% Low, frametime e GPU." },
-  { id: "02", name: "Telemetry Strip", tag: "Equilibrado", desc: "Barra compacta com FPS, 1% Low, gargalo e mini-gráfico de frametime." },
-  { id: "03", name: "Cockpit Card", tag: "Entusiasta", desc: "HUD vertical completo: 1%/0,1% Low, gráfico, barra GPU e stutters." },
+  { id: "02", name: "Telemetry Strip", tag: "Equilibrado", desc: "Barra compacta com FPS, 1% Low, sensores e gráfico de frametime." },
+  { id: "03", name: "Cockpit Card", tag: "Entusiasta", desc: "HUD vertical completo: 1%/0,1% Low, temp/watts, RAM e stutters." },
   { id: "04", name: "Stealth Floating", tag: "Zero caixa", desc: "Sem fundo nem borda — só números nítidos flutuando sobre o jogo." },
   { id: "05", name: "Dynamic Pulse Dock", tag: "Inteligente", desc: "Discreto no dia a dia e expande alerta na hora de um stutter." },
+  { id: "06", name: "Pro Telemetry", tag: "Afterburner", desc: "Linhas técnicas completas (GPU °C/MHz/W, VRAM, CPU, RAM, API e gráfico)." },
 ];
 
 const OVERLAY_POSITIONS: { id: OverlayPosition; label: string }[] = [
@@ -2558,6 +2571,7 @@ function Ajustes({
   const [autostart, setAutostart] = useState(false);
   const [autoBusy, setAutoBusy] = useState(false);
   const [ovPreview, setOvPreview] = useState(false);
+  const [companion, setCompanion] = useState<CompanionStatus>({ afterburner_running: false, rtss_running: false });
   const [showSupport, setShowSupport] = useState(false);
   const [metaBusy, setMetaBusy] = useState<null | "missing" | "all">(null);
   const ov: OverlayConfig = { ...DEFAULT_OVERLAY, ...cfg.overlay };
@@ -2598,8 +2612,13 @@ function Ajustes({
   useEffect(() => {
     api.getAutostart().then(setAutostart);
     api.overlayRuntime().then((r) => setOvPreview(r.preview));
+    api.getCompanionStatus().then(setCompanion).catch(() => {});
+    const poll = setInterval(() => {
+      if (!document.hidden) api.getCompanionStatus().then(setCompanion).catch(() => {});
+    }, 5000);
     const un = listen<{ preview: boolean }>("overlay-config", (e) => setOvPreview(e.payload.preview));
     return () => {
+      clearInterval(poll);
       un.then((f) => f());
     };
   }, []);
@@ -2770,7 +2789,73 @@ function Ajustes({
               onChange={(e) => updateOverlay({ opacity: Number(e.target.value) })}
             />
           </div>
+
+          <div className="field ov-opacity-field">
+            <label htmlFor="ov-scale">Tamanho ({ov.scale ?? 100}%)</label>
+            <input
+              id="ov-scale"
+              type="range"
+              min={80}
+              max={130}
+              step={5}
+              value={ov.scale ?? 100}
+              onChange={(e) => updateOverlay({ scale: Number(e.target.value) })}
+            />
+          </div>
         </div>
+
+        <div className="field">
+          <label>Métricas exibidas no overlay</label>
+          <div className="ov-metric-chips">
+            {(
+              [
+                ["show_gpu_details", "GPU Temp / Clock / W"],
+                ["show_cpu_details", "CPU Temp / Clock"],
+                ["show_ram", "VRAM & RAM"],
+                ["show_frametime_graph", "Gráfico Frametime"],
+                ["show_api", "API Gráfica (DX12/VK)"],
+              ] as const
+            ).map(([key, lbl]) => {
+              const on = ov[key] ?? true;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className={`ov-chip-btn ${on ? "on" : ""}`}
+                  onClick={() => updateOverlay({ [key]: !on })}
+                >
+                  <i />
+                  {lbl}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="sep" />
+
+        <label className="switch-row">
+          <div>
+            <b>Integração RTSS (Tela Cheia Exclusiva)</b>
+            <small>
+              Espelha a telemetria do VONRYX no OSD do RivaTuner quando aberto — também aproveita automaticamente sensores do Afterburner e FPS do RTSS.
+            </small>
+            <div className="ov-companion-row">
+              <span className={`ov-comp-pill ${companion.rtss_running ? "on" : ""}`}>
+                <i /> RTSS {companion.rtss_running ? "ativo" : "fechado"}
+              </span>
+              <span className={`ov-comp-pill ${companion.afterburner_running ? "on" : ""}`}>
+                <i /> MSI Afterburner {companion.afterburner_running ? "ativo" : "fechado"}
+              </span>
+            </div>
+          </div>
+          <input
+            className="switch"
+            type="checkbox"
+            checked={ov.rtss_bridge ?? false}
+            onChange={(e) => updateOverlay({ rtss_bridge: e.target.checked })}
+          />
+        </label>
       </div>
 
       <div className="card form stagger" style={{ ...stagger(1), marginTop: 16 }}>

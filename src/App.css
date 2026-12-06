@@ -242,8 +242,8 @@ html, body, #root {
   background: rgba(var(--red-rgb), 0.16);
 }
 .tb-pill.live i {
-  background: #ff7a18;
-  box-shadow: 0 0 8px rgba(255, 122, 24, 0.8);
+  background: var(--cyan);
+  box-shadow: 0 0 8px rgba(var(--cyan-rgb), 0.8);
   animation: pulse 1.2s ease-in-out infinite;
 }
 
@@ -314,6 +314,8 @@ aside nav {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scroll-behavior: auto;
+  will-change: scroll-position;
 }
 
 aside nav button {
@@ -447,8 +449,8 @@ aside nav button.on .nav-cnt {
   gap: 7px;
 }
 .badge.live .badge-row i {
-  background: #ff7a18;
-  box-shadow: 0 0 10px rgba(255, 122, 24, 0.8);
+  background: var(--cyan);
+  box-shadow: 0 0 10px rgba(var(--cyan-rgb), 0.8);
   animation: pulse 1.2s ease-in-out infinite;
 }
 .badge-foot {
@@ -469,17 +471,17 @@ aside nav button.on .nav-cnt {
   height: 24px;
   padding: 0 9px;
   border-radius: 6px;
-  border: 1px solid rgba(255, 122, 24, 0.45);
-  background: rgba(255, 122, 24, 0.14);
-  color: #ffb87a;
+  border: 1px solid rgba(var(--cyan-rgb), 0.45);
+  background: rgba(var(--cyan-rgb), 0.14);
+  color: var(--cyan-soft);
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
 }
 .badge-stop:hover:not(:disabled) {
-  background: rgba(255, 122, 24, 0.26);
-  border-color: rgba(255, 122, 24, 0.78);
+  background: rgba(var(--cyan-rgb), 0.26);
+  border-color: rgba(var(--cyan-rgb), 0.78);
   color: #fff;
 }
 .badge-stop:active:not(:disabled) {
@@ -498,6 +500,8 @@ aside nav button.on .nav-cnt {
 main {
   overflow-y: auto;
   overscroll-behavior: contain;
+  scroll-behavior: auto;
+  will-change: scroll-position;
   min-height: 0;
   padding: 28px 34px 48px;
 }
@@ -978,7 +982,8 @@ input:focus {
   border: 1px solid var(--line);
   border-radius: 12px;
   overflow: hidden;
-  transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+  contain: layout style paint;
+  transition: border-color 0.14s cubic-bezier(0.22, 1, 0.36, 1), transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .gcard:hover {
   border-color: var(--line-hi);
@@ -2038,7 +2043,7 @@ input:focus {
 }
 .ov-style-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 @media (max-width: 960px) {
@@ -2115,6 +2120,78 @@ input:focus {
   width: 100%;
   height: 32px;
   cursor: pointer;
+}
+.ov-metric-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ov-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(var(--bg-void-rgb), 0.55);
+  color: var(--mut);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.16s, background 0.16s, color 0.16s;
+}
+.ov-chip-btn i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line-hi);
+}
+.ov-chip-btn:hover {
+  border-color: var(--line-hi);
+  color: var(--txt);
+}
+.ov-chip-btn.on {
+  border-color: rgba(var(--red-rgb), 0.58);
+  background: rgba(var(--red-rgb), 0.16);
+  color: var(--txt);
+}
+.ov-chip-btn.on i {
+  background: var(--cyan);
+  box-shadow: 0 0 8px rgba(var(--cyan-rgb), 0.75);
+}
+.ov-companion-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 7px;
+}
+.ov-comp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 3px 8px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: rgba(var(--bg-void-rgb), 0.55);
+  color: var(--mut);
+}
+.ov-comp-pill i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mut);
+}
+.ov-comp-pill.on {
+  border-color: rgba(34, 197, 94, 0.45);
+  background: rgba(34, 197, 94, 0.12);
+  color: #bbf7d0;
+}
+.ov-comp-pill.on i {
+  background: var(--grn);
+  box-shadow: 0 0 7px var(--grn);
 }
 
 /* 1-Click Safe Windows Tweaks + Backup / Revert */
