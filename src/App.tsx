@@ -1776,7 +1776,7 @@ type OptPresetId = "quality" | "recommended" | "fps";
 
 const OPT_PRESETS: { id: OptPresetId; label: string }[] = [
   { id: "quality", label: "Qualidade" },
-  { id: "recommended", label: "Recomendado ★" },
+  { id: "recommended", label: "Equilibrado" },
   { id: "fps", label: "Máximo FPS" },
 ];
 
@@ -1784,7 +1784,7 @@ const normalizeOptPreset = (p: string | null | undefined): OptPresetId =>
   p === "fps" ? "fps" : p === "quality" ? "quality" : "recommended";
 
 const presetName = (p: string | null | undefined) =>
-  p === "fps" ? "Máximo FPS" : p === "quality" ? "Qualidade" : "Recomendado";
+  p === "fps" ? "Máximo FPS" : p === "quality" ? "Qualidade" : "Equilibrado";
 
 function fmtOptDate(iso?: string | null): string | null {
   if (!iso) return null;
@@ -1807,43 +1807,36 @@ function GameOptimizerCard({
   game: Game; appliedProfile?: OptimizedGameProfile; notify: (m: string, e?: boolean) => void;
   refreshOptimizedGames: () => void; refreshSessions: () => void;
 }) {
-  const [preset, setPreset] = useState<OptPresetId>(() => normalizeOptPreset(appliedProfile?.preset));
-  const userPickedRef = useRef(false);
+  const [requestedPreset, setRequestedPreset] = useState<OptPresetId | "auto">(() =>
+    appliedProfile?.preset ? normalizeOptPreset(appliedProfile.preset) : "auto",
+  );
   const [plan, setPlan] = useState<GameOptimizationPlan | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<"apply" | "revert" | null>(null);
 
   useEffect(() => {
-    if (!userPickedRef.current && appliedProfile?.preset) {
-      const saved = normalizeOptPreset(appliedProfile.preset);
-      setPreset((cur) => (cur === saved ? cur : saved));
-    }
-  }, [appliedProfile?.preset]);
-
-  useEffect(() => {
     let alive = true;
     setLoading(true);
-    api.getGameOptimization(game.id, preset)
+    api.getGameOptimization(game.id, requestedPreset)
       .then((p) => {
         if (!alive) return;
         setPlan(p);
-        if (!userPickedRef.current && p.has_backup && p.applied_preset) {
-          const saved = normalizeOptPreset(p.applied_preset);
-          if (saved !== preset) {
-            setPreset(saved);
-          }
-        }
       })
       .catch((e) => { if (alive) notify(String(e), true); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [game.id, preset]);
+  }, [game.id, requestedPreset]);
+
+  const activePreset: OptPresetId = plan
+    ? normalizeOptPreset(plan.preset)
+    : requestedPreset === "auto"
+      ? normalizeOptPreset(appliedProfile?.preset)
+      : requestedPreset;
 
   const apply = async () => {
-    userPickedRef.current = true;
     setBusy("apply");
     try {
-      const res = await api.applyGameOptimization(game.id, preset);
+      const res = await api.applyGameOptimization(game.id, activePreset);
       setPlan(res.plan);
       refreshOptimizedGames();
       refreshSessions();
@@ -1858,7 +1851,7 @@ function GameOptimizerCard({
   const revert = async () => {
     setBusy("revert");
     try {
-      const res = await api.revertGameOptimization(game.id, preset);
+      const res = await api.revertGameOptimization(game.id, activePreset);
       setPlan(res.plan);
       refreshOptimizedGames();
       notify(res.message);
@@ -1872,7 +1865,7 @@ function GameOptimizerCard({
   if (loading && !plan) {
     return (
       <div className="card opt-card stagger" style={stagger(1)}>
-        <div className="mut sm">Preparando otimização para {game.name}…</div>
+        <div className="mut sm">Analisando a melhor opção para {game.name}…</div>
       </div>
     );
   }
@@ -1880,8 +1873,16 @@ function GameOptimizerCard({
 
   const pending = plan.changes.filter((c) => c.changed);
   const savedPreset = plan.has_backup ? normalizeOptPreset(plan.applied_preset) : null;
-  const viewingSaved = savedPreset !== null && savedPreset === preset;
+  const bestPreset = normalizeOptPreset(plan.recommended_preset);
+  const viewingSaved = savedPreset !== null && savedPreset === activePreset;
+  const viewingBest = activePreset === bestPreset;
   const savedAtLabel = fmtOptDate(plan.applied_at ?? appliedProfile?.applied_at);
+
+  const summaryText = !plan.supported
+    ? "Perfil dedicado em preparação — clique em Jogar e medir para acompanhar seu FPS real em jogo."
+    : viewingBest && plan.recommended_reason
+      ? plan.recommended_reason
+      : PRESET_BENEFIT[activePreset];
 
   const actionNote = !plan.config_found
     ? "100% reversível em 1 clique · feche o jogo antes de aplicar"
@@ -1891,7 +1892,9 @@ function GameOptimizerCard({
         ? `${pending.length} ajuste(s) alterado(s) pelo jogo · 1 clique para reaplicar`
         : savedPreset
           ? `Perfil ativo agora: ${presetName(savedPreset)} · feche o jogo antes de trocar`
-          : "100% reversível em 1 clique · feche o jogo antes de aplicar";
+          : !viewingBest
+            ? `Melhor opção para este jogo: ${presetName(bestPreset)} · 100% reversível`
+            : "100% reversível em 1 clique · feche o jogo antes de aplicar";
 
   return (
     <div className={`card opt-card stagger ${plan.has_backup ? "is-optimized" : ""}`} style={stagger(1)}>
@@ -1901,42 +1904,52 @@ function GameOptimizerCard({
             <span className="kicker" style={{ fontSize: 10 }}>
               {plan.supported ? "⚡ Otimização inteligente · 1 clique" : "⚡ Monitoramento ativo"}
             </span>
-            {plan.has_backup && (
-              <span className="tag applied">
-                ✓ Perfil salvo · {presetName(plan.applied_preset)}
-              </span>
-            )}
-            {plan.has_backup && savedAtLabel && (
-              <span className="opt-saved-at">salvo em {savedAtLabel}</span>
+            {plan.has_backup ? (
+              <>
+                <span className="tag applied">
+                  ✓ Perfil salvo · {presetName(plan.applied_preset)}
+                </span>
+                {savedAtLabel && <span className="opt-saved-at">salvo em {savedAtLabel}</span>}
+              </>
+            ) : (
+              plan.supported && (
+                <span className="tag best">
+                  ★ Melhor opção · {presetName(bestPreset)}
+                </span>
+              )
             )}
           </div>
           <h3 className="opt-title">
             {plan.supported ? `Otimizador para ${game.name}` : `Desempenho em ${game.name}`}
           </h3>
-          <p className="opt-summary">
-            {plan.supported
-              ? PRESET_BENEFIT[preset]
-              : "Perfil dedicado em preparação — clique em Jogar e medir para acompanhar seu FPS real em jogo."}
-          </p>
+          <p className="opt-summary">{summaryText}</p>
         </div>
 
         {plan.supported && (
           <div className="opt-presets" role="group" aria-label="Perfil de otimização">
             {OPT_PRESETS.map((p) => {
               const isSaved = savedPreset === p.id;
+              const isBest = bestPreset === p.id;
+              const isSelected = activePreset === p.id;
               return (
                 <button
                   key={p.id}
-                  className={`opt-preset-btn ${preset === p.id ? "on" : ""} ${isSaved ? "saved" : ""}`}
+                  className={`opt-preset-btn ${isSelected ? "on" : ""} ${isSaved ? "saved" : ""} ${isBest ? "best" : ""}`}
                   disabled={!!busy}
-                  title={isSaved ? `Perfil ativo e salvo para ${game.name}` : `Visualizar perfil ${p.label}`}
+                  title={
+                    isSaved
+                      ? `Perfil ativo e salvo para ${game.name}`
+                      : isBest
+                        ? `Melhor opção recomendada para ${game.name}`
+                        : `Visualizar perfil ${p.label}`
+                  }
                   onClick={() => {
-                    userPickedRef.current = true;
-                    setPreset(p.id);
+                    if (p.id !== activePreset) setRequestedPreset(p.id);
                   }}
                 >
                   {isSaved && <span className="opt-preset-chk" aria-hidden="true">✓</span>}
                   {p.label}
+                  {isBest && <span className="opt-preset-star" aria-hidden="true">★</span>}
                 </button>
               );
             })}
@@ -1953,21 +1966,25 @@ function GameOptimizerCard({
           ) : (
             <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
               {viewingSaved && pending.length === 0 ? (
-                <span className="opt-done-pill">✓ Perfil {presetName(preset)} ativo e salvo</span>
+                <span className="opt-done-pill">✓ Perfil {presetName(activePreset)} ativo e salvo</span>
               ) : viewingSaved ? (
                 <button className="btn primary" disabled={!!busy} onClick={apply}>
-                  {busy === "apply" ? "Reaplicando…" : `↻ Reaplicar ${presetName(preset)}`}
+                  {busy === "apply" ? "Reaplicando…" : `↻ Reaplicar ${presetName(activePreset)}`}
                 </button>
               ) : savedPreset ? (
                 <button className="btn primary" disabled={!!busy} onClick={apply}>
-                  {busy === "apply" ? "Aplicando perfil…" : `⚡ Trocar para ${presetName(preset)}`}
+                  {busy === "apply" ? "Aplicando perfil…" : `⚡ Trocar para ${presetName(activePreset)}`}
                 </button>
               ) : pending.length > 0 ? (
                 <button className="btn primary" disabled={!!busy} onClick={apply}>
-                  {busy === "apply" ? "Otimizando jogo…" : `⚡ Otimizar (${presetName(preset)})`}
+                  {busy === "apply"
+                    ? "Otimizando jogo…"
+                    : viewingBest
+                      ? `⚡ Aplicar melhor opção (${presetName(activePreset)})`
+                      : `⚡ Otimizar (${presetName(activePreset)})`}
                 </button>
               ) : (
-                <span className="opt-done-pill">✓ Já está no padrão {presetName(preset)}</span>
+                <span className="opt-done-pill">✓ Já está no padrão {presetName(activePreset)}</span>
               )}
               {plan.has_backup && (
                 <button className="btn ghost" disabled={!!busy} onClick={revert}>

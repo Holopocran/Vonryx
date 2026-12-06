@@ -37,7 +37,7 @@ impl Preset {
     }
     pub fn label_pt(&self) -> &'static str {
         match self {
-            Self::Recommended => "Recomendado",
+            Self::Recommended => "Equilibrado",
             Self::Fps => "Máximo FPS",
             Self::Quality => "Qualidade",
         }
@@ -68,6 +68,10 @@ pub struct GameOptimizationPlan {
     pub has_backup: bool,
     pub applied_preset: Option<String>,
     pub applied_at: Option<String>,
+    /// Melhor perfil inicial calculado especificamente para este jogo + hardware (+ histórico medido).
+    pub recommended_preset: String,
+    /// Motivo amigável e direto explicando por que essa é a melhor opção para este jogo.
+    pub recommended_reason: String,
     pub telemetry_tips: Vec<String>,
 }
 
@@ -2437,9 +2441,146 @@ fn is_game_running(game: &Game) -> bool {
 
 // ---------- API Pública ----------
 
+/// Escolhe a melhor opção inicial para um jogo específico considerando sessões já medidas,
+/// classe de hardware (GPU/VRAM/Hz) e perfil/gêneros do jogo.
+fn pick_best_preset(game: &Game, hw: &HwProfile, sessions: &[Session]) -> (Preset, String) {
+    let n = game.name.to_lowercase();
+    let genres_low: Vec<String> = game.genres.iter().map(|g| g.to_lowercase()).collect();
+    let has_genre = |needles: &[&str]| {
+        genres_low
+            .iter()
+            .any(|g| needles.iter().any(|needle| g.contains(needle)))
+    };
+
+    // 1. Se já houve sessão medida com FPS baixo (< 55 FPS reais), prioriza Máximo FPS imediatamente
+    if let Some(latest) = sessions.iter().max_by(|a, b| a.started_at.cmp(&b.started_at)) {
+        let measured = latest.metrics.gameplay_avg_fps.unwrap_or(latest.metrics.avg_fps);
+        if latest.metrics.frames > 0 && measured > 0.0 && measured < 55.0 {
+            return (
+                Preset::Fps,
+                format!(
+                    "Na última sessão o jogo ficou em {:.0} FPS — Máximo FPS é a melhor opção para ganhar fluidez imediata.",
+                    measured
+                ),
+            );
+        }
+    }
+
+    // 2. GPU integrada ou baixa VRAM (< 5,5 GB): Máximo FPS garante jogabilidade fluida em qualquer título
+    if hw.is_integrated_or_low_end() {
+        return (
+            Preset::Fps,
+            format!(
+                "Melhor opção para {} — prioriza FPS estável e evita travamentos em qualquer cena.",
+                hw.gpu_name
+            ),
+        );
+    }
+
+    // 3. Jogos competitivos, FPS multiplayer, esports, battle royale e luta
+    const COMPETITIVE_TITLES: &[&str] = &[
+        "counter-strike", "cs2", "cs:go", "valorant", "fortnite", "apex legends",
+        "delta force", "call of duty", "warzone", "modern warfare", "black ops",
+        "battlefield", "battlebit", "rainbow six", "overwatch", "pubg",
+        "marvel rivals", "the finals", "escape from tarkov", "tarkov",
+        "hunt: showdown", "insurgency", "hell let loose", "squad", "ready or not",
+        "xdefiant", "halo infinite", "deadlock", "splitgate", "rocket league",
+        "quake", "titanfall", "destiny", "rust", "dayz", "paladins",
+        "league of legends", "dota", "smite", "street fighter", "tekken",
+        "mortal kombat", "guilty gear", "ea sports fc", "fifa", "f1 2",
+        "iracing", "assetto corsa", "forza motorsport",
+    ];
+    let is_competitive_title = COMPETITIVE_TITLES.iter().any(|k| n.contains(k));
+    let is_competitive_genre = has_genre(&["competitiv", "esport", "battle royale", "luta", "fighting"]);
+
+    if is_competitive_title || is_competitive_genre {
+        return (
+            Preset::Fps,
+            format!(
+                "Melhor opção para jogos competitivos: maximiza o FPS, firma o 1% Low e reduz a latência nos {} Hz do seu monitor.",
+                hw.refresh_hz
+            ),
+        );
+    }
+
+    // 4. Títulos exigentes de mundo aberto, RT pesado, co-op tático e MMORPG: Equilibrado é o ponto ideal
+    const BALANCED_HEAVY_TITLES: &[&str] = &[
+        "cyberpunk", "alan wake", "starfield", "crimson desert", "stalker",
+        "s.t.a.l.k.e.r", "black myth", "wukong", "indiana jones", "dragon's dogma",
+        "dragons dogma", "monster hunter wilds", "grand theft auto v", "gta v",
+        "the division", "ghost recon", "diablo", "new world", "hogwarts legacy",
+    ];
+    if BALANCED_HEAVY_TITLES.iter().any(|k| n.contains(k)) {
+        return (
+            Preset::Recommended,
+            format!(
+                "Melhor opção para este jogo na sua {} ({} Hz): visual rico mantendo frametime estável em áreas pesadas.",
+                hw.gpu_name, hw.refresh_hz
+            ),
+        );
+    }
+
+    // 5. Jogos single-player cinematográficos, aventura e RPG
+    const STORY_QUALITY_TITLES: &[&str] = &[
+        "witcher", "red dead", "zelda", "tomb raider", "assassin's creed",
+        "assassins creed", "elden ring", "dark souls", "sekiro", "god of war",
+        "horizon", "ghost of tsushima", "last of us", "baldur's gate",
+        "spider-man", "resident evil", "silent hill", "hellblade", "skyrim",
+        "fallout", "kingdom come", "plague tale", "death stranding",
+        "final fantasy", "persona", "expedition 33", "metaphor", "uncharted",
+        "detroit", "mafia", "metro", "control", "bioshock", "dishonored",
+        "prey", "subnautica", "hollow knight", "ori ", "hades", "xiii",
+        "minecraft dungeons", "star wars jedi", "dragon age", "mass effect",
+    ];
+    let is_story_title = STORY_QUALITY_TITLES.iter().any(|k| n.contains(k));
+    let is_multiplayer_genre = has_genre(&["mmo", "multijogador", "multiplayer", "co-op", "tiro", "shooter", "fps"]);
+    let is_story_genre = !is_multiplayer_genre
+        && has_genre(&["rpg", "aventura", "adventure", "história", "story", "plataforma", "platform", "puzzle"]);
+
+    if is_story_title || is_story_genre {
+        if hw.high_vram() {
+            return (
+                Preset::Quality,
+                format!(
+                    "Aventura focada em imersão: sua {} ({:.0} GB VRAM) tem folga para priorizar fidelidade visual com frametime suave.",
+                    hw.gpu_name, hw.vram_gb
+                ),
+            );
+        }
+        return (
+            Preset::Recommended,
+            format!(
+                "Equilíbrio ideal para sua {}: alta fidelidade visual mantendo fluidez constante.",
+                hw.gpu_name
+            ),
+        );
+    }
+
+    // 6. Jogos de tiro/ação rápida identificados por gênero dos metadados em monitor high-Hz
+    if has_genre(&["tiro", "shooter", "fps"]) && hw.refresh_hz >= 144 {
+        return (
+            Preset::Fps,
+            format!(
+                "Jogo de tiro em monitor de {} Hz: Máximo FPS entrega mira mais responsiva e 1% Low firme.",
+                hw.refresh_hz
+            ),
+        );
+    }
+
+    // 7. Padrão equilibrado para ação, corrida, sandbox e demais títulos
+    (
+        Preset::Recommended,
+        format!(
+            "Equilíbrio ideal para este jogo na sua {} ({} Hz): alta fluidez sem abrir mão da qualidade visual.",
+            hw.gpu_name, hw.refresh_hz
+        ),
+    )
+}
+
 fn evaluate_spec(game: &Game, spec: &GameSpec, preset: Preset, hw: &HwProfile, sessions: &[Session]) -> GameOptimizationPlan {
     let backup = load_backup_meta(&game.id);
     let telemetry_tips = build_telemetry_tips(sessions, hw);
+    let (recommended_preset, recommended_reason) = pick_best_preset(game, hw, sessions);
 
     let (config_found, config_path, primary_text, secondary_text) = match &spec.format {
         TargetFormat::RegistryHkcu(reg_path) => {
@@ -2550,14 +2691,22 @@ fn evaluate_spec(game: &Game, spec: &GameSpec, preset: Preset, hw: &HwProfile, s
         has_backup: backup.is_some(),
         applied_preset: backup.as_ref().map(|b| b.applied_preset.clone()),
         applied_at: backup.as_ref().map(|b| b.applied_at.clone()),
+        recommended_preset: recommended_preset.as_str().into(),
+        recommended_reason,
         telemetry_tips,
     }
 }
 
 pub fn get_plan(game: &Game, preset_str: &str, sessions: &[Session]) -> GameOptimizationPlan {
-    let preset = Preset::parse(preset_str);
     let diag = store::load_diagnosis();
     let hw = HwProfile::from_diag(diag.as_ref());
+    let preset = if preset_str.trim().is_empty() || preset_str.eq_ignore_ascii_case("auto") {
+        load_backup_meta(&game.id)
+            .map(|b| Preset::parse(&b.applied_preset))
+            .unwrap_or_else(|| pick_best_preset(game, &hw, sessions).0)
+    } else {
+        Preset::parse(preset_str)
+    };
     let spec = resolve_effective_spec(game, preset, &hw);
     evaluate_spec(game, &spec, preset, &hw, sessions)
 }
@@ -3059,6 +3208,64 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn pick_best_preset_tailors_recommendation_by_game_and_hardware() {
+        let mk = |name: &str, genres: &[&str]| Game {
+            id: format!("test:{name}"),
+            name: name.into(),
+            launcher: "Steam".into(),
+            install_dir: String::new(),
+            cover_url: None,
+            hero_url: None,
+            exe_path: None,
+            custom: false,
+            genres: genres.iter().map(|s| (*s).into()).collect(),
+            developer: None,
+            release_year: None,
+        };
+        let high_gpu = HwProfile {
+            vendor: "AMD".into(),
+            gpu_name: "AMD Radeon RX 9070 XT".into(),
+            vram_gb: 16.0,
+            threads: 16,
+            refresh_hz: 200,
+        };
+        let mid_gpu = HwProfile {
+            vendor: "NVIDIA".into(),
+            gpu_name: "NVIDIA GeForce RTX 4060".into(),
+            vram_gb: 8.0,
+            threads: 12,
+            refresh_hz: 144,
+        };
+        let igpu = HwProfile {
+            vendor: "Intel".into(),
+            gpu_name: "Intel(R) UHD Graphics 770".into(),
+            vram_gb: 2.0,
+            threads: 12,
+            refresh_hz: 75,
+        };
+
+        // Competitivo -> Máximo FPS mesmo em GPU high-end
+        assert_eq!(pick_best_preset(&mk("Delta Force", &["Tiro"]), &high_gpu, &[]).0, Preset::Fps);
+        assert_eq!(pick_best_preset(&mk("Battlefield™ 6", &["Ação"]), &high_gpu, &[]).0, Preset::Fps);
+
+        // Single-player cinematográfico -> Qualidade em GPU high-VRAM, Equilibrado em mid-range, Máximo FPS em iGPU
+        assert_eq!(pick_best_preset(&mk("The Witcher 3: Wild Hunt", &["RPG"]), &high_gpu, &[]).0, Preset::Quality);
+        assert_eq!(pick_best_preset(&mk("The Legend of Zelda Breath of the Wild", &["Aventura"]), &high_gpu, &[]).0, Preset::Quality);
+        assert_eq!(pick_best_preset(&mk("The Witcher 3: Wild Hunt", &["RPG"]), &mid_gpu, &[]).0, Preset::Recommended);
+        assert_eq!(pick_best_preset(&mk("The Witcher 3: Wild Hunt", &["RPG"]), &igpu, &[]).0, Preset::Fps);
+
+        // Mundo aberto pesado / looter-shooter -> Equilibrado em GPU dedicada
+        assert_eq!(pick_best_preset(&mk("Cyberpunk 2077", &["RPG"]), &high_gpu, &[]).0, Preset::Recommended);
+        assert_eq!(pick_best_preset(&mk("Tom Clancy's The Division 2", &["Ação"]), &high_gpu, &[]).0, Preset::Recommended);
+
+        // Resolução "auto" para jogo não otimizado usa o preset recomendado
+        let plan_auto = get_plan(&mk("Counter-Strike 2", &["Tiro"]), "auto", &[]);
+        assert_eq!(plan_auto.preset, "fps");
+        assert_eq!(plan_auto.recommended_preset, "fps");
+        assert!(!plan_auto.recommended_reason.is_empty());
     }
 
     #[test]

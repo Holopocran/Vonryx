@@ -5,6 +5,7 @@ Todas as mudanças relevantes de cada versão do **VONRYX**.
 ## [0.3.2] - 2026-12-06
 
 ### Novidades
+- **Melhor opção personalizada para cada jogo na primeira abertura:** ao abrir um jogo pela primeira vez (ainda sem perfil salvo), o otimizador agora analisa o estilo/gêneros do jogo, sua GPU/VRAM, a taxa de atualização do monitor e sessões anteriores para pré-selecionar automaticamente a melhor opção (*Qualidade*, *Equilibrado* ou *Máximo FPS*), mover o destaque `★` para ela e explicar por que aquela é a escolha ideal para aquele título no seu PC.
 - **Minimizar para a bandeja ao jogar e reabrir ao encerrar (estilo EA App):** ao clicar em **Jogar** ou **Jogar e medir**, o VONRYX agora recolhe automaticamente para a área de notificação do Windows para não atrapalhar o jogo, e volta sozinho para a tela assim que o jogo ou o monitoramento terminar (já exibindo a nova sessão medida).
 - **Nova fonte de metadados — LaunchBox GamesDB (gratuita, sem chave):** adicionada a base comunitária **LaunchBox GamesDB** ativada por padrão em **Ajustes → Fontes de metadados**, com busca direta de capas Box Art em alta resolução, banners fanart 1080p/4K, estúdio, gêneros e ano — cobrindo PC, consoles e jogos emulados (como *The Legend of Zelda: Breath of the Wild* / *Zelda on PC*).
 - **Upload manual de capa e banner nos Metadados:** agora é possível subir ou arrastar imagens diretamente do computador (`PNG`, `JPG`, `WebP`, `GIF`) na janela **Metadados** de qualquer jogo — ideal para jogos emulados ou fora das lojas tradicionais — com pré-visualização imediata, otimização automática e salvamento offline permanente.
@@ -30,6 +31,7 @@ Todas as mudanças relevantes de cada versão do **VONRYX**.
 - **Atalho garantido no Menu Iniciar do Windows:** o instalador agora garante a criação do atalho `VONRYX` no Menu Iniciar tanto em instalações novas quanto após atualizações automáticas silenciosas.
 
 ### Melhorias
+- **Página Personalizada mais limpa e direta:** removida a lista excessiva de botões de sessões (e rótulos técnicos repetidos) nos cards de jogos do resumo, exibindo diretamente os indicadores e o gráfico da medição mais recente.
 - **Histórico de sessões mais limpo:** removida a caixa de edição de rótulo repetida nos cards do histórico de sessões, mantendo a lista direta e organizada.
 - **Otimização completa para monitores de alta taxa de atualização (144 / 200 / 240 / 360+ Hz):** rolagem inercial calibrada ao intervalo real de quadros da tela, compositing GPU nos cards da biblioteca, telemetria do overlay a 4 Hz, janela de 2000 frames para 1% e 0,1% Low precisos em 200+ FPS, buffer circular ampliado (32768) e gráfico de frametime / faixas de cor de FPS calibrados ao `Hz` real do monitor.
 - **Card de captura lateral adaptado ao tema com botão Parar:** exibe apenas o nome do jogo no topo com indicador pulsante e botão **Parar** na cor secundária de cada tema (laranja em *Roxo & Laranja*, ciano em *Vermelho & Ciano*).

@@ -427,23 +427,6 @@
   }
 
   .game-body { padding: 20px 24px 24px; }
-  .session-bar {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 12px; flex-wrap: wrap; margin-bottom: 16px;
-  }
-  .session-pills { display: flex; flex-wrap: wrap; gap: 8px; }
-  .sess-btn {
-    border: 1px solid var(--line); background: rgba(255,255,255,0.03);
-    color: var(--dim); border-radius: 10px; padding: 8px 12px; cursor: pointer;
-    font: 600 12px/1 var(--sans); display: inline-flex; align-items: center; gap: 8px;
-    transition: all 0.2s;
-  }
-  .sess-btn b { font-family: var(--mono); color: var(--sec); font-variant-numeric: tabular-nums; }
-  .sess-btn:hover { border-color: var(--line-hi); color: #fff; }
-  .sess-btn.on {
-    background: rgba(var(--pri-rgb), 0.18); border-color: var(--pri); color: #fff;
-    box-shadow: 0 0 18px rgba(var(--pri-rgb), 0.22);
-  }
 
   .game-kpis {
     display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -664,7 +647,7 @@
       <div>
         <div class="kicker">Resultados Reais</div>
         <h2 id="games-heading">Desempenho por Jogo</h2>
-        <p class="sec-sub">Alternar entre sessões atualiza os indicadores e o gráfico em tempo real.</p>
+        <p class="sec-sub">Indicadores e linha do tempo de desempenho medidos em partida.</p>
       </div>
     </div>
     <div class="games-stack" id="games-stack"></div>
@@ -1085,7 +1068,7 @@ document.getElementById("hero-title").innerHTML = gpu.name || cpu.name
   : `Performance real.<br><b>Seu PC em números.</b>`;
 
 document.getElementById("hero-lead").innerHTML = games.length
-  ? `Diagnóstico completo do sistema (<strong>Score ${score}/100</strong>) e <strong>${games.length} ${games.length === 1 ? "jogo medido" : "jogos medidos"}</strong> com resultados reais em partida, gráficos interativos e comparativo de sessões.`
+  ? `Diagnóstico completo do sistema (<strong>Score ${score}/100</strong>) e <strong>${games.length} ${games.length === 1 ? "jogo medido" : "jogos medidos"}</strong> com resultados reais em partida e gráficos interativos.`
   : `Diagnóstico completo do sistema (<strong>Score ${score}/100</strong>). Abra um jogo com o VONRYX para preencher este Showcase com seus resultados reais de FPS.`;
 
 if (!games.length) {
@@ -1237,19 +1220,6 @@ if (!games.length) {
       </div>
 
       <div class="game-body">
-        <div class="session-bar">
-          <div class="session-pills">
-            ${g.sessions.map((s, si) => {
-              const sm = s.metrics || {};
-              const sg = (sm.avg_fps || 0) <= 0 && sm.gpu_busy_pct != null;
-              const sAvg = sg ? (sm.gpu_busy_pct || 0) : gameplayStats(sm).avg;
-              return `<button type="button" class="sess-btn ${si === defIdx ? "on" : ""}" data-sidx="${si}">
-                <span>${esc(s.label || `Sessão #${si + 1}`)}</span>
-                <b>${fmtBR(sAvg)}${sg ? "%" : " FPS"}</b>
-              </button>`;
-            }).join("")}
-          </div>
-        </div>
         <div class="game-kpis" data-kpis></div>
         <div class="chart-box">
           <div class="chart-head">
@@ -1272,8 +1242,6 @@ if (!games.length) {
       const minF = sg ? 0 : gs.min;
       const maxF = sg ? 0 : gs.max;
 
-      card.querySelectorAll(".sess-btn").forEach((b) => b.classList.toggle("on", Number(b.dataset.sidx) === sIdx));
-
       card.querySelector("[data-kpis]").innerHTML = sg ? `
         <div class="gkpi"><small>Uso Médio de GPU</small><b class="c-pri">${fmtBR(sm.gpu_busy_pct)}%</b><span>Aproveitamento gráfico</span></div>
         <div class="gkpi"><small>Uso Médio de CPU</small><b class="c-sec">${fmtBR(sm.cpu_avg_pct || 0)}%</b><span>Gargalo: ${esc(sm.bottleneck || "—")}</span></div>
@@ -1286,10 +1254,9 @@ if (!games.length) {
         <div class="gkpi"><small>Estabilidade</small><b>${sm.stutters || 0} stutters</b><span>Gargalo: ${esc(sm.bottleneck || "Equilibrado")}</span></div>
       `;
 
-      const lbl = s.label || `Sessão #${sIdx + 1}`;
       card.querySelector("[data-chart-title]").textContent = sg
-        ? `Uso de GPU e CPU — ${lbl}`
-        : `Linha do Tempo de FPS In-Game — ${lbl}`;
+        ? "Uso de GPU e CPU em partida"
+        : "Linha do Tempo de FPS In-Game";
       card.querySelector("[data-chart-legend]").innerHTML = sg
         ? `<span><i style="background:var(--pri)"></i>GPU %</span><span><i style="background:var(--sec)"></i>CPU %</span>`
         : `<span><i style="background:var(--pri)"></i>Média FPS</span><span><i style="background:var(--sec)"></i>1% Low</span>`;
@@ -1314,13 +1281,10 @@ if (!games.length) {
       `;
 
       card.dataset.copy = sg
-        ? `${g.name} (${lbl}): GPU ${fmtBR(sm.gpu_busy_pct)}% | CPU ${fmtBR(sm.cpu_avg_pct || 0)}% | VRAM ${fmtBR(sm.vram_max_gb || 0, 2)} GB`
-        : `${g.name} (${lbl}): ${fmtBR(avg)} FPS médio (mín ${fmtBR(minF)} / máx ${fmtBR(maxF)}) | 1% Low ${fmtBR(sm.low1_fps || 0)} | ${fmtBR(sm.avg_frametime_ms || 0, 2)} ms`;
+        ? `${g.name}: GPU ${fmtBR(sm.gpu_busy_pct)}% | CPU ${fmtBR(sm.cpu_avg_pct || 0)}% | VRAM ${fmtBR(sm.vram_max_gb || 0, 2)} GB`
+        : `${g.name}: ${fmtBR(avg)} FPS médio (mín ${fmtBR(minF)} / máx ${fmtBR(maxF)}) | 1% Low ${fmtBR(sm.low1_fps || 0)} | ${fmtBR(sm.avg_frametime_ms || 0, 2)} ms`;
     }
 
-    card.querySelectorAll(".sess-btn").forEach((btn) => {
-      btn.addEventListener("click", () => renderSession(Number(btn.dataset.sidx)));
-    });
     card.querySelector("[data-copy-btn]").addEventListener("click", () => {
       navigator.clipboard?.writeText(card.dataset.copy || "").catch(() => {});
       showToast(`Resumo copiado: ${g.name}`);

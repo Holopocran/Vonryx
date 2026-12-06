@@ -2616,6 +2616,11 @@ input:focus {
   color: #86efac;
   background: rgba(34, 197, 94, 0.12);
 }
+.tag.best {
+  border-color: rgba(var(--cyan-rgb), 0.5);
+  color: var(--cyan-tint);
+  background: rgba(var(--cyan-rgb), 0.14);
+}
 .chk-actions {
   display: flex;
   align-items: center;
@@ -2767,6 +2772,10 @@ input:focus {
   color: #86efac;
   background: rgba(34, 197, 94, 0.11);
 }
+.opt-preset-btn.best:not(.on):not(.saved) {
+  color: var(--cyan-tint);
+  background: rgba(var(--cyan-rgb), 0.1);
+}
 .opt-preset-btn.on {
   background: linear-gradient(135deg, var(--red), var(--red-deep-2));
   color: #fff;
@@ -2779,6 +2788,14 @@ input:focus {
 }
 .opt-preset-btn.on .opt-preset-chk {
   color: #dcfce7;
+}
+.opt-preset-star {
+  font-size: 10.5px;
+  line-height: 1;
+  color: var(--cyan);
+}
+.opt-preset-btn.on .opt-preset-star {
+  color: var(--cyan-tint);
 }
 .opt-actions-bar {
   display: flex;

@@ -40,6 +40,8 @@ export type GameOptimizationPlan = {
   has_backup: boolean;
   applied_preset: string | null;
   applied_at: string | null;
+  recommended_preset: "recommended" | "fps" | "quality" | string;
+  recommended_reason: string;
   telemetry_tips: string[];
 };
 export type GameOptimizeOutcome = {
