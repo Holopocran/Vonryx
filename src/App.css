@@ -311,6 +311,9 @@ aside nav {
   flex-direction: column;
   gap: 4px;
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 aside nav button {
@@ -449,6 +452,7 @@ aside nav button.on .nav-cnt {
 /* Main scroll area */
 main {
   overflow-y: auto;
+  overscroll-behavior: contain;
   min-height: 0;
   padding: 28px 34px 48px;
 }
@@ -895,6 +899,7 @@ h3 {
 .btn.icon-btn { width: 32px; height: 32px; padding: 0; font-family: var(--font-sans); }
 
 input[type="text"],
+input[type="password"],
 input:not([type]),
 .search,
 .label {
@@ -1175,6 +1180,78 @@ input:focus {
 .modal .field input {
   max-width: 100%;
   width: 100%;
+}
+.meta-modal {
+  max-width: 620px;
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.meta-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 290px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
+.meta-results::-webkit-scrollbar,
+.meta-modal::-webkit-scrollbar {
+  width: 6px;
+}
+.meta-results::-webkit-scrollbar-thumb,
+.meta-modal::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 99px;
+}
+.meta-cand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(var(--bg-void-rgb), 0.55);
+  transition: border-color 0.15s, background 0.15s;
+}
+.meta-cand:hover {
+  border-color: var(--line-hi);
+  background: rgba(var(--bg-panel-2-rgb), 0.72);
+}
+.meta-cand-cover {
+  flex: none;
+  width: 40px;
+  height: 58px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background-color: var(--bg-cover);
+  background-size: cover;
+  background-position: center;
+}
+.meta-cand-cover.fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mut);
+}
+.meta-cand-title {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 260px;
+}
+.meta-manual-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 4px;
 }
 
 .ginfo {

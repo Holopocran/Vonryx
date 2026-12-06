@@ -115,12 +115,45 @@ export type LiveTelemetry = {
   fallback_mode: boolean;
   history_ms: number[];
 };
+export type MetadataSourcesConfig = {
+  steam: boolean;
+  xbox: boolean;
+  gog: boolean;
+  cheapshark: boolean;
+  steamgriddb_key: string;
+  rawg_key: string;
+};
+export type MetadataCandidate = {
+  source: string;
+  title: string;
+  cover_url: string | null;
+  hero_url: string | null;
+  genres: string[];
+  developer: string | null;
+  release_year: string | null;
+};
+export type GameMetadataInput = {
+  cover_url: string | null;
+  hero_url: string | null;
+  genres: string[];
+  developer: string | null;
+  release_year: string | null;
+  source?: string | null;
+  manual?: boolean;
+};
+export type RefreshMetadataResult = {
+  updated: number;
+  total: number;
+  missing: number;
+  games: Game[];
+};
 export type Config = {
   auto_monitor: boolean;
   user_name: string;
   animations: boolean;
   theme?: ThemeId | string;
   overlay?: OverlayConfig;
+  metadata_sources?: MetadataSourcesConfig;
 };
 
 export type LaunchOutcome = {
@@ -160,6 +193,10 @@ export const api = {
   pickGameExe: () => invoke<string | null>("pick_game_exe"),
   addCustomGame: (name: string, path: string) => invoke<Game[]>("add_custom_game", { name, path }),
   removeCustomGame: (id: string) => invoke<Game[]>("remove_custom_game", { id }),
+  refreshMetadata: (force = false) => invoke<RefreshMetadataResult>("refresh_metadata", { force }),
+  searchGameMetadata: (query: string) => invoke<MetadataCandidate[]>("search_game_metadata", { query }),
+  applyGameMetadata: (gameId: string, meta: GameMetadataInput) =>
+    invoke<Game[]>("apply_game_metadata", { gameId, meta }),
   captureStatus: () => invoke<CaptureStatus>("capture_status"),
   startCapture: (gameId: string) => invoke<CaptureStatus>("start_capture", { gameId }),
   stopCapture: () => invoke<Session | null>("stop_capture"),

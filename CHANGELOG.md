@@ -5,14 +5,18 @@ Todas as mudanças relevantes de cada versão do **VONRYX**.
 ## [0.3.2] - 2026-12-06
 
 ### Novidades
+- **Fontes de metadados configuráveis e busca direta no app:** além da **Steam**, o VONRYX agora consulta automaticamente **Xbox / Microsoft Store**, **GOG Catalog** e **CheapShark** (cobrindo jogos como *Roblox*, *Asphalt Legends Unite*, Game Pass e títulos fora da Steam), com suporte opcional a **SteamGridDB** e **RAWG.io** em **Ajustes → Fontes de metadados** e botão **Baixar metadados** na página de cada jogo para escolher capa, banner, estúdio, ano e gêneros direto no app.
 - **Nova Página Personalizada (Showcase VONRYX):** redesenhada do zero com a identidade visual oficial do aplicativo — troca ao vivo entre **★ Roxo & Laranja** e **Vermelho & Ciano** com onda neon, partículas animadas, Score Ring, ficha de setup, saúde do sistema, gráficos interativos atualizados ao alternar sessões e placar filtrável.
 
 ### Correções
+- **Reabertura automática após atualização corrigida:** corrigida falha no hook pós-instalação do instalador que impedia o VONRYX de reabrir sozinho após aplicar uma atualização automática silenciosa (inclusive quando iniciado minimizado com o Windows).
 - **Overlay pelo atalho (`Alt+Shift+O`) captando FPS real em qualquer jogo:** ativar o overlay pelo atalho agora inicia automaticamente a medição real no jogo em primeiro plano (inclusive jogos fora da biblioteca, jogos UWP/Xbox e após troca de tela/Alt+Tab), sem cair na prévia simulada.
 - **Adicionar jogos manualmente corrigido:** corrigido o erro em que a tela escurecia sem exibir a janela de seleção ao clicar em **+ Adicionar**, além de melhorar a abertura do seletor de arquivos `.exe` do Windows.
 - **Atalho garantido no Menu Iniciar do Windows:** o instalador agora garante a criação do atalho `VONRYX` no Menu Iniciar tanto em instalações novas quanto após atualizações automáticas silenciosas.
 
 ### Melhorias
+- **Rolagem suave nos menus e na biblioteca de jogos:** adicionada rolagem inercial suave adaptada à taxa de atualização do monitor (60–240 Hz), respeitando a opção de animações em Ajustes.
+- **Campos de texto limpos:** removidos os textos de exemplo em marca d'água das caixas de diálogo e campos de formulário.
 - **Otimizador por Jogo & Otimizador do Windows focados em resultado:** interface mais limpa e direta em 1 clique, sem exibir detalhes técnicos internos nem caminhos de arquivos.
 - **Ajustes simplificados:** ferramentas de diagnóstico e pastas recolhidas em **Suporte**, e campo de nome personalizado com sugestão genérica.
 - **Atalho `ESC` no aplicativo:** fecha os detalhes do jogo e retorna rapidamente para a biblioteca.

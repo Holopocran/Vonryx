@@ -64,6 +64,35 @@ pub struct Session {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MetadataSourcesConfig {
+    #[serde(default = "default_true")]
+    pub steam: bool,
+    #[serde(default = "default_true")]
+    pub xbox: bool,
+    #[serde(default = "default_true")]
+    pub gog: bool,
+    #[serde(default = "default_true")]
+    pub cheapshark: bool,
+    #[serde(default)]
+    pub steamgriddb_key: String,
+    #[serde(default)]
+    pub rawg_key: String,
+}
+
+impl Default for MetadataSourcesConfig {
+    fn default() -> Self {
+        Self {
+            steam: true,
+            xbox: true,
+            gog: true,
+            cheapshark: true,
+            steamgriddb_key: String::new(),
+            rawg_key: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
     pub auto_monitor: bool,
     pub user_name: String,
@@ -74,6 +103,8 @@ pub struct Config {
     pub theme: String,
     #[serde(default)]
     pub overlay: OverlayConfig,
+    #[serde(default)]
+    pub metadata_sources: MetadataSourcesConfig,
 }
 
 impl Default for Config {
@@ -84,6 +115,7 @@ impl Default for Config {
             animations: true,
             theme: default_theme(),
             overlay: OverlayConfig::default(),
+            metadata_sources: MetadataSourcesConfig::default(),
         }
     }
 }

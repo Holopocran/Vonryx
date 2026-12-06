@@ -361,6 +361,77 @@ async fn add_custom_game(
     Ok(refreshed)
 }
 
+#[derive(serde::Serialize)]
+struct RefreshMetadataResult {
+    updated: usize,
+    total: usize,
+    missing: usize,
+    games: Vec<games::Game>,
+}
+
+#[tauri::command]
+async fn refresh_metadata(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    force: bool,
+) -> Result<RefreshMetadataResult, String> {
+    let shared = state.games.clone();
+    let app_c = app.clone();
+    blocking(move || {
+        let mut snapshot = {
+            let mut cur = shared.lock().unwrap();
+            if cur.is_empty() {
+                *cur = games::detect_all();
+            }
+            cur.clone()
+        };
+        let summary = metadata::enrich_with_options(&mut snapshot, force, |_| {
+            let mut cur = shared.lock().unwrap();
+            metadata::apply_cached(&mut cur);
+            let updated = cur.clone();
+            drop(cur);
+            let _ = app_c.emit("games-updated", updated);
+        });
+        let final_list = {
+            let mut cur = shared.lock().unwrap();
+            metadata::apply_cached(&mut cur);
+            cur.clone()
+        };
+        let _ = app_c.emit("games-updated", final_list.clone());
+        Ok(RefreshMetadataResult {
+            updated: summary.updated,
+            total: summary.total,
+            missing: summary.missing,
+            games: final_list,
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn search_game_metadata(query: String) -> Result<Vec<metadata::MetadataCandidate>, String> {
+    blocking(move || Ok(metadata::search_candidates(&query))).await
+}
+
+#[tauri::command]
+async fn apply_game_metadata(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    game_id: String,
+    meta: metadata::GameMetadata,
+) -> Result<Vec<games::Game>, String> {
+    let shared = state.games.clone();
+    let refreshed = blocking(move || {
+        metadata::save_manual_for_game(&game_id, meta)?;
+        let refreshed = games::detect_all();
+        *shared.lock().unwrap() = refreshed.clone();
+        Ok(refreshed)
+    })
+    .await?;
+    let _ = app.emit("games-updated", refreshed.clone());
+    Ok(refreshed)
+}
+
 #[tauri::command]
 async fn remove_custom_game(
     state: State<'_, AppState>,
@@ -704,15 +775,17 @@ fn show_main(app: &AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     logger::install_panic_hook();
-    let start_minimized = std::env::args().any(|a| a == "--minimized");
+    let reopened_after_update = updater::take_reopen_after_update();
+    let start_minimized = std::env::args().any(|a| a == "--minimized") && !reopened_after_update;
     logger::info(
         "BOOT",
         format!(
-            "iniciando VONRYX {} (semver={}, elevado={}, minimized={})",
+            "iniciando VONRYX {} (semver={}, elevado={}, minimized={}, post_update={})",
             format_internal_build(env!("CARGO_PKG_VERSION")),
             env!("CARGO_PKG_VERSION"),
             capture::elevated(),
-            start_minimized
+            start_minimized,
+            reopened_after_update
         ),
     );
     // Evita processo preso no Gerenciador de Tarefas (colisão do WebView2) quando já existe instância rodando
@@ -883,6 +956,9 @@ pub fn run() {
             pick_game_exe,
             add_custom_game,
             remove_custom_game,
+            refresh_metadata,
+            search_game_metadata,
+            apply_game_metadata,
             capture_status,
             start_capture,
             stop_capture,

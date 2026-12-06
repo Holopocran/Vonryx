@@ -12,12 +12,23 @@ use crate::{capture, logger, store};
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 /// Intervalo mínimo entre checagens automáticas em segundo plano (6 horas).
 const AUTO_CHECK_COOLDOWN_SECS: i64 = 6 * 60 * 60;
 const LAST_CHECK_FILE: &str = "last_update_check.txt";
+const REOPEN_MARKER_FILE: &str = "reopen_after_update";
+
+/// Consome o marcador de reabertura pós-atualização (garante que o app abra visível mesmo se antes estava em `--minimized`).
+pub fn take_reopen_after_update() -> bool {
+    let p = store::root().join(REOPEN_MARKER_FILE);
+    if p.exists() {
+        let _ = std::fs::remove_file(&p);
+        return true;
+    }
+    false
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct UpdateStatus {
@@ -318,8 +329,19 @@ impl UpdaterManager {
         // Encerra qualquer captura PresentMon limpa antes do instalador substituir os binários
         capture::shutdown(cap);
 
+        // Se a janela principal estava aberta, garante que o app reabra visível após o instalador reiniciar
+        let main_visible = app
+            .get_webview_window("main")
+            .and_then(|w| w.is_visible().ok())
+            .unwrap_or(true);
+        if main_visible {
+            let _ = std::fs::write(store::root().join(REOPEN_MARKER_FILE), b"1");
+        }
+        logger::info("UPDATER", format!("iniciando instalacao da versao {} (main_visible={main_visible})", pending.0.version));
+
         let (update, bytes) = pending;
         if let Err(e) = update.install(bytes) {
+            let _ = std::fs::remove_file(store::root().join(REOPEN_MARKER_FILE));
             let msg = format!("Falha ao instalar atualização: {e}");
             let mut g = self.inner.lock().unwrap();
             g.status.state = "error".to_string();

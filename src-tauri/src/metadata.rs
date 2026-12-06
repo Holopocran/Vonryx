@@ -1,24 +1,53 @@
-//! Busca e cacheia metadados dos jogos (capa, gênero, desenvolvedora, ano) via APIs públicas da Steam e GOG.
+//! Busca e cacheia metadados dos jogos (capa, banner, gênero, desenvolvedora, ano)
+//! a partir de múltiplas fontes configuráveis no app:
+//! - Gratuitas integradas: Steam Store, Xbox / Microsoft Store, GOG Catalog e CheapShark.
+//! - Opcionais (com chave gratuita do usuário em Ajustes): SteamGridDB e RAWG.io.
+//!
 //! Usa WinHTTP nativo do Windows (zero dependências extras, respeita proxy/TLS do sistema).
 
 use crate::games::Game;
-use crate::store;
+use crate::logger;
+use crate::store::{self, MetadataSourcesConfig};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 
-const CACHE_SCHEMA: u8 = 2;
+const CACHE_SCHEMA: u8 = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct GameMetadata {
     pub cover_url: Option<String>,
     #[serde(default)]
     pub hero_url: Option<String>,
+    #[serde(default)]
     pub genres: Vec<String>,
     pub developer: Option<String>,
     pub release_year: Option<String>,
     #[serde(default)]
     pub schema_v: u8,
+    #[serde(default)]
+    pub source: Option<String>,
+    /// True quando escolhido/editado manualmente pelo usuário (protegido contra sobrescrita automática).
+    #[serde(default)]
+    pub manual: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MetadataCandidate {
+    pub source: String,
+    pub title: String,
+    pub cover_url: Option<String>,
+    pub hero_url: Option<String>,
+    pub genres: Vec<String>,
+    pub developer: Option<String>,
+    pub release_year: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RefreshSummary {
+    pub updated: usize,
+    pub total: usize,
+    pub missing: usize,
 }
 
 /// Enriquece uma lista de jogos aplicando o cache local imediatamente.
@@ -31,30 +60,111 @@ pub fn apply_cached(games: &mut [Game]) {
     }
 }
 
-/// Busca online apenas os jogos que ainda não estão no cache (ou em esquema antigo) e salva o cache atualizado.
-/// Chama `on_step` a cada jogo atualizado para a interface preencher capas/gêneros ao vivo.
+/// Busca online apenas os jogos que ainda não estão no cache (ou em esquema antigo / sem capa)
+/// e salva o cache atualizado. Chama `on_step` a cada jogo atualizado.
 pub fn enrich_missing<F: Fn(&[Game])>(games: &mut [Game], on_step: F) -> bool {
+    enrich_with_options(games, false, on_step).updated > 0
+}
+
+/// Busca online metadados faltantes (ou de toda a biblioteca se `force = true`),
+/// respeitando entradas escolhidas manualmente pelo usuário (`manual = true`).
+pub fn enrich_with_options<F: Fn(&[Game])>(games: &mut [Game], force: bool, on_step: F) -> RefreshSummary {
+    let cfg = store::load_config().metadata_sources;
     let mut cache = store::load_metadata_cache();
-    let mut changed = false;
+    let mut updated = 0usize;
 
     for i in 0..games.len() {
         let id = games[i].id.clone();
         if let Some(m) = cache.get(&id) {
-            if m.schema_v >= CACHE_SCHEMA {
+            if m.manual {
+                merge(&mut games[i], m);
+                continue;
+            }
+            if !force && m.schema_v >= CACHE_SCHEMA && m.cover_url.as_deref().is_some_and(|c| !c.is_empty()) {
                 merge(&mut games[i], m);
                 continue;
             }
         }
-        if let Some(mut meta) = fetch_for_game(&games[i]) {
+        if let Some(mut meta) = fetch_for_game(&games[i], &cfg) {
             meta.schema_v = CACHE_SCHEMA;
+            meta.manual = false;
             merge(&mut games[i], &meta);
             cache.insert(id, meta);
-            changed = true;
+            updated += 1;
             let _ = store::save_metadata_cache(&cache);
             on_step(games);
         }
     }
-    changed
+
+    let missing = games
+        .iter()
+        .filter(|g| g.cover_url.as_deref().is_none_or(|c| c.is_empty()))
+        .count();
+
+    RefreshSummary {
+        updated,
+        total: games.len(),
+        missing,
+    }
+}
+
+/// Salva metadados escolhidos ou editados manualmente para um jogo específico.
+pub fn save_manual_for_game(game_id: &str, mut meta: GameMetadata) -> Result<(), String> {
+    let mut cache = store::load_metadata_cache();
+    meta.cover_url = meta.cover_url.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    meta.hero_url = meta.hero_url.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    meta.developer = meta.developer.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    meta.release_year = meta.release_year.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    meta.genres = meta
+        .genres
+        .into_iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .take(4)
+        .collect();
+    meta.schema_v = CACHE_SCHEMA;
+    meta.manual = true;
+    cache.insert(game_id.to_string(), meta);
+    store::save_metadata_cache(&cache)
+}
+
+/// Busca candidatos em todas as fontes ativas para escolha interativa direto no app.
+pub fn search_candidates(query: &str) -> Vec<MetadataCandidate> {
+    let cleaned = clean_query(query);
+    if cleaned.len() < 2 {
+        return Vec::new();
+    }
+    let cfg = store::load_config().metadata_sources;
+    let mut out: Vec<MetadataCandidate> = Vec::new();
+
+    if cfg.steam {
+        out.extend(search_steam_candidates(&cleaned, 4));
+    }
+    if cfg.xbox {
+        out.extend(search_xbox_candidates(&cleaned, 4));
+    }
+    if cfg.gog {
+        out.extend(search_gog_candidates(&cleaned, 3));
+    }
+    if !cfg.steamgriddb_key.trim().is_empty() {
+        out.extend(search_steamgriddb_candidates(&cleaned, cfg.steamgriddb_key.trim(), 3));
+    }
+    if !cfg.rawg_key.trim().is_empty() {
+        out.extend(search_rawg_candidates(&cleaned, cfg.rawg_key.trim(), 3));
+    }
+
+    let q_tokens = tokenize(&cleaned);
+    out.sort_by(|a, b| {
+        let sa = match_score(&q_tokens, &tokenize(&a.title)) + if a.cover_url.is_some() { 0.15 } else { 0.0 };
+        let sb = match_score(&q_tokens, &tokenize(&b.title)) + if b.cover_url.is_some() { 0.15 } else { 0.0 };
+        sb.total_cmp(&sa)
+    });
+
+    // Deduplica entradas idênticas da mesma fonte
+    let mut seen = HashSet::new();
+    out.retain(|c| seen.insert(format!("{}:{}", c.source, c.title.to_lowercase())));
+    out.truncate(12);
+    out
 }
 
 fn merge(g: &mut Game, m: &GameMetadata) {
@@ -68,32 +178,137 @@ fn merge(g: &mut Game, m: &GameMetadata) {
             g.hero_url = Some(h.clone());
         }
     }
-    if g.genres.is_empty() {
-        g.genres = m.genres.clone();
+    if m.manual || g.genres.is_empty() {
+        if !m.genres.is_empty() || m.manual {
+            g.genres = m.genres.clone();
+        }
     }
-    if g.developer.is_none() {
-        g.developer = m.developer.clone();
+    if m.manual || g.developer.is_none() {
+        if m.developer.is_some() || m.manual {
+            g.developer = m.developer.clone();
+        }
     }
-    if g.release_year.is_none() {
-        g.release_year = m.release_year.clone();
+    if m.manual || g.release_year.is_none() {
+        if m.release_year.is_some() || m.manual {
+            g.release_year = m.release_year.clone();
+        }
     }
 }
 
-fn fetch_for_game(g: &Game) -> Option<GameMetadata> {
-    if let Some(appid) = g.id.strip_prefix("steam:") {
-        return fetch_steam_details(appid);
+fn fill_missing_fields(mut base: GameMetadata, extra: GameMetadata) -> GameMetadata {
+    if base.cover_url.as_deref().is_none_or(|s| s.is_empty()) {
+        base.cover_url = extra.cover_url;
     }
-    if let Some(gog_id) = g.id.strip_prefix("gog:") {
-        if let Some(m) = fetch_gog_details(gog_id) {
-            return Some(m);
+    if base.hero_url.as_deref().is_none_or(|s| s.is_empty()) {
+        base.hero_url = extra.hero_url;
+    }
+    if base.genres.is_empty() {
+        base.genres = extra.genres;
+    }
+    if base.developer.is_none() {
+        base.developer = extra.developer;
+    }
+    if base.release_year.is_none() {
+        base.release_year = extra.release_year;
+    }
+    base
+}
+
+fn has_complete_art(m: &GameMetadata) -> bool {
+    m.cover_url.as_deref().is_some_and(|s| !s.is_empty())
+        && m.hero_url.as_deref().is_some_and(|s| !s.is_empty())
+        && m.developer.is_some()
+}
+
+fn fetch_for_game(g: &Game, cfg: &MetadataSourcesConfig) -> Option<GameMetadata> {
+    let mut best: Option<GameMetadata> = None;
+
+    let absorb = |cur: &mut Option<GameMetadata>, next: Option<GameMetadata>| {
+        if let Some(n) = next {
+            *cur = Some(match cur.take() {
+                Some(b) => fill_missing_fields(b, n),
+                None => n,
+            });
+        }
+    };
+
+    // 1. Fontes diretas pelo ID nativo do launcher
+    if cfg.steam {
+        if let Some(appid) = g.id.strip_prefix("steam:") {
+            absorb(&mut best, fetch_steam_details(appid));
         }
     }
-    // Ubisoft, EA, Epic, Battle.net e jogos manuais: busca na Steam Store com verificação de similaridade
-    if let Some(appid) = search_steam_appid(&g.name) {
-        return fetch_steam_details(&appid);
+    if cfg.gog {
+        if let Some(gog_id) = g.id.strip_prefix("gog:") {
+            absorb(&mut best, fetch_gog_details(gog_id));
+        }
     }
-    None
+    if cfg.xbox && g.id.starts_with("xbox:") {
+        absorb(&mut best, search_xbox_best(&g.name));
+    }
+
+    if best.as_ref().is_some_and(has_complete_art) {
+        return best;
+    }
+
+    // 2. Busca por nome em todas as fontes gratuitas habilitadas
+    if cfg.steam && !g.id.starts_with("steam:") {
+        if let Some(appid) = search_steam_appid(&g.name) {
+            absorb(&mut best, fetch_steam_details(&appid));
+        }
+    }
+    if best.as_ref().is_some_and(has_complete_art) {
+        return best;
+    }
+
+    if cfg.xbox && !g.id.starts_with("xbox:") {
+        absorb(&mut best, search_xbox_best(&g.name));
+    }
+    if best.as_ref().is_some_and(has_complete_art) {
+        return best;
+    }
+
+    if cfg.gog && !g.id.starts_with("gog:") {
+        absorb(&mut best, search_gog_best(&g.name));
+    }
+    if best.as_ref().is_some_and(has_complete_art) {
+        return best;
+    }
+
+    if cfg.cheapshark && best.as_ref().is_none_or(|m| m.cover_url.is_none()) {
+        absorb(&mut best, search_cheapshark_best(&g.name, cfg.steam));
+    }
+    if best.as_ref().is_some_and(has_complete_art) {
+        return best;
+    }
+
+    // 3. Fontes opcionais configuradas pelo usuário (chaves gratuitas)
+    let sgdb_key = cfg.steamgriddb_key.trim();
+    if !sgdb_key.is_empty() && best.as_ref().is_none_or(|m| m.cover_url.is_none() || m.hero_url.is_none()) {
+        absorb(&mut best, search_steamgriddb_best(&g.name, sgdb_key));
+    }
+
+    let rawg_key = cfg.rawg_key.trim();
+    if !rawg_key.is_empty() && best.as_ref().is_none_or(|m| !has_complete_art(m)) {
+        absorb(&mut best, search_rawg_best(&g.name, rawg_key));
+    }
+
+    if let Some(ref m) = best {
+        logger::info(
+            "METADATA",
+            format!(
+                "encontrado {} via {} (capa={}, dev={})",
+                g.name,
+                m.source.as_deref().unwrap_or("?"),
+                m.cover_url.is_some(),
+                m.developer.as_deref().unwrap_or("-")
+            ),
+        );
+    }
+    best
 }
+
+// ---------- Steam Store ----------
 
 /// Busca os assets oficiais com hash da Steam (capa vertical 600x900 real + banner hero) — essencial para jogos 2024–2026+ como BF6.
 fn fetch_steam_assets(appid: &str) -> (Option<String>, Option<String>) {
@@ -175,21 +390,351 @@ fn fetch_steam_details(appid: &str) -> Option<GameMetadata> {
         developer,
         release_year,
         schema_v: CACHE_SCHEMA,
+        source: Some("Steam".into()),
+        manual: false,
     })
 }
+
+fn query_variants(name: &str) -> Vec<String> {
+    let cleaned = clean_query(name);
+    if cleaned.len() < 2 {
+        return Vec::new();
+    }
+    let mut variants = vec![cleaned.clone()];
+    if let Some((left, _)) = cleaned.split_once(':') {
+        let l = left.trim();
+        if l.len() >= 4 && !variants.iter().any(|v| v.eq_ignore_ascii_case(l)) {
+            variants.push(l.to_string());
+        }
+    }
+    let words: Vec<&str> = cleaned.split_whitespace().collect();
+    if words.len() >= 3 {
+        let shorter = words[..words.len() - 1].join(" ");
+        if shorter.len() >= 4 && !variants.iter().any(|v| v.eq_ignore_ascii_case(&shorter)) {
+            variants.push(shorter);
+        }
+    }
+    variants
+}
+
+fn is_dlc_or_pack(cand_low: &str) -> bool {
+    cand_low.contains("soundtrack")
+        || cand_low.contains("season pass")
+        || cand_low.contains("deluxe pack")
+        || cand_low.contains("shortcut")
+        || cand_low.contains("pacote ")
+        || cand_low.contains("conjunto ")
+        || cand_low.contains("bundle")
+        || cand_low.contains("add-on")
+        || cand_low.contains("starter pack")
+        || cand_low.contains("pro pack")
+        || cand_low.contains("coin")
+        || cand_low.contains("robux")
+        || cand_low.contains("redkit")
+}
+
+fn search_steam_appid(name: &str) -> Option<String> {
+    let full_tokens = tokenize(&clean_query(name));
+    let mut best: Option<(f64, String)> = None;
+
+    for term in query_variants(name) {
+        let path = format!("/api/storesearch/?term={}&l=portuguese&cc=BR", url_encode(&term));
+        let Some(body) = https_get("store.steampowered.com", &path) else { continue };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) else { continue };
+        let Some(items) = v["items"].as_array() else { continue };
+
+        let t_tokens = tokenize(&term);
+        for item in items {
+            if item["type"].as_str() != Some("app") {
+                continue;
+            }
+            let Some(id) = item["id"].as_u64() else { continue };
+            let Some(cand) = item["name"].as_str() else { continue };
+            let cand_low = cand.to_lowercase();
+            if is_dlc_or_pack(&cand_low) {
+                continue;
+            }
+            let cand_tokens = tokenize(cand);
+            let score = match_score(&full_tokens, &cand_tokens).max(match_score(&t_tokens, &cand_tokens) * 0.92);
+            if score >= 0.65 && best.as_ref().is_none_or(|b| score > b.0) {
+                best = Some((score, id.to_string()));
+            }
+        }
+        if best.as_ref().is_some_and(|b| b.0 >= 0.8) {
+            break;
+        }
+    }
+    best.map(|(_, id)| id)
+}
+
+fn search_steam_candidates(query: &str, limit: usize) -> Vec<MetadataCandidate> {
+    let path = format!("/api/storesearch/?term={}&l=portuguese&cc=BR", url_encode(query));
+    let Some(body) = https_get("store.steampowered.com", &path) else {
+        return Vec::new();
+    };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) else {
+        return Vec::new();
+    };
+    let Some(items) = v["items"].as_array() else {
+        return Vec::new();
+    };
+
+    let mut out = Vec::new();
+    for item in items {
+        if out.len() >= limit {
+            break;
+        }
+        if item["type"].as_str() != Some("app") {
+            continue;
+        }
+        let Some(id) = item["id"].as_u64() else { continue };
+        let Some(name) = item["name"].as_str() else { continue };
+        if is_dlc_or_pack(&name.to_lowercase()) {
+            continue;
+        }
+        let appid = id.to_string();
+        if let Some(m) = fetch_steam_details(&appid) {
+            out.push(MetadataCandidate {
+                source: "Steam".into(),
+                title: name.trim().to_string(),
+                cover_url: m.cover_url,
+                hero_url: m.hero_url,
+                genres: m.genres,
+                developer: m.developer,
+                release_year: m.release_year,
+            });
+        }
+    }
+    out
+}
+
+// ---------- Xbox / Microsoft Store (DisplayCatalog — sem API key) ----------
+
+fn norm_https(u: &str) -> String {
+    let s = u.trim();
+    if s.starts_with("//") {
+        format!("https:{s}")
+    } else {
+        s.to_string()
+    }
+}
+
+fn translate_xbox_category(cat: &str) -> Option<String> {
+    let low = cat.trim().to_lowercase();
+    let mapped = match low.as_str() {
+        "" | "other" | "outros" | "games" => return None,
+        "action & adventure" => "Ação e Aventura",
+        "action" => "Ação",
+        "adventure" => "Aventura",
+        "shooter" => "Tiro",
+        "racing & flying" => "Corrida",
+        "role playing" => "RPG",
+        "simulation" => "Simulação",
+        "strategy" => "Estratégia",
+        "sports" => "Esportes",
+        "fighting" => "Luta",
+        "family & kids" => "Família",
+        "platformer" => "Plataforma",
+        "puzzle & trivia" => "Puzzle",
+        "card & board" => "Cartas e Tabuleiro",
+        "classics" => "Clássicos",
+        "multiplayer online battle arena" => "MOBA",
+        _ => return Some(cat.trim().to_string()),
+    };
+    Some(mapped.to_string())
+}
+
+fn clean_xbox_title(title: &str) -> String {
+    let mut s = title.trim().to_string();
+    for suffix in [" - Xbox", " for Windows", " (Windows)", " (PC)", " PC"] {
+        if s.to_lowercase().ends_with(&suffix.to_lowercase()) && s.len() > suffix.len() + 2 {
+            s.truncate(s.len() - suffix.len());
+        }
+    }
+    s.trim().to_string()
+}
+
+fn search_xbox_ids(name: &str) -> Vec<(String, String, f64)> {
+    let full_tokens = tokenize(&clean_query(name));
+    let mut found: Vec<(String, String, f64)> = Vec::new();
+    let mut seen = HashSet::new();
+
+    for term in query_variants(name) {
+        let path = format!(
+            "/v7.0/productFamilies/autosuggest?market=BR&languages=pt-BR,en-US&query={}&productFamilyNames=Games",
+            url_encode(&term)
+        );
+        let Some(body) = https_get("displaycatalog.mp.microsoft.com", &path) else {
+            continue;
+        };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) else {
+            continue;
+        };
+        let Some(results) = v["Results"].as_array() else { continue };
+        let t_tokens = tokenize(&term);
+
+        for group in results {
+            let Some(prods) = group["Products"].as_array() else { continue };
+            for p in prods {
+                if p["Type"].as_str().is_some_and(|t| !t.eq_ignore_ascii_case("Game")) {
+                    continue;
+                }
+                let Some(pid) = p["ProductId"].as_str() else { continue };
+                let Some(raw_title) = p["Title"].as_str() else { continue };
+                if !seen.insert(pid.to_string()) {
+                    continue;
+                }
+                let title = clean_xbox_title(raw_title);
+                if is_dlc_or_pack(&title.to_lowercase()) {
+                    continue;
+                }
+                let cand_tokens = tokenize(&title);
+                let score = match_score(&full_tokens, &cand_tokens).max(match_score(&t_tokens, &cand_tokens) * 0.92);
+                found.push((pid.to_string(), title, score));
+            }
+        }
+        if found.iter().any(|x| x.2 >= 0.85) {
+            break;
+        }
+    }
+    found.sort_by(|a, b| b.2.total_cmp(&a.2));
+    found
+}
+
+fn fetch_xbox_details(product_id: &str) -> Option<(String, GameMetadata)> {
+    let path = format!("/v7.0/products?bigIds={product_id}&market=BR&languages=pt-BR,en-US");
+    let body = https_get("displaycatalog.mp.microsoft.com", &path)?;
+    let v: serde_json::Value = serde_json::from_str(&body).ok()?;
+    let prod = v["Products"].as_array()?.first()?;
+    let lp = prod["LocalizedProperties"].as_array()?.first()?;
+
+    let title = lp["ProductTitle"]
+        .as_str()
+        .map(clean_xbox_title)
+        .unwrap_or_default();
+
+    let images = lp["Images"].as_array();
+    let pick_image = |purposes: &[&str]| -> Option<String> {
+        let arr = images?;
+        for &purp in purposes {
+            let best = arr
+                .iter()
+                .filter(|im| im["ImagePurpose"].as_str().is_some_and(|p| p.eq_ignore_ascii_case(purp)))
+                .max_by_key(|im| im["Width"].as_u64().unwrap_or(0) * im["Height"].as_u64().unwrap_or(0));
+            if let Some(uri) = best.and_then(|im| im["Uri"].as_str()).filter(|u| !u.is_empty()) {
+                return Some(norm_https(uri));
+            }
+        }
+        None
+    };
+
+    let cover_url = pick_image(&["Poster", "BrandedKeyArt", "BoxArt"]);
+    let hero_url = pick_image(&["SuperHeroArt", "TitledHeroArt", "Hero", "Screenshot"]);
+
+    let raw_dev = lp["DeveloperName"].as_str().unwrap_or("").trim();
+    let raw_pub = lp["PublisherName"].as_str().unwrap_or("").trim();
+    let dev_looks_bad = raw_dev.is_empty()
+        || raw_dev.eq_ignore_ascii_case(&title)
+        || raw_dev.to_lowercase().contains("- xbox");
+    let developer = if !dev_looks_bad {
+        Some(raw_dev.to_string())
+    } else if !raw_pub.is_empty() {
+        Some(raw_pub.to_string())
+    } else {
+        None
+    };
+
+    let mut genres: Vec<String> = Vec::new();
+    let mut push_cat = |c: &str| {
+        if let Some(tr) = translate_xbox_category(c) {
+            if !genres.iter().any(|g| g.eq_ignore_ascii_case(&tr)) && genres.len() < 3 {
+                genres.push(tr);
+            }
+        }
+    };
+    if let Some(cat) = prod["Properties"]["Category"].as_str() {
+        push_cat(cat);
+    }
+    if let Some(cats) = prod["Properties"]["Categories"].as_array() {
+        for c in cats {
+            if let Some(s) = c.as_str() {
+                push_cat(s);
+            }
+        }
+    }
+
+    let release_year = prod["MarketProperties"]
+        .as_array()
+        .and_then(|a| a.first())
+        .and_then(|mp| mp["OriginalReleaseDate"].as_str())
+        .and_then(extract_year);
+
+    if cover_url.is_none() && developer.is_none() && genres.is_empty() {
+        return None;
+    }
+
+    Some((
+        title,
+        GameMetadata {
+            cover_url,
+            hero_url,
+            genres,
+            developer,
+            release_year,
+            schema_v: CACHE_SCHEMA,
+            source: Some("Xbox / Microsoft Store".into()),
+            manual: false,
+        },
+    ))
+}
+
+fn search_xbox_best(name: &str) -> Option<GameMetadata> {
+    let ids = search_xbox_ids(name);
+    for (pid, _, score) in ids.into_iter().take(3) {
+        if score < 0.65 {
+            break;
+        }
+        if let Some((_, m)) = fetch_xbox_details(&pid) {
+            if m.cover_url.is_some() {
+                return Some(m);
+            }
+        }
+    }
+    None
+}
+
+fn search_xbox_candidates(query: &str, limit: usize) -> Vec<MetadataCandidate> {
+    let ids = search_xbox_ids(query);
+    let mut out = Vec::new();
+    for (pid, fallback_title, _) in ids.into_iter().take(limit) {
+        if let Some((title, m)) = fetch_xbox_details(&pid) {
+            out.push(MetadataCandidate {
+                source: "Xbox".into(),
+                title: if title.is_empty() { fallback_title } else { title },
+                cover_url: m.cover_url,
+                hero_url: m.hero_url,
+                genres: m.genres,
+                developer: m.developer,
+                release_year: m.release_year,
+            });
+        }
+    }
+    out
+}
+
+// ---------- GOG (detalhe por ID + busca por nome no catálogo) ----------
 
 fn fetch_gog_details(gog_id: &str) -> Option<GameMetadata> {
     let body = https_get("api.gog.com", &format!("/v2/games/{gog_id}"))?;
     let v: serde_json::Value = serde_json::from_str(&body).ok()?;
-    let norm = |u: &str| if u.starts_with("//") { format!("https:{u}") } else { u.to_string() };
     let cover_url = v["_links"]["boxArtImage"]["href"]
         .as_str()
         .or_else(|| v["_links"]["icon"]["href"].as_str())
-        .map(norm);
+        .map(norm_https);
     let hero_url = v["_links"]["backgroundImage"]["href"]
         .as_str()
         .or_else(|| v["_links"]["galaxyBackgroundImage"]["href"].as_str())
-        .map(norm);
+        .map(norm_https);
     let developer = v["_embedded"]["developers"]
         .as_array()
         .and_then(|a| a.first())
@@ -218,49 +763,361 @@ fn fetch_gog_details(gog_id: &str) -> Option<GameMetadata> {
         developer,
         release_year,
         schema_v: CACHE_SCHEMA,
+        source: Some("GOG".into()),
+        manual: false,
     })
 }
 
-fn search_steam_appid(name: &str) -> Option<String> {
+fn parse_gog_catalog_product(p: &serde_json::Value) -> Option<(String, GameMetadata)> {
+    let title = p["title"].as_str()?.trim().to_string();
+    let cover_url = p["coverVertical"]
+        .as_str()
+        .or_else(|| p["coverHorizontal"].as_str())
+        .filter(|s| !s.is_empty())
+        .map(norm_https);
+    let hero_url = p["galaxyBackgroundImage"]
+        .as_str()
+        .or_else(|| p["coverHorizontal"].as_str())
+        .filter(|s| !s.is_empty())
+        .map(norm_https);
+    let developer = p["developers"]
+        .as_array()
+        .and_then(|a| a.first())
+        .and_then(|d| d.as_str())
+        .map(String::from);
+    let genres: Vec<String> = p["genres"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|x| x["name"].as_str().map(String::from))
+                .take(3)
+                .collect()
+        })
+        .unwrap_or_default();
+    let release_year = p["releaseDate"]
+        .as_str()
+        .or_else(|| p["storeReleaseDate"].as_str())
+        .and_then(extract_year);
+
+    Some((
+        title,
+        GameMetadata {
+            cover_url,
+            hero_url,
+            genres,
+            developer,
+            release_year,
+            schema_v: CACHE_SCHEMA,
+            source: Some("GOG".into()),
+            manual: false,
+        },
+    ))
+}
+
+fn search_gog_best(name: &str) -> Option<GameMetadata> {
+    let full_tokens = tokenize(&clean_query(name));
+    let mut best: Option<(f64, GameMetadata)> = None;
+    for term in query_variants(name) {
+        let path = format!("/v1/catalog?limit=8&query=like%3A{}&productType=in%3Agame", url_encode(&term));
+        let Some(body) = https_get("catalog.gog.com", &path) else { continue };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) else { continue };
+        let Some(products) = v["products"].as_array() else { continue };
+        for p in products {
+            let Some((title, m)) = parse_gog_catalog_product(p) else { continue };
+            if is_dlc_or_pack(&title.to_lowercase()) {
+                continue;
+            }
+            let score = match_score(&full_tokens, &tokenize(&title));
+            if score >= 0.7 && best.as_ref().is_none_or(|b| score > b.0) {
+                best = Some((score, m));
+            }
+        }
+        if best.is_some() {
+            break;
+        }
+    }
+    best.map(|(_, m)| m)
+}
+
+fn search_gog_candidates(query: &str, limit: usize) -> Vec<MetadataCandidate> {
+    let path = format!("/v1/catalog?limit=8&query=like%3A{}&productType=in%3Agame", url_encode(query));
+    let Some(body) = https_get("catalog.gog.com", &path) else {
+        return Vec::new();
+    };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) else {
+        return Vec::new();
+    };
+    let Some(products) = v["products"].as_array() else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for p in products {
+        if out.len() >= limit {
+            break;
+        }
+        let Some((title, m)) = parse_gog_catalog_product(p) else { continue };
+        if is_dlc_or_pack(&title.to_lowercase()) {
+            continue;
+        }
+        out.push(MetadataCandidate {
+            source: "GOG".into(),
+            title,
+            cover_url: m.cover_url,
+            hero_url: m.hero_url,
+            genres: m.genres,
+            developer: m.developer,
+            release_year: m.release_year,
+        });
+    }
+    out
+}
+
+// ---------- CheapShark (ponte cross-store gratuita) ----------
+
+fn search_cheapshark_best(name: &str, allow_steam: bool) -> Option<GameMetadata> {
     let cleaned = clean_query(name);
     if cleaned.len() < 2 {
         return None;
     }
-    let path = format!(
-        "/api/storesearch/?term={}&l=portuguese&cc=BR",
-        url_encode(&cleaned)
-    );
-    let body = https_get("store.steampowered.com", &path)?;
-    let v: serde_json::Value = serde_json::from_str(&body).ok()?;
-    let items = v["items"].as_array()?;
-
+    let path = format!("/api/1.0/games?title={}&limit=6", url_encode(&cleaned));
+    let body = https_get("www.cheapshark.com", &path)?;
+    let arr = serde_json::from_str::<serde_json::Value>(&body).ok()?.as_array()?.clone();
     let q_tokens = tokenize(&cleaned);
-    let mut best: Option<(f64, String)> = None;
 
-    for item in items {
-        if item["type"].as_str() != Some("app") {
+    let mut best: Option<(f64, Option<String>, Option<String>)> = None;
+    for item in arr {
+        let Some(title) = item["external"].as_str() else { continue };
+        if is_dlc_or_pack(&title.to_lowercase()) {
             continue;
         }
-        let Some(id) = item["id"].as_u64() else { continue };
-        let Some(cand) = item["name"].as_str() else { continue };
-        let cand_low = cand.to_lowercase();
-        // Evita DLCs, trilhas sonoras e pacotes cosméticos
-        if cand_low.contains("soundtrack")
-            || cand_low.contains("season pass")
-            || cand_low.contains("deluxe pack")
-            || cand_low.contains("shortcut")
-            || cand_low.contains("pacote ")
-            || cand_low.contains("conjunto ")
-        {
-            continue;
-        }
-        let score = similarity(&q_tokens, &tokenize(cand));
-        if score >= 0.65 && best.as_ref().is_none_or(|b| score > b.0) {
-            best = Some((score, id.to_string()));
+        let score = match_score(&q_tokens, &tokenize(title));
+        if score >= 0.7 && best.as_ref().is_none_or(|b| score > b.0) {
+            let steam_id = item["steamAppID"].as_str().filter(|s| !s.is_empty()).map(String::from);
+            let thumb = item["thumb"].as_str().filter(|s| s.starts_with("https://")).map(String::from);
+            best = Some((score, steam_id, thumb));
         }
     }
-    best.map(|(_, id)| id)
+    let (_, steam_id, thumb) = best?;
+    if allow_steam {
+        if let Some(appid) = steam_id {
+            if let Some(m) = fetch_steam_details(&appid) {
+                return Some(m);
+            }
+        }
+    }
+    thumb.map(|t| GameMetadata {
+        cover_url: Some(t.clone()),
+        hero_url: Some(t),
+        genres: Vec::new(),
+        developer: None,
+        release_year: None,
+        schema_v: CACHE_SCHEMA,
+        source: Some("CheapShark".into()),
+        manual: false,
+    })
 }
+
+// ---------- SteamGridDB (opcional com chave gratuita do usuário) ----------
+
+fn fetch_steamgriddb_art(game_id: u64, api_key: &str) -> (Option<String>, Option<String>) {
+    let auth = format!("Authorization: Bearer {api_key}\r\n");
+    let cover = https_get_auth(
+        "www.steamgriddb.com",
+        &format!("/api/v2/grids/game/{game_id}?dimensions=600x900&limit=1"),
+        &auth,
+    )
+    .and_then(|b| serde_json::from_str::<serde_json::Value>(&b).ok())
+    .and_then(|v| v["data"].as_array()?.first()?.get("url")?.as_str().map(String::from));
+
+    let hero = https_get_auth(
+        "www.steamgriddb.com",
+        &format!("/api/v2/heroes/game/{game_id}?limit=1"),
+        &auth,
+    )
+    .and_then(|b| serde_json::from_str::<serde_json::Value>(&b).ok())
+    .and_then(|v| v["data"].as_array()?.first()?.get("url")?.as_str().map(String::from));
+
+    (cover, hero)
+}
+
+fn epoch_to_year(ts: i64) -> Option<String> {
+    if ts <= 0 {
+        return None;
+    }
+    chrono::DateTime::from_timestamp(ts, 0).map(|dt| dt.format("%Y").to_string())
+}
+
+fn search_steamgriddb_best(name: &str, api_key: &str) -> Option<GameMetadata> {
+    let cleaned = clean_query(name);
+    if cleaned.len() < 2 {
+        return None;
+    }
+    let auth = format!("Authorization: Bearer {api_key}\r\n");
+    let body = https_get_auth(
+        "www.steamgriddb.com",
+        &format!("/api/v2/search/autocomplete/{}", url_encode(&cleaned)),
+        &auth,
+    )?;
+    let v: serde_json::Value = serde_json::from_str(&body).ok()?;
+    let items = v["data"].as_array()?;
+    let q_tokens = tokenize(&cleaned);
+
+    let mut best: Option<(f64, u64, Option<String>)> = None;
+    for item in items {
+        let Some(id) = item["id"].as_u64() else { continue };
+        let Some(title) = item["name"].as_str() else { continue };
+        let score = match_score(&q_tokens, &tokenize(title));
+        if score >= 0.65 && best.as_ref().is_none_or(|b| score > b.0) {
+            let year = item["release_date"].as_i64().and_then(epoch_to_year);
+            best = Some((score, id, year));
+        }
+    }
+    let (_, gid, release_year) = best?;
+    let (cover_url, hero_url) = fetch_steamgriddb_art(gid, api_key);
+    if cover_url.is_none() && hero_url.is_none() {
+        return None;
+    }
+    Some(GameMetadata {
+        cover_url,
+        hero_url,
+        genres: Vec::new(),
+        developer: None,
+        release_year,
+        schema_v: CACHE_SCHEMA,
+        source: Some("SteamGridDB".into()),
+        manual: false,
+    })
+}
+
+fn search_steamgriddb_candidates(query: &str, api_key: &str, limit: usize) -> Vec<MetadataCandidate> {
+    let auth = format!("Authorization: Bearer {api_key}\r\n");
+    let Some(body) = https_get_auth(
+        "www.steamgriddb.com",
+        &format!("/api/v2/search/autocomplete/{}", url_encode(query)),
+        &auth,
+    ) else {
+        return Vec::new();
+    };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) else {
+        return Vec::new();
+    };
+    let Some(items) = v["data"].as_array() else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for item in items.iter().take(limit) {
+        let Some(id) = item["id"].as_u64() else { continue };
+        let Some(title) = item["name"].as_str() else { continue };
+        let year = item["release_date"].as_i64().and_then(epoch_to_year);
+        let (cover_url, hero_url) = fetch_steamgriddb_art(id, api_key);
+        out.push(MetadataCandidate {
+            source: "SteamGridDB".into(),
+            title: title.trim().to_string(),
+            cover_url,
+            hero_url,
+            genres: Vec::new(),
+            developer: None,
+            release_year: year,
+        });
+    }
+    out
+}
+
+// ---------- RAWG.io (opcional com chave gratuita do usuário) ----------
+
+fn fetch_rawg_developer(id: u64, api_key: &str) -> Option<String> {
+    let body = https_get("api.rawg.io", &format!("/api/games/{id}?key={}", url_encode(api_key)))?;
+    let v: serde_json::Value = serde_json::from_str(&body).ok()?;
+    v["developers"]
+        .as_array()?
+        .first()?
+        .get("name")?
+        .as_str()
+        .map(String::from)
+}
+
+fn parse_rawg_item(item: &serde_json::Value, api_key: &str) -> Option<(String, GameMetadata)> {
+    let id = item["id"].as_u64()?;
+    let title = item["name"].as_str()?.trim().to_string();
+    let bg = item["background_image"].as_str().filter(|s| !s.is_empty()).map(String::from);
+    let genres: Vec<String> = item["genres"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|g| g["name"].as_str().map(String::from))
+                .take(3)
+                .collect()
+        })
+        .unwrap_or_default();
+    let release_year = item["released"].as_str().and_then(extract_year);
+    let developer = fetch_rawg_developer(id, api_key);
+    Some((
+        title,
+        GameMetadata {
+            cover_url: bg.clone(),
+            hero_url: bg,
+            genres,
+            developer,
+            release_year,
+            schema_v: CACHE_SCHEMA,
+            source: Some("RAWG".into()),
+            manual: false,
+        },
+    ))
+}
+
+fn search_rawg_best(name: &str, api_key: &str) -> Option<GameMetadata> {
+    let cleaned = clean_query(name);
+    if cleaned.len() < 2 {
+        return None;
+    }
+    let path = format!("/api/games?key={}&search={}&page_size=5", url_encode(api_key), url_encode(&cleaned));
+    let body = https_get("api.rawg.io", &path)?;
+    let v: serde_json::Value = serde_json::from_str(&body).ok()?;
+    let results = v["results"].as_array()?;
+    let q_tokens = tokenize(&cleaned);
+
+    let mut best: Option<(f64, &serde_json::Value)> = None;
+    for item in results {
+        let Some(title) = item["name"].as_str() else { continue };
+        let score = match_score(&q_tokens, &tokenize(title));
+        if score >= 0.65 && best.as_ref().is_none_or(|b| score > b.0) {
+            best = Some((score, item));
+        }
+    }
+    let (_, item) = best?;
+    parse_rawg_item(item, api_key).map(|(_, m)| m)
+}
+
+fn search_rawg_candidates(query: &str, api_key: &str, limit: usize) -> Vec<MetadataCandidate> {
+    let path = format!("/api/games?key={}&search={}&page_size={limit}", url_encode(api_key), url_encode(query));
+    let Some(body) = https_get("api.rawg.io", &path) else {
+        return Vec::new();
+    };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) else {
+        return Vec::new();
+    };
+    let Some(results) = v["results"].as_array() else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for item in results.iter().take(limit) {
+        if let Some((title, m)) = parse_rawg_item(item, api_key) {
+            out.push(MetadataCandidate {
+                source: "RAWG".into(),
+                title,
+                cover_url: m.cover_url,
+                hero_url: m.hero_url,
+                genres: m.genres,
+                developer: m.developer,
+                release_year: m.release_year,
+            });
+        }
+    }
+    out
+}
+
+// ---------- Normalização e similaridade ----------
 
 fn clean_query(name: &str) -> String {
     let mut s = name
@@ -298,6 +1155,22 @@ fn similarity(a: &HashSet<String>, b: &HashSet<String>) -> f64 {
     }
     let common = a.intersection(b).count() as f64;
     (2.0 * common) / (a.len() + b.len()) as f64
+}
+
+/// Pontuação que preserva precisão entre sequências (ex.: Division vs Division 2),
+/// mas aceita renomeações sutis como "Asphalt Legends Unite" ↔ "Asphalt Legends".
+fn match_score(a: &HashSet<String>, b: &HashSet<String>) -> f64 {
+    let dice = similarity(a, b);
+    if dice >= 0.65 {
+        return dice;
+    }
+    let common = a.intersection(b).count();
+    let min_len = a.len().min(b.len());
+    // Ex.: "Asphalt Legends Unite" (3) vs "Asphalt Legends" (2) -> 2/2 = 1.0, mas bloqueia "XIII" (1) vs "Final Fantasy XIII"
+    if common >= 2 && common == min_len && (a.len().abs_diff(b.len()) <= 1) {
+        return 0.78;
+    }
+    dice
 }
 
 fn extract_year(s: &str) -> Option<String> {
@@ -390,16 +1263,28 @@ const WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY: u32 = 4;
 const WINHTTP_FLAG_SECURE: u32 = 0x0080_0000;
 const WINHTTP_QUERY_STATUS_CODE: u32 = 19;
 const WINHTTP_QUERY_FLAG_NUMBER: u32 = 0x2000_0000;
+const WINHTTP_QUERY_CONTENT_LENGTH: u32 = 5;
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-fn https_request(host: &str, path: &str, verb: &str, read_body: bool) -> Option<(u32, u32, String)> {
-    let agent = wide("VONRYX/0.1");
+fn https_request(
+    host: &str,
+    path: &str,
+    verb: &str,
+    read_body: bool,
+    extra_headers: Option<&str>,
+) -> Option<(u32, u32, String)> {
+    let agent = wide("VONRYX/0.3");
     let host_w = wide(host);
     let path_w = wide(path);
     let verb_w = wide(verb);
+    let hdr_w = extra_headers.map(wide);
+    let (hdr_ptr, hdr_len) = match &hdr_w {
+        Some(w) => (w.as_ptr(), (w.len().saturating_sub(1)) as u32),
+        None => (std::ptr::null(), 0),
+    };
     unsafe {
         let session = WinHttpOpen(
             agent.as_ptr(),
@@ -411,7 +1296,7 @@ fn https_request(host: &str, path: &str, verb: &str, read_body: bool) -> Option<
         if session.is_null() {
             return None;
         }
-        WinHttpSetTimeouts(session, 4000, 4000, 4000, 6000);
+        WinHttpSetTimeouts(session, 4000, 4000, 4000, 6500);
         let conn = WinHttpConnect(session, host_w.as_ptr(), 443, 0);
         if conn.is_null() {
             WinHttpCloseHandle(session);
@@ -431,7 +1316,7 @@ fn https_request(host: &str, path: &str, verb: &str, read_body: bool) -> Option<
             WinHttpCloseHandle(session);
             return None;
         }
-        let sent = WinHttpSendRequest(req, std::ptr::null(), 0, std::ptr::null_mut(), 0, 0, 0) != 0
+        let sent = WinHttpSendRequest(req, hdr_ptr, hdr_len, std::ptr::null_mut(), 0, 0, 0) != 0
             && WinHttpReceiveResponse(req, std::ptr::null_mut()) != 0;
 
         let mut status: u32 = 0;
@@ -483,16 +1368,19 @@ fn https_request(host: &str, path: &str, verb: &str, read_body: bool) -> Option<
     }
 }
 
-const WINHTTP_QUERY_CONTENT_LENGTH: u32 = 5;
-
 fn https_get(host: &str, path: &str) -> Option<String> {
-    let (status, _, body) = https_request(host, path, "GET", true)?;
+    let (status, _, body) = https_request(host, path, "GET", true, None)?;
+    (status == 200).then_some(body)
+}
+
+fn https_get_auth(host: &str, path: &str, headers: &str) -> Option<String> {
+    let (status, _, body) = https_request(host, path, "GET", true, Some(headers))?;
     (status == 200).then_some(body)
 }
 
 /// Garante que a imagem existe (200 OK) e não é o placeholder cinza de ~1,6 KB da Steam.
 fn https_head_valid_image(host: &str, path: &str) -> bool {
-    https_request(host, path, "HEAD", false).is_some_and(|(s, len, _)| s == 200 && len >= 5000)
+    https_request(host, path, "HEAD", false, None).is_some_and(|(s, len, _)| s == 200 && len >= 5000)
 }
 
 pub type MetadataCache = HashMap<String, GameMetadata>;
@@ -509,12 +1397,21 @@ mod tests {
             similarity(&div1, &tokenize("Tom Clancy’s The Division™"))
                 > similarity(&div1, &tokenize("Tom Clancy’s The Division® 2"))
         );
-        assert!(similarity(&tokenize("XIII"), &tokenize("FINAL FANTASY XIII")) < 0.65);
+        assert!(match_score(&tokenize("XIII"), &tokenize("FINAL FANTASY XIII")) < 0.65);
+        assert!(match_score(&tokenize("Asphalt Legends Unite"), &tokenize("Asphalt Legends")) >= 0.75);
     }
 
     #[test]
     fn extracts_release_year() {
         assert_eq!(extract_year("10 out. 2025"), Some("2025".into()));
         assert_eq!(extract_year("2020-11-10T00:00:00+01:00"), Some("2020".into()));
+    }
+
+    #[test]
+    fn cleans_xbox_titles_and_translates_categories() {
+        assert_eq!(clean_xbox_title("Roblox - Xbox"), "Roblox");
+        assert_eq!(clean_xbox_title("Minecraft for Windows"), "Minecraft");
+        assert_eq!(translate_xbox_category("Action & adventure").as_deref(), Some("Ação e Aventura"));
+        assert_eq!(translate_xbox_category("Other"), None);
     }
 }

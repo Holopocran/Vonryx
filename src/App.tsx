@@ -1,8 +1,8 @@
-import { CSSProperties, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CSSProperties, ReactNode, RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { api, fmt, formatVersionBuild, CaptureStatus, Check, Config, Diagnosis, Game, GameOptimizationPlan, Metrics, normalizeTheme, OverlayConfig, OverlayPosition, OverlayStyle, Session, ThemeId, TweakBackup, UpdateStatus } from "./api";
+import { api, fmt, formatVersionBuild, CaptureStatus, Check, Config, Diagnosis, Game, GameMetadataInput, GameOptimizationPlan, MetadataCandidate, MetadataSourcesConfig, Metrics, normalizeTheme, OverlayConfig, OverlayPosition, OverlayStyle, Session, ThemeId, TweakBackup, UpdateStatus } from "./api";
 import { MonolithLoader, MonolithMark, SplashScreen, ThemeContext } from "./MonolithMark";
 import { exportFpsShareCard } from "./shareCard";
 import "./App.css";
@@ -123,6 +123,113 @@ const DEFAULT_OVERLAY: OverlayConfig = {
   opacity: 92,
 };
 
+const DEFAULT_METADATA_SOURCES: MetadataSourcesConfig = {
+  steam: true,
+  xbox: true,
+  gog: true,
+  cheapshark: true,
+  steamgriddb_key: "",
+  rawg_key: "",
+};
+
+/** Rolagem inercial suave (independente de taxa de atualização: 60–240 Hz) com respeito a scrollbars e containers internos. */
+function useSmoothScroll(ref: RefObject<HTMLElement | null>, enabled: boolean) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !enabled) return;
+
+    let rafId: number | null = null;
+    let target = el.scrollTop;
+    let current = el.scrollTop;
+    let lastTs = 0;
+    let lastApplied = el.scrollTop;
+
+    const stop = () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      lastTs = 0;
+    };
+
+    const hasNestedScroll = (node: HTMLElement | null): boolean => {
+      let cur = node;
+      while (cur && cur !== el) {
+        if (cur.scrollHeight > cur.clientHeight + 2) {
+          const ov = window.getComputedStyle(cur).overflowY;
+          if (ov === "auto" || ov === "scroll") return true;
+        }
+        cur = cur.parentElement;
+      }
+      return false;
+    };
+
+    const step = (ts: number) => {
+      const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 1 / 60;
+      lastTs = ts;
+      const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+      target = Math.max(0, Math.min(maxScroll, target));
+      const diff = target - current;
+      if (Math.abs(diff) < 0.45) {
+        current = target;
+        lastApplied = target;
+        el.scrollTop = target;
+        stop();
+        return;
+      }
+      const ease = 1 - Math.exp(-12.5 * dt);
+      current += diff * ease;
+      lastApplied = current;
+      el.scrollTop = current;
+      rafId = requestAnimationFrame(step);
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.shiftKey || e.metaKey || e.defaultPrevented) return;
+      if (Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
+      if (hasNestedScroll(e.target as HTMLElement | null)) return;
+      const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+      if (maxScroll <= 0) return;
+
+      e.preventDefault();
+      const rawDelta =
+        e.deltaMode === 1
+          ? e.deltaY * 34
+          : e.deltaMode === 2
+            ? e.deltaY * el.clientHeight * 0.85
+            : e.deltaY;
+
+      if (rafId === null) {
+        current = el.scrollTop;
+        target = el.scrollTop;
+      }
+      target = Math.max(0, Math.min(maxScroll, target + rawDelta * 1.08));
+      if (rafId === null) {
+        lastTs = 0;
+        rafId = requestAnimationFrame(step);
+      }
+    };
+
+    const onScroll = () => {
+      // Se o usuário arrastou a barra, usou teclado ou trocou de tela, sincroniza e encerra a inércia
+      if (rafId === null || Math.abs(el.scrollTop - lastApplied) > 3) {
+        stop();
+        current = el.scrollTop;
+        target = el.scrollTop;
+        lastApplied = el.scrollTop;
+      }
+    };
+
+    el.addEventListener("wheel", onWheel, { passive: false });
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      stop();
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("scroll", onScroll);
+    };
+  }, [ref, enabled]);
+}
+
 const OVERLAY_STYLES: { id: OverlayStyle; name: string; tag: string; desc: string }[] = [
   { id: "01", name: "Laser Pill", tag: "Ultra-slim", desc: "Pílula fina de 1 linha no canto com FPS, 1% Low, frametime e GPU." },
   { id: "02", name: "Telemetry Strip", tag: "Equilibrado", desc: "Barra compacta com FPS, 1% Low, gargalo e mini-gráfico de frametime." },
@@ -180,6 +287,7 @@ export default function App() {
     animations: true,
     theme: normalizeTheme(localStorage.getItem("vonryx-theme")),
     overlay: DEFAULT_OVERLAY,
+    metadata_sources: DEFAULT_METADATA_SOURCES,
   }));
   const [toast, setToast] = useState<{ msg: string; err?: boolean } | null>(null);
   const [splash, setSplash] = useState<"in" | "out" | "gone">("in");
@@ -187,6 +295,7 @@ export default function App() {
   const [updDismissed, setUpdDismissed] = useState(false);
 
   const mainRef = useRef<HTMLElement>(null);
+  const navRef = useRef<HTMLElement>(null);
   const gamesScrollRef = useRef(0);
   const restoreGamesScrollRef = useRef(false);
   const navStateRef = useRef<{ page: Page; gameId: string | null }>({ page: "jogos", gameId: null });
@@ -194,6 +303,9 @@ export default function App() {
 
   const animations = cfg.animations ?? true;
   const activeTheme: ThemeId = normalizeTheme(cfg.theme);
+
+  useSmoothScroll(mainRef, animations);
+  useSmoothScroll(navRef, animations);
 
   useEffect(() => {
     document.documentElement.dataset.theme = activeTheme;
@@ -379,6 +491,7 @@ export default function App() {
         animations: anim,
         theme: normalizeTheme(c.theme),
         overlay: { ...DEFAULT_OVERLAY, ...c.overlay },
+        metadata_sources: { ...DEFAULT_METADATA_SOURCES, ...c.metadata_sources },
       });
       if (!anim) setSplash("gone");
     });
@@ -410,6 +523,7 @@ export default function App() {
           animations: c.animations ?? true,
           theme: normalizeTheme(c.theme),
           overlay: { ...DEFAULT_OVERLAY, ...c.overlay },
+          metadata_sources: { ...DEFAULT_METADATA_SOURCES, ...c.metadata_sources },
         });
       }),
       listen<Session>("session-saved", (e) => {
@@ -486,7 +600,7 @@ export default function App() {
       <div className="shell">
         <aside>
           <div className="nav-label">Menu</div>
-          <nav>
+          <nav ref={navRef}>
             {NAV.map((n) => (
               <button
                 key={n.id}
@@ -581,6 +695,7 @@ export default function App() {
             {page === "jogos" && selectedGameId && (
               <GameDetail
                 game={games.find((g) => g.id === selectedGameId) ?? null}
+                setGames={setGames}
                 sessions={sessions.filter((s) => s.game_id === selectedGameId)}
                 diag={diag}
                 theme={activeTheme}
@@ -598,6 +713,8 @@ export default function App() {
                 cfg={cfg}
                 setCfg={setCfg}
                 save={saveConfig}
+                games={games}
+                setGames={setGames}
                 notify={notify}
                 upd={upd}
                 onCheckUpdates={() => checkUpdates(true)}
@@ -1432,7 +1549,6 @@ function Jogos({ games, setGames, sessions, optimizedGames, cap, animations, not
                   <input
                     id="gpath"
                     className="grow"
-                    placeholder="Ex.: C:\Games\GTA V\GTA5.exe"
                     value={newPath}
                     onChange={(e) => setNewPath(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && !saveBusy && !picking && newPath.trim() && saveCustom()}
@@ -1447,7 +1563,6 @@ function Jogos({ games, setGames, sessions, optimizedGames, cap, animations, not
                 <label htmlFor="gname">Nome do jogo</label>
                 <input
                   id="gname"
-                  placeholder="Ex.: Grand Theft Auto V"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && !saveBusy && !picking && newPath.trim() && saveCustom()}
@@ -1745,13 +1860,221 @@ function GameOptimizerCard({
   );
 }
 
-function GameDetail({ game, sessions, diag, theme, cap, setCap, notify, refreshSessions, refreshOptimizedGames, onBack }: {
-  game: Game | null; sessions: Session[]; diag: Diagnosis | null; theme: ThemeId; cap: CaptureStatus | null; setCap: (c: CaptureStatus) => void;
+function GameMetadataModal({
+  game,
+  onClose,
+  onApplied,
+  notify,
+}: {
+  game: Game;
+  onClose: () => void;
+  onApplied: (updated: Game[]) => void;
+  notify: (m: string, e?: boolean) => void;
+}) {
+  const [query, setQuery] = useState(game.name);
+  const [searching, setSearching] = useState(false);
+  const [results, setResults] = useState<MetadataCandidate[]>([]);
+  const [searchedOnce, setSearchedOnce] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [showManual, setShowManual] = useState(false);
+  const [coverUrl, setCoverUrl] = useState(game.cover_url ?? "");
+  const [heroUrl, setHeroUrl] = useState(game.hero_url ?? "");
+  const [developer, setDeveloper] = useState(game.developer ?? "");
+  const [year, setYear] = useState(game.release_year ?? "");
+  const [genresText, setGenresText] = useState((game.genres ?? []).join(", "));
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !saving && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [saving, onClose]);
+
+  const runSearch = useCallback(async (term: string) => {
+    const q = term.trim();
+    if (q.length < 2) return;
+    setSearching(true);
+    try {
+      const items = await api.searchGameMetadata(q);
+      setResults(items);
+      setSearchedOnce(true);
+    } catch (e) {
+      notify(String(e), true);
+    } finally {
+      setSearching(false);
+    }
+  }, [notify]);
+
+  useEffect(() => {
+    runSearch(game.name);
+  }, [game.name, runSearch]);
+
+  const applyCandidate = async (c: MetadataCandidate) => {
+    setSaving(true);
+    try {
+      const meta: GameMetadataInput = {
+        cover_url: c.cover_url,
+        hero_url: c.hero_url,
+        genres: c.genres,
+        developer: c.developer,
+        release_year: c.release_year,
+        source: c.source,
+        manual: true,
+      };
+      const updated = await api.applyGameMetadata(game.id, meta);
+      onApplied(updated);
+      notify(`Metadados aplicados via ${c.source}`);
+      onClose();
+    } catch (e) {
+      notify(String(e), true);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveManual = async () => {
+    setSaving(true);
+    try {
+      const genres = genresText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const meta: GameMetadataInput = {
+        cover_url: coverUrl.trim() || null,
+        hero_url: heroUrl.trim() || null,
+        genres,
+        developer: developer.trim() || null,
+        release_year: year.trim() || null,
+        source: "Manual",
+        manual: true,
+      };
+      const updated = await api.applyGameMetadata(game.id, meta);
+      onApplied(updated);
+      notify("Metadados salvos");
+      onClose();
+    } catch (e) {
+      notify(String(e), true);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return createPortal(
+    <div className="modal-bg" onClick={() => !saving && onClose()}>
+      <div className="card modal meta-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="row between" style={{ marginBottom: 2 }}>
+          <div>
+            <div className="kicker">Metadados · {game.name}</div>
+            <h2>Baixar capa e informações</h2>
+          </div>
+          <button className="btn ghost icon-btn" disabled={saving} onClick={onClose}>✕</button>
+        </div>
+
+        <div className="field">
+          <label htmlFor="meta-q">Buscar nas fontes ativas (Steam, Xbox, GOG, SteamGridDB, RAWG)</label>
+          <div className="row">
+            <input
+              id="meta-q"
+              className="grow"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && !searching && runSearch(query)}
+            />
+            <button className="btn primary" style={{ height: 36 }} type="button" disabled={searching || query.trim().length < 2} onClick={() => runSearch(query)}>
+              {searching ? "Buscando…" : "Buscar"}
+            </button>
+          </div>
+        </div>
+
+        <div className="meta-results">
+          {searching ? (
+            <div className="mut sm" style={{ padding: "18px 4px", textAlign: "center" }}>
+              Consultando fontes de metadados…
+            </div>
+          ) : results.length > 0 ? (
+            results.map((c, idx) => (
+              <div key={`${c.source}:${c.title}:${idx}`} className="meta-cand">
+                <div
+                  className={`meta-cand-cover ${c.cover_url ? "" : "fallback"}`}
+                  style={c.cover_url ? { backgroundImage: `url(${c.cover_url})` } : undefined}
+                >
+                  {!c.cover_url && <span>{c.title.slice(0, 2).toUpperCase()}</span>}
+                </div>
+                <div className="grow" style={{ minWidth: 0 }}>
+                  <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                    <b className="meta-cand-title" title={c.title}>{c.title}</b>
+                    <span className="tag auto">{c.source}</span>
+                    {c.release_year && <span className="tag year">{c.release_year}</span>}
+                  </div>
+                  <div className="mut sm" style={{ marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {[c.developer, ...c.genres.slice(0, 2)].filter(Boolean).join(" · ") || "Capa disponível"}
+                  </div>
+                </div>
+                <button className="btn accent sm" disabled={saving} onClick={() => applyCandidate(c)}>
+                  Aplicar
+                </button>
+              </div>
+            ))
+          ) : searchedOnce ? (
+            <div className="mut sm" style={{ padding: "16px 4px", textAlign: "center" }}>
+              Nenhum resultado encontrado. Tente encurtar o nome, ativar mais fontes em Ajustes ou preencher manualmente abaixo.
+            </div>
+          ) : null}
+        </div>
+
+        <div className="sep" />
+
+        <div className="row between">
+          <button type="button" className="btn link sm" onClick={() => setShowManual((v) => !v)}>
+            {showManual ? "Ocultar edição manual ▴" : "Editar manualmente ▾"}
+          </button>
+          <button className="btn ghost sm" disabled={saving} onClick={onClose}>Fechar</button>
+        </div>
+
+        {showManual && (
+          <div className="meta-manual-grid">
+            <div className="field">
+              <label htmlFor="meta-cover">URL da capa (HTTPS)</label>
+              <input id="meta-cover" value={coverUrl} onChange={(e) => setCoverUrl(e.target.value)} />
+            </div>
+            <div className="field">
+              <label htmlFor="meta-hero">URL do banner de fundo (HTTPS)</label>
+              <input id="meta-hero" value={heroUrl} onChange={(e) => setHeroUrl(e.target.value)} />
+            </div>
+            <div className="grid g2">
+              <div className="field">
+                <label htmlFor="meta-dev">Estúdio</label>
+                <input id="meta-dev" value={developer} onChange={(e) => setDeveloper(e.target.value)} />
+              </div>
+              <div className="field">
+                <label htmlFor="meta-year">Ano</label>
+                <input id="meta-year" value={year} onChange={(e) => setYear(e.target.value)} />
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="meta-genres">Gêneros (separados por vírgula)</label>
+              <input id="meta-genres" value={genresText} onChange={(e) => setGenresText(e.target.value)} />
+            </div>
+            <div className="row" style={{ justifyContent: "flex-end" }}>
+              <button className="btn primary sm" disabled={saving} onClick={saveManual}>
+                {saving ? "Salvando…" : "Salvar metadados"}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>,
+    document.querySelector(".window") ?? document.body,
+  );
+}
+
+function GameDetail({ game, setGames, sessions, diag, theme, cap, setCap, notify, refreshSessions, refreshOptimizedGames, onBack }: {
+  game: Game | null; setGames: (g: Game[]) => void; sessions: Session[]; diag: Diagnosis | null; theme: ThemeId; cap: CaptureStatus | null; setCap: (c: CaptureStatus) => void;
   notify: (m: string, e?: boolean) => void; refreshSessions: () => void; refreshOptimizedGames: () => void; onBack: () => void;
 }) {
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [launching, setLaunching] = useState<null | "play" | "measure">(null);
   const [sharing, setSharing] = useState(false);
+  const [showMeta, setShowMeta] = useState(false);
   if (!game) {
     return (
       <div className="empty">
@@ -1836,6 +2159,13 @@ function GameDetail({ game, sessions, diag, theme, cap, setCap, notify, refreshS
               {sharing ? "Gerando card…" : "Compartilhar card"}
             </button>
           )}
+          <button
+            className={`btn sm ${!game.cover_url || !game.developer ? "accent" : "ghost"}`}
+            onClick={() => setShowMeta(true)}
+            title="Buscar e baixar capa, banner, estúdio e gêneros nas fontes do app"
+          >
+            {!game.cover_url ? "Baixar metadados" : "Metadados"}
+          </button>
           <button className="btn ghost sm" onClick={() => api.openGameFolder(game.id).catch((e) => notify(String(e), true))}>
             Abrir pasta do jogo
           </button>
@@ -2065,8 +2395,9 @@ function GameDetail({ game, sessions, diag, theme, cap, setCap, notify, refreshS
                   <div className="row" onClick={(e) => e.stopPropagation()}>
                     <input
                       className="label"
+                      aria-label="Rótulo da sessão"
+                      title="Rótulo da sessão"
                       defaultValue={s.label}
-                      placeholder="Rótulo (ex.: Pós-fix)"
                       onBlur={(e) => e.target.value !== s.label && api.labelSession(s.id, e.target.value).then(refreshSessions)}
                     />
                     <button
@@ -2082,6 +2413,15 @@ function GameDetail({ game, sessions, diag, theme, cap, setCap, notify, refreshS
             </div>
           </section>
         </>
+      )}
+
+      {showMeta && (
+        <GameMetadataModal
+          game={game}
+          onClose={() => setShowMeta(false)}
+          onApplied={setGames}
+          notify={notify}
+        />
       )}
     </>
   );
@@ -2136,8 +2476,9 @@ function Sessoes({ sessions, refresh }: { sessions: Session[]; refresh: () => vo
                 <div className="row">
                   <input
                     className="label"
+                    aria-label="Rótulo da sessão"
+                    title="Rótulo da sessão"
                     defaultValue={s.label}
-                    placeholder="Rótulo (ex.: Antes)"
                     onBlur={(e) => e.target.value !== s.label && api.labelSession(s.id, e.target.value).then(refresh)}
                   />
                   <button className="btn ghost icon-btn" title="Apagar sessão" onClick={() => confirm("Apagar esta sessão?") && api.deleteSession(s.id).then(refresh)}>✕</button>
@@ -2177,6 +2518,8 @@ function Ajustes({
   cfg,
   setCfg,
   save,
+  games,
+  setGames,
   notify,
   upd,
   onCheckUpdates,
@@ -2185,6 +2528,8 @@ function Ajustes({
   cfg: Config;
   setCfg: (c: Config) => void;
   save: (c: Config) => Promise<void>;
+  games: Game[];
+  setGames: (g: Game[]) => void;
   notify: (m: string, e?: boolean) => void;
   upd: UpdateStatus | null;
   onCheckUpdates: () => Promise<void>;
@@ -2194,7 +2539,41 @@ function Ajustes({
   const [autoBusy, setAutoBusy] = useState(false);
   const [ovPreview, setOvPreview] = useState(false);
   const [showSupport, setShowSupport] = useState(false);
+  const [metaBusy, setMetaBusy] = useState<null | "missing" | "all">(null);
   const ov: OverlayConfig = { ...DEFAULT_OVERLAY, ...cfg.overlay };
+  const metaSrc: MetadataSourcesConfig = { ...DEFAULT_METADATA_SOURCES, ...cfg.metadata_sources };
+  const missingMetaCount = useMemo(
+    () => games.filter((g) => !g.cover_url || !g.developer).length,
+    [games],
+  );
+
+  const updateMetaSources = (patch: Partial<MetadataSourcesConfig>, persist = true) => {
+    const next: Config = { ...cfg, metadata_sources: { ...metaSrc, ...patch } };
+    if (persist) {
+      save(next);
+    } else {
+      setCfg(next);
+    }
+  };
+
+  const runMetadataRefresh = async (force: boolean) => {
+    setMetaBusy(force ? "all" : "missing");
+    try {
+      const res = await api.refreshMetadata(force);
+      setGames(res.games);
+      notify(
+        res.updated > 0
+          ? `${res.updated} jogo(s) atualizado(s) com novos metadados${res.missing > 0 ? ` · ${res.missing} ainda sem capa` : ""}`
+          : res.missing > 0
+            ? `Nenhuma nova capa encontrada automaticamente (${res.missing} sem capa — você pode buscar direto na tela do jogo)`
+            : "Todos os jogos já estão com metadados completos",
+      );
+    } catch (e) {
+      notify(String(e), true);
+    } finally {
+      setMetaBusy(null);
+    }
+  };
 
   useEffect(() => {
     api.getAutostart().then(setAutostart);
@@ -2379,7 +2758,6 @@ function Ajustes({
           <label htmlFor="uname">Seu nome na página personalizada</label>
           <input
             id="uname"
-            placeholder="Ex.: Seu nick ou nome"
             value={cfg.user_name}
             onChange={(e) => setCfg({ ...cfg, user_name: e.target.value })}
             onBlur={() => save(cfg)}
@@ -2452,7 +2830,118 @@ function Ajustes({
         )}
       </div>
 
-      <div className="card form upd-card stagger" style={{ ...stagger(2), marginTop: 16 }}>
+      <div className="card form ov-settings stagger" style={{ ...stagger(2), marginTop: 16 }}>
+        <div className="row between" style={{ gap: 12 }}>
+          <div>
+            <div className="kicker" style={{ marginBottom: 4 }}>Biblioteca · Capas, banners, estúdio e gêneros</div>
+            <h2 className="ov-sec-title">Fontes de metadados</h2>
+          </div>
+          <div className="row" style={{ gap: 8 }}>
+            <button
+              className="btn ghost sm"
+              disabled={!!metaBusy}
+              onClick={() => runMetadataRefresh(true)}
+              title="Rebaixa capas e informações de toda a biblioteca (mantém edições manuais)"
+            >
+              {metaBusy === "all" ? "Baixando…" : "Rebaixar tudo"}
+            </button>
+            <button
+              className="btn primary sm"
+              style={{ height: 32 }}
+              disabled={!!metaBusy}
+              onClick={() => runMetadataRefresh(false)}
+            >
+              {metaBusy === "missing"
+                ? "Baixando…"
+                : missingMetaCount > 0
+                  ? `Baixar faltantes (${missingMetaCount})`
+                  : "Baixar faltantes"}
+            </button>
+          </div>
+        </div>
+
+        <label className="switch-row">
+          <div>
+            <b>Steam Store</b>
+            <small>Capas verticais oficiais, banners hero, estúdio, gêneros e ano em português.</small>
+          </div>
+          <input
+            className="switch"
+            type="checkbox"
+            checked={metaSrc.steam}
+            onChange={(e) => updateMetaSources({ steam: e.target.checked })}
+          />
+        </label>
+
+        <label className="switch-row">
+          <div>
+            <b>Xbox / Microsoft Store</b>
+            <small>Cobre jogos do Xbox, Game Pass, Roblox, Asphalt, Minecraft e títulos fora da Steam.</small>
+          </div>
+          <input
+            className="switch"
+            type="checkbox"
+            checked={metaSrc.xbox}
+            onChange={(e) => updateMetaSources({ xbox: e.target.checked })}
+          />
+        </label>
+
+        <label className="switch-row">
+          <div>
+            <b>GOG Catalog</b>
+            <small>Capas e metadados de clássicos e jogos DRM-free.</small>
+          </div>
+          <input
+            className="switch"
+            type="checkbox"
+            checked={metaSrc.gog}
+            onChange={(e) => updateMetaSources({ gog: e.target.checked })}
+          />
+        </label>
+
+        <label className="switch-row">
+          <div>
+            <b>CheapShark (busca cruzada)</b>
+            <small>Localiza correspondências entre lojas quando o nome do jogo varia.</small>
+          </div>
+          <input
+            className="switch"
+            type="checkbox"
+            checked={metaSrc.cheapshark}
+            onChange={(e) => updateMetaSources({ cheapshark: e.target.checked })}
+          />
+        </label>
+
+        <div className="sep" />
+
+        <div className="grid g2">
+          <div className="field">
+            <label htmlFor="sgdb-key">Chave API SteamGridDB (opcional)</label>
+            <input
+              id="sgdb-key"
+              type="password"
+              value={metaSrc.steamgriddb_key}
+              onChange={(e) => updateMetaSources({ steamgriddb_key: e.target.value }, false)}
+              onBlur={() => save({ ...cfg, metadata_sources: metaSrc })}
+            />
+            <small className="mut">Para capas 600×900 e banners da comunidade em qualquer jogo ou emulador.</small>
+          </div>
+
+          <div className="field">
+            <label htmlFor="rawg-key">Chave API RAWG.io (opcional)</label>
+            <input
+              id="rawg-key"
+              type="password"
+              value={metaSrc.rawg_key}
+              onChange={(e) => updateMetaSources({ rawg_key: e.target.value }, false)}
+              onBlur={() => save({ ...cfg, metadata_sources: metaSrc })}
+            />
+            <small className="mut">Catálogo adicional com +850 mil jogos, estúdios, anos e gêneros.</small>
+          </div>
+        </div>
+      </div>
+
+      <div className="card form upd-card stagger" style={{ ...stagger(3), marginTop: 16 }}>
         <div className="row between">
           <div>
             <div className="kicker" style={{ marginBottom: 4 }}>Atualizações automáticas</div>
