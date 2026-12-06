@@ -233,6 +233,7 @@ enum TargetFormat {
     ValveKv,
     JsonCyberpunk,
     LuaTableCfg,
+    ColonKv,
     RegistryHkcu(String),
     WindowsGameBoost { exe_path: Option<String> },
 }
@@ -287,6 +288,9 @@ enum DisplayKind {
     AcMirageUpscale,
     ZeldaAa,
     ZeldaFg,
+    McFps,
+    McParticles,
+    McClouds,
     GpuPref,
     FsoMode,
     CpuPriority,
@@ -466,6 +470,22 @@ fn format_raw(raw: Option<&str>, kind: DisplayKind) -> String {
         DisplayKind::ZeldaFg => match v {
             "0" => "Desligado".into(),
             "1" => "AMD FSR 3".into(),
+            _ => v.to_string(),
+        },
+        DisplayKind::McFps => match v {
+            "260" => "Ilimitado".into(),
+            _ => format!("{v} FPS"),
+        },
+        DisplayKind::McParticles => match v {
+            "0" => "Todas".into(),
+            "1" => "Reduzidas".into(),
+            "2" => "Mínimas".into(),
+            _ => v.to_string(),
+        },
+        DisplayKind::McClouds => match vl.trim_matches('"') {
+            "false" => "Desligadas".into(),
+            "fast" => "Rápidas".into(),
+            "true" => "Detalhadas".into(),
             _ => v.to_string(),
         },
         DisplayKind::GpuPref => match v {
@@ -681,6 +701,68 @@ fn patch_space_kv(text: &str, key: &str, value: &str) -> String {
         lines.push(format!("{key} {value}"));
     }
     lines.join(eol) + eol
+}
+
+fn read_colon_kv(text: &str, key: &str) -> Option<String> {
+    for line in text.lines() {
+        let t = line.trim();
+        if let Some((k, v)) = t.split_once(':') {
+            if k.trim().eq_ignore_ascii_case(key) {
+                return Some(v.trim().to_string());
+            }
+        }
+    }
+    None
+}
+
+fn patch_colon_kv(text: &str, key: &str, value: &str) -> String {
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut found = false;
+    let mut lines: Vec<String> = text
+        .lines()
+        .map(|line| {
+            let t = line.trim();
+            if let Some((k, _)) = t.split_once(':') {
+                if k.trim().eq_ignore_ascii_case(key) {
+                    found = true;
+                    return format!("{}:{value}", k.trim());
+                }
+            }
+            line.to_string()
+        })
+        .collect();
+    if !found {
+        lines.push(format!("{key}:{value}"));
+    }
+    lines.join(eol) + eol
+}
+
+fn find_minecraft_options(game: &Game) -> Option<PathBuf> {
+    let mc_dir = if !game.install_dir.trim().is_empty() {
+        PathBuf::from(game.install_dir.trim())
+    } else {
+        roaming_dir().join(".minecraft")
+    };
+    if !mc_dir.is_dir() {
+        return None;
+    }
+    // Se o launcher (SKlauncher / Minecraft Launcher) tiver um perfil ativo com `gameDir` próprio
+    // (ex.: instância modded como MINE_2026), otimiza diretamente o options.txt dessa instância.
+    let profiles_path = mc_dir.join("launcher_profiles.json");
+    if let Ok(raw) = fs::read_to_string(&profiles_path) {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+            if let Some(sel) = v["selectedProfile"].as_str() {
+                if let Some(gdir) = v["profiles"][sel]["gameDir"].as_str() {
+                    let cand = PathBuf::from(gdir).join("options.txt");
+                    if cand.is_file() {
+                        return Some(cand);
+                    }
+                }
+            }
+        }
+    }
+    let root_opt = mc_dir.join("options.txt");
+    root_opt.is_file().then_some(root_opt)
 }
 
 fn read_quoted_space_kv(text: &str, key: &str) -> Option<String> {
@@ -2012,7 +2094,46 @@ fn build_spec(game: &Game, preset: Preset, hw: &HwProfile) -> Option<GameSpec> {
         }
     }
 
-    // 24. Fallback genérico para qualquer jogo Unreal Engine (GameUserSettings.ini)
+    // 24. Minecraft Java Edition (SKlauncher / Prism / Modrinth / Oficial — options.txt)
+    if (game.id.starts_with("minecraft:") || (n.contains("minecraft") && !n.contains("dungeons") && !n.contains("legends")))
+        && find_minecraft_options(game).is_some()
+    {
+        let opt_path = find_minecraft_options(game);
+        let low_gpu = hw.is_integrated_or_low_end();
+        let (render_dist, sim_dist, shadows, particles, clouds) = if low_gpu {
+            match preset {
+                Preset::Fps => ("8", "6", "false", "2", "\"false\""),
+                Preset::Quality => ("12", "8", "true", "1", "\"fast\""),
+                Preset::Recommended => ("10", "8", "false", "1", "\"fast\""),
+            }
+        } else {
+            match preset {
+                Preset::Fps => ("12", "8", "false", "1", "\"fast\""),
+                Preset::Quality => ("24", "16", "true", "0", "\"true\""),
+                Preset::Recommended => ("16", "12", "true", "0", "\"true\""),
+            }
+        };
+        return Some(GameSpec {
+            primary_path: opt_path,
+            secondary_path: None,
+            format: TargetFormat::ColonKv,
+            summary: format!(
+                "Preset Minecraft Java para {} ({} Hz): desliga V-Sync, destrava FPS máximo e calibra distância de renderização, simulação, sombras de entidades, partículas e nuvens.",
+                hw.gpu_name, hz
+            ),
+            rules: vec![
+                rule("", "enableVsync", "V-Sync", "false", DisplayKind::OnOffBool, "Elimina atraso de resposta e destrava a taxa de quadros"),
+                rule("", "maxFps", "FPS Máximo", "260", DisplayKind::McFps, "Destrava o limite de quadros do Minecraft Java (260 = Ilimitado)"),
+                rule("", "renderDistance", "Distância de Renderização (Chunks)", render_dist, DisplayKind::Raw, "Principal fator de carga em CPU/GPU no Minecraft"),
+                rule("", "simulationDistance", "Distância de Simulação", sim_dist, DisplayKind::Raw, "Reduz carga de ticks da CPU mantendo o mundo responsivo"),
+                rule("", "entityShadows", "Sombras de Entidades", shadows, DisplayKind::OnOffBool, "Alivia CPU/GPU em bases com muitos mobs e fazendas"),
+                rule("", "particles", "Partículas", particles, DisplayKind::McParticles, "Evita quedas de 1% Low em explosões, chuva e combates"),
+                rule("", "renderClouds", "Nuvens", clouds, DisplayKind::McClouds, "Equilibra visual do céu e desempenho"),
+            ],
+        });
+    }
+
+    // 25. Fallback genérico para qualquer jogo Unreal Engine (GameUserSettings.ini)
     if let Some(ue_ini) = find_unreal_config(game, &local) {
         let low_gpu = hw.is_integrated_or_low_end();
         let (sg_shadow, sg_effects, sg_foliage, sg_pp) = if low_gpu {
@@ -2637,6 +2758,7 @@ fn evaluate_spec(game: &Game, spec: &GameSpec, preset: Preset, hw: &HwProfile, s
                 TargetFormat::ValveKv => read_valve_kv(&primary_text, r.key),
                 TargetFormat::JsonCyberpunk => read_cyberpunk_json(&primary_text, r.key),
                 TargetFormat::LuaTableCfg => read_lua_cfg(&primary_text, r.key),
+                TargetFormat::ColonKv => read_colon_kv(&primary_text, r.key),
                 TargetFormat::RegistryHkcu(reg_path) => read_hkcu_dword(reg_path, r.key),
                 TargetFormat::WindowsGameBoost { exe_path } => match r.section {
                     "gpu_pref" => exe_path
@@ -2856,6 +2978,7 @@ pub fn apply_optimization(game: &Game, preset_str: &str, sessions: &[Session]) -
                     TargetFormat::ValveKv => patch_valve_kv(&primary_text, r.key, &r.target_raw),
                     TargetFormat::JsonCyberpunk => patch_cyberpunk_json(&primary_text, r.key, &r.target_raw),
                     TargetFormat::LuaTableCfg => patch_lua_cfg(&primary_text, r.key, &r.target_raw),
+                    TargetFormat::ColonKv => patch_colon_kv(&primary_text, r.key, &r.target_raw),
                     TargetFormat::RegistryHkcu(_) | TargetFormat::WindowsGameBoost { .. } => primary_text,
                 };
             }
@@ -3266,6 +3389,14 @@ mod tests {
         assert_eq!(plan_auto.preset, "fps");
         assert_eq!(plan_auto.recommended_preset, "fps");
         assert!(!plan_auto.recommended_reason.is_empty());
+
+        // ColonKv (options.txt do Minecraft)
+        let mc_opt = "enableVsync:true\nmaxFps:120\nrenderDistance:32\nrenderClouds:\"true\"\n";
+        let mc_opt2 = patch_colon_kv(mc_opt, "enableVsync", "false");
+        let mc_opt3 = patch_colon_kv(&mc_opt2, "renderDistance", "16");
+        assert_eq!(read_colon_kv(&mc_opt3, "enableVsync").as_deref(), Some("false"));
+        assert_eq!(read_colon_kv(&mc_opt3, "renderDistance").as_deref(), Some("16"));
+        assert_eq!(read_colon_kv(&mc_opt3, "maxFps").as_deref(), Some("120"));
     }
 
     #[test]

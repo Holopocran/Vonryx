@@ -1,4 +1,4 @@
-//! Detecção de jogos instalados (Steam, Epic, Ubisoft Connect, EA, Battle.net, GOG).
+//! Detecção de jogos instalados (Steam, Epic, Ubisoft Connect, EA, Battle.net, GOG, Xbox, Minecraft/SKlauncher).
 
 use crate::store;
 use serde::{Deserialize, Serialize};
@@ -48,6 +48,7 @@ pub fn detect_all() -> Vec<Game> {
     detected.extend(gog());
     detected.extend(rockstar());
     detected.extend(xbox());
+    detected.extend(minecraft());
     detected.extend(uninstall_registry());
     // Remove duplicados pelo diretório de instalação entre launchers detectados
     let mut seen = std::collections::HashSet::new();
@@ -366,6 +367,147 @@ fn xbox() -> Vec<Game> {
     out
 }
 
+fn find_sklauncher_dir() -> Option<PathBuf> {
+    if let Ok(hkcu_unins) = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall")
+    {
+        for sub in hkcu_unins.enum_keys().flatten() {
+            let Ok(k) = hkcu_unins.open_subkey(&sub) else { continue };
+            let name = k.get_value::<String, _>("DisplayName").unwrap_or_default();
+            if name.to_lowercase().contains("sklauncher") {
+                if let Ok(loc) = k.get_value::<String, _>("InstallLocation") {
+                    let p = PathBuf::from(loc.trim().trim_matches('"'));
+                    if p.is_dir() {
+                        return Some(p);
+                    }
+                }
+            }
+        }
+    }
+    let mut cands = Vec::new();
+    if let Ok(roaming) = std::env::var("APPDATA") {
+        cands.push(PathBuf::from(&roaming).join("SKlauncher"));
+        cands.push(PathBuf::from(&roaming).join("sklauncher"));
+    }
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        cands.push(PathBuf::from(&local).join("Programs").join("SKlauncher"));
+        cands.push(PathBuf::from(&local).join("SKlauncher"));
+    }
+    cands.into_iter().find(|p| {
+        p.join("SKlauncher.jar").is_file() || p.join("SKlauncher.exe").is_file()
+    })
+}
+
+fn find_minecraft_runtime_javaw(mc_dir: &Path) -> Option<PathBuf> {
+    let runtime = mc_dir.join("runtime");
+    let Ok(rd) = fs::read_dir(&runtime) else { return None };
+    let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
+    for entry in rd.flatten() {
+        let comp = entry.file_name();
+        let cand = entry
+            .path()
+            .join("windows-x64")
+            .join(&comp)
+            .join("bin")
+            .join("javaw.exe");
+        if cand.is_file() {
+            let mtime = fs::metadata(&cand)
+                .and_then(|m| m.modified())
+                .unwrap_or(std::time::UNIX_EPOCH);
+            if best.as_ref().is_none_or(|b| mtime > b.0) {
+                best = Some((mtime, cand));
+            }
+        }
+    }
+    best.map(|(_, p)| p)
+}
+
+fn resolve_minecraft_launch(game: &Game) -> Option<LaunchTarget> {
+    let mc_dir = Path::new(&game.install_dir);
+    // 1. SKlauncher (prioritário quando detectado/instalado)
+    if let Some(sk_dir) = find_sklauncher_dir() {
+        let sk_exe = sk_dir.join("SKlauncher.exe");
+        if sk_exe.is_file() {
+            return Some(LaunchTarget::Exe(sk_exe));
+        }
+        let sk_jar = sk_dir.join("SKlauncher.jar");
+        if sk_jar.is_file() {
+            let javaw = [
+                sk_dir.join("jre").join("bin").join("javaw.exe"),
+                find_minecraft_runtime_javaw(mc_dir).unwrap_or_default(),
+            ]
+            .into_iter()
+            .find(|p| p.is_file())
+            .unwrap_or_else(|| PathBuf::from("javaw.exe"));
+            return Some(LaunchTarget::ExeWithArgs(
+                javaw,
+                vec![
+                    "-Xmx512M".into(),
+                    "-jar".into(),
+                    sk_jar.to_string_lossy().into(),
+                ],
+            ));
+        }
+    }
+    // 2. Outros launchers Java populares (Prism, Modrinth, TLauncher) e Minecraft Launcher oficial
+    let mut exe_cands = Vec::new();
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        exe_cands.push(PathBuf::from(&local).join("Programs").join("PrismLauncher").join("prismlauncher.exe"));
+        exe_cands.push(PathBuf::from(&local).join("Programs").join("Modrinth App").join("Modrinth App.exe"));
+    }
+    exe_cands.push(mc_dir.join("TLauncher.exe"));
+    exe_cands.push(PathBuf::from(r"C:\XboxGames\Minecraft Launcher\Content\Minecraft.exe"));
+    exe_cands.push(PathBuf::from(r"C:\Program Files (x86)\Minecraft Launcher\MinecraftLauncher.exe"));
+    exe_cands.into_iter().find(|p| p.is_file()).map(LaunchTarget::Exe)
+}
+
+/// Detecta Minecraft Java Edition via SKlauncher, Prism, Modrinth, TLauncher ou Minecraft Launcher oficial.
+fn minecraft() -> Vec<Game> {
+    let Ok(roaming) = std::env::var("APPDATA") else {
+        return Vec::new();
+    };
+    let mc_dir = PathBuf::from(&roaming).join(".minecraft");
+    if !mc_dir.is_dir() {
+        return Vec::new();
+    }
+    let has_mc_data = mc_dir.join("versions").is_dir()
+        || mc_dir.join("launcher_profiles.json").is_file()
+        || mc_dir.join("options.txt").is_file()
+        || mc_dir.join("sklauncher-fx.jar").is_file();
+    if !has_mc_data {
+        return Vec::new();
+    }
+
+    let launcher = if find_sklauncher_dir().is_some()
+        || mc_dir.join("sklauncher-fx.jar").is_file()
+        || mc_dir.join("sklauncher").is_dir()
+    {
+        "SKlauncher"
+    } else if PathBuf::from(&roaming).join("PrismLauncher").is_dir() {
+        "Prism Launcher"
+    } else if PathBuf::from(&roaming).join("ModrinthApp").is_dir() {
+        "Modrinth"
+    } else if mc_dir.join("TLauncher.exe").is_file() || PathBuf::from(&roaming).join(".tlauncher").is_dir() {
+        "TLauncher"
+    } else {
+        "Minecraft"
+    };
+
+    vec![Game {
+        id: "minecraft:java".into(),
+        name: "Minecraft".into(),
+        launcher: launcher.into(),
+        install_dir: mc_dir.to_string_lossy().into(),
+        cover_url: None,
+        hero_url: None,
+        exe_path: None,
+        custom: false,
+        genres: Vec::new(),
+        developer: None,
+        release_year: None,
+    }]
+}
+
 /// EA app e Battle.net registram os jogos na lista de programas instalados do Windows.
 fn uninstall_registry() -> Vec<Game> {
     let mut out = Vec::new();
@@ -639,6 +781,11 @@ pub fn find_game_exe_for_boost(game: &Game) -> Option<PathBuf> {
             return Some(p);
         }
     }
+    if game.id.starts_with("minecraft:") && !game.install_dir.is_empty() {
+        if let Some(javaw) = find_minecraft_runtime_javaw(Path::new(&game.install_dir)) {
+            return Some(javaw);
+        }
+    }
     if game.id.starts_with("xbox:") && !game.install_dir.is_empty() {
         let root = Path::new(&game.install_dir);
         let content = root.join("Content");
@@ -665,6 +812,11 @@ pub fn resolve_launch_target(game: &Game) -> Result<LaunchTarget, String> {
         let p = PathBuf::from(exe);
         if p.is_file() {
             return Ok(LaunchTarget::Exe(p));
+        }
+    }
+    if game.id.starts_with("minecraft:") {
+        if let Some(target) = resolve_minecraft_launch(game) {
+            return Ok(target);
         }
     }
     if let Some(appid) = game.id.strip_prefix("steam:") {

@@ -1382,6 +1382,33 @@ impl Capture {
     }
 }
 
+/// Detecta se um processo Java (`javaw.exe`/`java.exe`) é o jogo Minecraft real (excluindo o SKlauncher).
+fn is_minecraft_java_proc(name: &str, exe_low: &str, cmd: &[std::ffi::OsString]) -> bool {
+    if name != "javaw.exe" && name != "java.exe" {
+        return false;
+    }
+    if exe_low.contains("sklauncher") {
+        return false;
+    }
+    let mut is_mc = false;
+    for arg in cmd {
+        let a = arg.to_string_lossy().to_lowercase();
+        if a.contains("sklauncher.jar") || a.contains("sklauncher-fx.jar") {
+            return false;
+        }
+        if a.contains("net.minecraft")
+            || a.contains("bootstraplauncher")
+            || a.contains("net.fabricmc")
+            || a.contains(".minecraft\\versions\\")
+            || a.contains(".minecraft/versions/")
+            || a.contains("minecraft.client")
+        {
+            is_mc = true;
+        }
+    }
+    is_mc
+}
+
 /// Encontra o processo principal de um jogo em execução (correspondência exata do .exe ou maior RAM dentro da pasta).
 fn find_running(sys: &System, games: &[Game]) -> Option<(Game, String, u32, u64)> {
     let mut best: Option<(Game, String, u32, u64)> = None;
@@ -1408,7 +1435,18 @@ fn find_running(sys: &System, games: &[Game]) -> Option<(Game, String, u32, u64)
                 }
                 let dir = g.install_dir.to_lowercase();
                 let dir = dir.trim_end_matches('\\');
-                dir.len() > 3 && exe_low.starts_with(&format!("{dir}\\"))
+                let in_dir = dir.len() > 3 && exe_low.starts_with(&format!("{dir}\\"));
+                if in_dir {
+                    // Em .minecraft\, ignora sklauncher-fx.jar se rodar pelo Java interno
+                    !(g.id.starts_with("minecraft:")
+                        && p.cmd()
+                            .iter()
+                            .any(|a| a.to_string_lossy().to_lowercase().contains("sklauncher")))
+                } else if g.id.starts_with("minecraft:") {
+                    is_minecraft_java_proc(&name, &exe_low, p.cmd())
+                } else {
+                    false
+                }
             };
             if matched {
                 let mem = p.memory();
@@ -1427,7 +1465,10 @@ pub fn start_manual(cap: &Shared, games: &[Game], game_id: &str) -> Result<(), S
     sys.refresh_processes_specifics(
         ProcessesToUpdate::All,
         true,
-        ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet).with_memory(),
+        ProcessRefreshKind::nothing()
+            .with_exe(UpdateKind::OnlyIfNotSet)
+            .with_cmd(UpdateKind::OnlyIfNotSet)
+            .with_memory(),
     );
     let game: Vec<Game> = games.iter().filter(|g| g.id == game_id).cloned().collect();
     let (g, exe, pid, _) = find_running(&sys, &game).ok_or("O jogo não está em execução — abra o jogo primeiro")?;
@@ -1508,7 +1549,9 @@ pub fn start_for_foreground(
     sys.refresh_processes_specifics(
         ProcessesToUpdate::Some(&[target_pid]),
         true,
-        ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet),
+        ProcessRefreshKind::nothing()
+            .with_exe(UpdateKind::OnlyIfNotSet)
+            .with_cmd(UpdateKind::OnlyIfNotSet),
     );
     let proc_info = sys
         .process(target_pid)
@@ -1518,7 +1561,14 @@ pub fn start_for_foreground(
 
     let matched = exe_path
         .as_deref()
-        .and_then(|p| match_game_by_exe(games, &p.to_lowercase()));
+        .and_then(|p| {
+            let p_low = p.to_lowercase();
+            match_game_by_exe(games, &p_low).or_else(|| {
+                is_minecraft_java_proc(&exe_name.to_lowercase(), &p_low, proc_info.cmd())
+                    .then(|| games.iter().find(|g| g.id.starts_with("minecraft:")).cloned())
+                    .flatten()
+            })
+        });
 
     let (game, save_session) = if let Some(g) = matched {
         (g, true)
@@ -1583,7 +1633,10 @@ pub fn start_if_running(cap: &Shared, game: &Game) -> Result<bool, String> {
     sys.refresh_processes_specifics(
         ProcessesToUpdate::All,
         true,
-        ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet).with_memory(),
+        ProcessRefreshKind::nothing()
+            .with_exe(UpdateKind::OnlyIfNotSet)
+            .with_cmd(UpdateKind::OnlyIfNotSet)
+            .with_memory(),
     );
     let list = [game.clone()];
     let Some((g, exe, pid, _)) = find_running(&sys, &list) else {
@@ -1650,7 +1703,10 @@ where
         let Ok(mut sys) = System::new() else {
             return;
         };
-        let kind = ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet).with_memory();
+        let kind = ProcessRefreshKind::nothing()
+            .with_exe(UpdateKind::OnlyIfNotSet)
+            .with_cmd(UpdateKind::OnlyIfNotSet)
+            .with_memory();
         loop {
             std::thread::sleep(Duration::from_secs(3));
             let active_pid = cap.lock().unwrap().active.as_ref().map(|a| a.pid);
@@ -1986,5 +2042,36 @@ mod tests {
         assert_eq!(parsed.stop_file, stop);
         assert_eq!(parsed.done_file, done);
         assert!(parse_relay_cli_args(["--minimized"]).is_none());
+    }
+
+    #[test]
+    fn minecraft_java_detector_distinguishes_game_from_sklauncher() {
+        let sk_cmd: Vec<std::ffi::OsString> = vec![
+            "javaw.exe".into(),
+            "-Xmx512M".into(),
+            "-jar".into(),
+            r"C:\Users\Test\AppData\Roaming\sklauncher\SKlauncher.jar".into(),
+        ];
+        assert!(!is_minecraft_java_proc(
+            "javaw.exe",
+            r"c:\users\test\appdata\roaming\sklauncher\jre\bin\javaw.exe",
+            &sk_cmd,
+        ));
+        assert!(!is_minecraft_java_proc(
+            "javaw.exe",
+            r"c:\program files\java\bin\javaw.exe",
+            &["javaw.exe".into(), "-jar".into(), "sklauncher-fx.jar".into()],
+        ));
+
+        let mc_cmd: Vec<std::ffi::OsString> = vec![
+            "javaw.exe".into(),
+            "-Xmx8192M".into(),
+            "cpw.mods.bootstraplauncher.BootstrapLauncher".into(),
+        ];
+        assert!(is_minecraft_java_proc(
+            "javaw.exe",
+            r"c:\program files\java\jdk-21\bin\javaw.exe",
+            &mc_cmd,
+        ));
     }
 }

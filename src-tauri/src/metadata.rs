@@ -260,6 +260,19 @@ fn fetch_for_game(g: &Game, cfg: &MetadataSourcesConfig) -> Option<GameMetadata>
     };
 
     // 1. Fontes diretas pelo ID nativo do launcher
+    let is_minecraft_java = g.id.starts_with("minecraft:");
+    if is_minecraft_java {
+        // Minecraft Java não está na Steam (buscar na Steam retornaria Minecraft Dungeons/Legends)
+        if cfg.launchbox {
+            absorb(&mut best, search_launchbox_best("Minecraft"));
+        }
+        if cfg.xbox && best.as_ref().is_none_or(|m| !has_complete_art(m)) {
+            absorb(&mut best, search_xbox_best("Minecraft"));
+        }
+        if best.as_ref().is_some_and(has_complete_art) {
+            return best;
+        }
+    }
     if cfg.steam {
         if let Some(appid) = g.id.strip_prefix("steam:") {
             absorb(&mut best, fetch_steam_details(appid));
@@ -279,7 +292,7 @@ fn fetch_for_game(g: &Game, cfg: &MetadataSourcesConfig) -> Option<GameMetadata>
     }
 
     // 2. Busca por nome em todas as fontes gratuitas habilitadas
-    if cfg.steam && !g.id.starts_with("steam:") {
+    if cfg.steam && !g.id.starts_with("steam:") && !is_minecraft_java {
         if let Some(appid) = search_steam_appid(&g.name) {
             absorb(&mut best, fetch_steam_details(&appid));
         }
@@ -288,28 +301,28 @@ fn fetch_for_game(g: &Game, cfg: &MetadataSourcesConfig) -> Option<GameMetadata>
         return best;
     }
 
-    if cfg.xbox && !g.id.starts_with("xbox:") {
+    if cfg.xbox && !g.id.starts_with("xbox:") && !is_minecraft_java {
         absorb(&mut best, search_xbox_best(&g.name));
     }
     if best.as_ref().is_some_and(has_complete_art) {
         return best;
     }
 
-    if cfg.gog && !g.id.starts_with("gog:") {
+    if cfg.gog && !g.id.starts_with("gog:") && !is_minecraft_java {
         absorb(&mut best, search_gog_best(&g.name));
     }
     if best.as_ref().is_some_and(has_complete_art) {
         return best;
     }
 
-    if cfg.launchbox && best.as_ref().is_none_or(|m| !has_complete_art(m)) {
+    if cfg.launchbox && !is_minecraft_java && best.as_ref().is_none_or(|m| !has_complete_art(m)) {
         absorb(&mut best, search_launchbox_best(&g.name));
     }
     if best.as_ref().is_some_and(has_complete_art) {
         return best;
     }
 
-    if cfg.cheapshark && best.as_ref().is_none_or(|m| m.cover_url.is_none()) {
+    if cfg.cheapshark && !is_minecraft_java && best.as_ref().is_none_or(|m| m.cover_url.is_none()) {
         absorb(&mut best, search_cheapshark_best(&g.name, cfg.steam));
     }
     if best.as_ref().is_some_and(has_complete_art) {
