@@ -293,6 +293,7 @@ export default function App() {
   const [splash, setSplash] = useState<"in" | "out" | "gone">("in");
   const [upd, setUpd] = useState<UpdateStatus | null>(null);
   const [updDismissed, setUpdDismissed] = useState(false);
+  const [stoppingCap, setStoppingCap] = useState(false);
 
   const mainRef = useRef<HTMLElement>(null);
   const navRef = useRef<HTMLElement>(null);
@@ -572,6 +573,23 @@ export default function App() {
     }
   };
 
+  const stopActiveCapture = async () => {
+    if (stoppingCap) return;
+    setStoppingCap(true);
+    try {
+      const s = await api.stopCapture();
+      setCap(await api.captureStatus());
+      if (s) notify(formatSavedSession(s));
+      else notify("Captura encerrada");
+      refreshSessions();
+    } catch (e) {
+      notify(String(e), true);
+      setCap(await api.captureStatus());
+    } finally {
+      setStoppingCap(false);
+    }
+  };
+
   const report = async () => {
     try {
       await api.generateReport(true);
@@ -615,7 +633,7 @@ export default function App() {
             ))}
           </nav>
           <div className="aside-foot">
-            <CaptureBadge cap={cap} />
+            <CaptureBadge cap={cap} stopping={stoppingCap} onStop={stopActiveCapture} />
             <button className="btn primary full" onClick={report}>
               <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M11 3h6v6M17 3l-8 8M15 11.5V16a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 013 16V7A1.5 1.5 0 014.5 5.5H9" />
@@ -784,7 +802,11 @@ function Titlebar({
       )}
 
       {cap && (
-        <div className={`tb-pill ${cap.active ? "live" : cap.elevated ? "ok" : "warn"}`} data-tauri-drag-region>
+        <div
+          className={`tb-pill ${cap.active ? "live" : cap.elevated ? "ok" : "warn"}`}
+          title={cap.last_error || undefined}
+          data-tauri-drag-region
+        >
           <i />
           <span>
             {cap.active
@@ -822,19 +844,42 @@ function Titlebar({
   );
 }
 
-function CaptureBadge({ cap }: { cap: CaptureStatus | null }) {
+function CaptureBadge({
+  cap,
+  stopping,
+  onStop,
+}: {
+  cap: CaptureStatus | null;
+  stopping?: boolean;
+  onStop?: () => void;
+}) {
   if (!cap) return null;
   if (cap.active)
     return (
-      <div className="badge live">
+      <div className="badge live" title={cap.last_error || undefined}>
         <div className="badge-row">
           <i />
-          <span>Gravando {cap.game_name}</span>
+          <span>{cap.game_name}</span>
         </div>
-        <small>
-          {Math.floor(cap.elapsed_s / 60)}:{String(cap.elapsed_s % 60).padStart(2, "0")} ·{" "}
-          {cap.fallback_active ? "anti-cheat (GPU/CPU/VRAM)" : "telemetria ativa"}
-        </small>
+        <div className="badge-foot">
+          <small>
+            {Math.floor(cap.elapsed_s / 60)}:{String(cap.elapsed_s % 60).padStart(2, "0")}
+          </small>
+          {onStop && (
+            <button
+              type="button"
+              className="badge-stop"
+              disabled={stopping}
+              onClick={onStop}
+              title="Parar captura"
+            >
+              <svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
+                <rect x="1.5" y="1.5" width="7" height="7" rx="1.4" />
+              </svg>
+              {stopping ? "Parando…" : "Parar"}
+            </button>
+          )}
+        </div>
       </div>
     );
   return (

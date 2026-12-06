@@ -13,6 +13,7 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -21,6 +22,19 @@ use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const FILE_SHARE_ALL: u32 = 0x1 | 0x2 | 0x4;
 const SESSION_NAME: &str = "VONRYX";
+/// Intervalo mínimo entre tentativas de reiniciar o daemon PresentMon em standby quando ocioso.
+const DAEMON_RETRY_COOLDOWN: Duration = Duration::from_secs(30);
+/// Processos de sistema/interface excluídos do fluxo standby do PresentMon para manter CPU ~0% em repouso.
+const STANDBY_EXCLUDES: &[&str] = &[
+    "dwm.exe",
+    "vonryx.exe",
+    "msedgewebview2.exe",
+    "explorer.exe",
+    "searchhost.exe",
+    "shellexperiencehost.exe",
+    "startmenuexperiencehost.exe",
+    "textinputhost.exe",
+];
 /// Processo do jogo precisa usar pelo menos isso de RAM para ser considerado "carregado".
 const MIN_GAME_MEM: u64 = 400 * 1024 * 1024;
 /// Limite reduzido quando o usuário clicou explicitamente em "Jogar" pelo VONRYX (cobre jogos leves/indies).
@@ -345,6 +359,285 @@ fn round1(v: f64) -> f64 {
     (v * 10.0).round() / 10.0
 }
 
+struct ActiveSink {
+    target_pid: u32,
+    header_written: bool,
+    writer: Option<BufWriter<File>>,
+    tracker: Arc<Mutex<LiveTracker>>,
+    last_flush: Instant,
+    frames: usize,
+}
+
+/// Roteia o fluxo `--output_stdout` do PresentMon standby para a captura ativa filtrando por `ProcessID`,
+/// mantendo o cabeçalho em cache entre jogos sem precisar recriar a sessão ETW.
+struct CsvPidRouter {
+    header: Option<String>,
+    i_pid: Option<usize>,
+}
+
+impl CsvPidRouter {
+    fn new() -> Self {
+        Self { header: None, i_pid: None }
+    }
+
+    fn process_line(&mut self, raw: &str, sink: &mut Option<ActiveSink>) -> bool {
+        let line = raw.trim().trim_start_matches('\u{feff}');
+        if line.is_empty() {
+            return false;
+        }
+        if self.header.is_none() {
+            let cols: Vec<&str> = line.split(',').collect();
+            let i_pid = LiveTracker::col(&cols, &["ProcessID"]);
+            let i_ft = LiveTracker::col(&cols, &["FrameTime", "MsBetweenPresents"]);
+            if i_pid.is_some() && i_ft.is_some() {
+                self.header = Some(line.to_string());
+                self.i_pid = i_pid;
+                if let Some(s) = sink.as_mut() {
+                    if !s.header_written {
+                        if let Some(w) = s.writer.as_mut() {
+                            let _ = writeln!(w, "{line}");
+                            let _ = w.flush();
+                        }
+                        if let Ok(mut g) = s.tracker.lock() {
+                            g.push_line(line);
+                        }
+                        s.header_written = true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        let Some(s) = sink.as_mut() else {
+            return false;
+        };
+        let Some(i_pid) = self.i_pid else {
+            return false;
+        };
+        let Some(pid_str) = line.split(',').nth(i_pid) else {
+            return false;
+        };
+        let Ok(row_pid) = pid_str.trim().parse::<u32>() else {
+            return false;
+        };
+        if row_pid != s.target_pid {
+            return false;
+        }
+
+        if !s.header_written {
+            if let Some(hdr) = &self.header {
+                if let Some(w) = s.writer.as_mut() {
+                    let _ = writeln!(w, "{hdr}");
+                }
+                if let Ok(mut g) = s.tracker.lock() {
+                    g.push_line(hdr);
+                }
+                s.header_written = true;
+            }
+        }
+        if let Some(w) = s.writer.as_mut() {
+            let _ = writeln!(w, "{line}");
+            if s.last_flush.elapsed() >= Duration::from_secs(1) {
+                let _ = w.flush();
+                s.last_flush = Instant::now();
+            }
+        }
+        if let Ok(mut g) = s.tracker.lock() {
+            g.push_line(line);
+        }
+        s.frames += 1;
+        true
+    }
+}
+
+/// Sessão persistente do PresentMon iniciada antes de qualquer jogo abrir.
+/// Evita `StartTraceW() -> ERROR_ACCESS_DENIED` em jogos com EA AntiCheat / Javelin (Issue #573 do Intel PresentMon)
+/// e elimina latência ao ativar o overlay pelo atalho.
+struct PmDaemon {
+    child: Child,
+    sink: Arc<Mutex<Option<ActiveSink>>>,
+    reader_handle: Option<JoinHandle<()>>,
+    stderr_handle: Option<JoinHandle<()>>,
+    last_stderr: Arc<Mutex<String>>,
+}
+
+impl PmDaemon {
+    fn start(pm: &std::path::Path) -> Result<Self, String> {
+        let mut args: Vec<String> = vec![
+            "--output_stdout".into(),
+            "--session_name".into(),
+            SESSION_NAME.into(),
+            "--stop_existing_session".into(),
+            "--no_console_stats".into(),
+            "--no_track_input".into(),
+            "--set_circular_buffer_size".into(),
+            "16384".into(),
+            "--v2_metrics".into(),
+        ];
+        for exe in STANDBY_EXCLUDES {
+            args.push("--exclude".into());
+            args.push((*exe).into());
+        }
+
+        let mut child = Command::new(pm)
+            .args(&args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|e| format!("Falha ao iniciar PresentMon: {e}"))?;
+
+        let stdout = child.stdout.take();
+        let stderr = child.stderr.take();
+        let sink: Arc<Mutex<Option<ActiveSink>>> = Arc::new(Mutex::new(None));
+        let sink_bg = sink.clone();
+        let last_stderr = Arc::new(Mutex::new(String::new()));
+        let last_stderr_bg = last_stderr.clone();
+
+        let reader_handle = std::thread::spawn(move || {
+            let Some(out) = stdout else { return };
+            let mut router = CsvPidRouter::new();
+            let reader = BufReader::new(out);
+            for line in reader.lines().map_while(Result::ok) {
+                if let Ok(mut guard) = sink_bg.lock() {
+                    router.process_line(&line, &mut guard);
+                }
+            }
+            // Se o PresentMon encerrar durante uma captura, garante flush do CSV em aberto
+            if let Ok(mut guard) = sink_bg.lock() {
+                if let Some(mut s) = guard.take() {
+                    if let Some(mut w) = s.writer.take() {
+                        let _ = w.flush();
+                    }
+                }
+            }
+        });
+
+        let stderr_handle = std::thread::spawn(move || {
+            let Some(err) = stderr else { return };
+            let reader = BufReader::new(err);
+            for line in reader.lines().map_while(Result::ok) {
+                let trimmed = line.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                if trimmed.to_ascii_lowercase().starts_with("error:") {
+                    logger::warn("CAPTURE", format!("PresentMon: {trimmed}"));
+                    if let Ok(mut g) = last_stderr_bg.lock() {
+                        *g = trimmed.to_string();
+                    }
+                } else {
+                    logger::info("CAPTURE", format!("PresentMon stderr: {trimmed}"));
+                }
+            }
+        });
+
+        logger::info("CAPTURE", "PresentMon standby iniciado (sessao ETW pronta)");
+        Ok(Self {
+            child,
+            sink,
+            reader_handle: Some(reader_handle),
+            stderr_handle: Some(stderr_handle),
+            last_stderr,
+        })
+    }
+
+    /// Verifica se o daemon ainda está vivo. Se já saiu, retorna `Some((status_str, stderr_msg))`.
+    fn poll_exited(&mut self) -> Option<(String, String)> {
+        match self.child.try_wait() {
+            Ok(Some(status)) => {
+                if let Some(h) = self.stderr_handle.take() {
+                    let _ = h.join();
+                }
+                if let Some(h) = self.reader_handle.take() {
+                    let _ = h.join();
+                }
+                let err = self.last_stderr.lock().map(|g| g.clone()).unwrap_or_default();
+                Some((format!("{status}"), err))
+            }
+            Ok(None) => None,
+            Err(e) => Some((format!("try_wait_err={e}"), String::new())),
+        }
+    }
+
+    fn attach(&self, target_pid: u32, csv: &std::path::Path, tracker: Arc<Mutex<LiveTracker>>) {
+        let writer = File::create(csv).ok().map(BufWriter::new);
+        let mut g = self.sink.lock().unwrap();
+        if let Some(mut prev) = g.take() {
+            if let Some(mut w) = prev.writer.take() {
+                let _ = w.flush();
+            }
+        }
+        *g = Some(ActiveSink {
+            target_pid,
+            header_written: false,
+            writer,
+            tracker,
+            last_flush: Instant::now(),
+            frames: 0,
+        });
+    }
+
+    fn detach(&self) -> usize {
+        let mut g = self.sink.lock().unwrap();
+        if let Some(mut s) = g.take() {
+            if let Some(mut w) = s.writer.take() {
+                let _ = w.flush();
+            }
+            return s.frames;
+        }
+        0
+    }
+
+    fn stop(mut self, pm: &std::path::Path) {
+        let _ = self.detach();
+        let _ = Command::new(pm)
+            .args(["--terminate_existing_session", "--session_name", SESSION_NAME])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .status();
+        let deadline = Instant::now() + Duration::from_millis(1500);
+        while Instant::now() < deadline {
+            if self.child.try_wait().ok().flatten().is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(80));
+        }
+        if self.child.try_wait().ok().flatten().is_none() {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+        if let Some(h) = self.reader_handle.take() {
+            let _ = h.join();
+        }
+        if let Some(h) = self.stderr_handle.take() {
+            let _ = h.join();
+        }
+        logger::info("CAPTURE", "PresentMon standby encerrado");
+    }
+}
+
+impl Drop for PmDaemon {
+    fn drop(&mut self) {
+        if self.child.try_wait().ok().flatten().is_none() {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+}
+
+fn friendly_pm_error(stderr: &str) -> String {
+    let low = stderr.to_ascii_lowercase();
+    if low.contains("access denied") || low.contains("failed to start trace session") {
+        "Anti-cheat bloqueou a leitura de FPS — mantenha o VONRYX aberto antes de iniciar o jogo".into()
+    } else if !stderr.trim().is_empty() {
+        format!("Leitura de FPS indisponível ({})", stderr.trim())
+    } else {
+        String::new()
+    }
+}
+
 struct Active {
     game: Game,
     exe: String,
@@ -352,9 +645,7 @@ struct Active {
     csv: PathBuf,
     stop_file: Option<PathBuf>,
     done_file: Option<PathBuf>,
-    helper_script: Option<PathBuf>,
-    child: Option<Child>,
-    reader_handle: Option<JoinHandle<()>>,
+    daemon_attached: bool,
     live_tracker: Option<Arc<Mutex<LiveTracker>>>,
     sampler: Option<SysSampler>,
     fallback_active: bool,
@@ -363,99 +654,226 @@ struct Active {
     started_at: String,
 }
 
-fn ps_single_quote(s: &str) -> String {
-    s.replace('\'', "''")
+const RELAY_FLAG: &str = "--capture-relay";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RelayArgs {
+    pid: u32,
+    csv: PathBuf,
+    stop_file: PathBuf,
+    done_file: PathBuf,
 }
 
-/// Gera o script PowerShell elevado que roda o PresentMon em `--output_stdout`, grava o CSV com
-/// `FileShare.ReadWrite | Delete` (permitindo leitura ao vivo pelo overlay sem lock exclusivo) e
-/// encerra o PresentMon de forma limpa (também elevado) quando o jogo fecha ou `stop_file` aparece.
-fn build_elevated_relay_script(
-    pm: &std::path::Path,
+fn build_relay_cli_args(
     pid: u32,
     csv: &std::path::Path,
     stop_file: &std::path::Path,
     done_file: &std::path::Path,
-) -> String {
-    let pm_q = ps_single_quote(&pm.to_string_lossy());
-    let csv_q = ps_single_quote(&csv.to_string_lossy());
-    let stop_q = ps_single_quote(&stop_file.to_string_lossy());
-    let done_q = ps_single_quote(&done_file.to_string_lossy());
-    format!(
-        r#"$ErrorActionPreference = 'SilentlyContinue'
-$pm = '{pm_q}'
-$targetPid = {pid}
-$csv = '{csv_q}'
-$stopFile = '{stop_q}'
-$doneFile = '{done_q}'
-$session = '{SESSION_NAME}'
+) -> Vec<String> {
+    vec![
+        RELAY_FLAG.into(),
+        "--pid".into(),
+        pid.to_string(),
+        "--csv".into(),
+        csv.to_string_lossy().into_owned(),
+        "--stop".into(),
+        stop_file.to_string_lossy().into_owned(),
+        "--done".into(),
+        done_file.to_string_lossy().into_owned(),
+    ]
+}
 
-$psi = New-Object System.Diagnostics.ProcessStartInfo
-$psi.FileName = $pm
-$psi.Arguments = "--process_id $targetPid --output_stdout --session_name $session --stop_existing_session --terminate_on_proc_exit --no_console_stats --no_track_input --set_circular_buffer_size 16384 --v2_metrics"
-$psi.UseShellExecute = $false
-$psi.RedirectStandardOutput = $true
-$psi.RedirectStandardError = $true
-$psi.CreateNoWindow = $true
+fn parse_relay_cli_args<I, S>(iter: I) -> Option<RelayArgs>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let raw: Vec<String> = iter.into_iter().map(|s| s.as_ref().to_string()).collect();
+    if !raw.iter().any(|a| a == RELAY_FLAG) {
+        return None;
+    }
+    let mut pid: Option<u32> = None;
+    let mut csv: Option<PathBuf> = None;
+    let mut stop_file: Option<PathBuf> = None;
+    let mut done_file: Option<PathBuf> = None;
+    let mut i = 0;
+    while i < raw.len() {
+        match raw[i].as_str() {
+            "--pid" if i + 1 < raw.len() => {
+                pid = raw[i + 1].parse::<u32>().ok();
+                i += 2;
+            }
+            "--csv" if i + 1 < raw.len() => {
+                csv = Some(PathBuf::from(&raw[i + 1]));
+                i += 2;
+            }
+            "--stop" if i + 1 < raw.len() => {
+                stop_file = Some(PathBuf::from(&raw[i + 1]));
+                i += 2;
+            }
+            "--done" if i + 1 < raw.len() => {
+                done_file = Some(PathBuf::from(&raw[i + 1]));
+                i += 2;
+            }
+            _ => i += 1,
+        }
+    }
+    Some(RelayArgs {
+        pid: pid?,
+        csv: csv?,
+        stop_file: stop_file?,
+        done_file: done_file?,
+    })
+}
 
-$proc = New-Object System.Diagnostics.Process
-$proc.StartInfo = $psi
-if (-not $proc.Start()) {{
-  try {{ [System.IO.File]::WriteAllText($doneFile, 'start_failed') }} catch {{}}
-  exit 1
-}}
-try {{ $proc.BeginErrorReadLine() }} catch {{}}
+/// Modo auxiliar nativo elevado (`vonryx.exe --capture-relay ...`) acionado via Win32 `ShellExecuteExW("runas")`
+/// quando o app principal não está elevado. Substitui qualquer script PowerShell temporário.
+pub fn try_run_relay_from_args() -> bool {
+    let Some(cfg) = parse_relay_cli_args(std::env::args().skip(1)) else {
+        return false;
+    };
+    run_relay_worker(cfg);
+    true
+}
 
-$share = [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete
-$fs = New-Object System.IO.FileStream($csv, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, $share)
-$sw = New-Object System.IO.StreamWriter($fs, [System.Text.UTF8Encoding]::new($false))
-$sw.AutoFlush = $false
+fn run_relay_worker(cfg: RelayArgs) {
+    let pm = presentmon_path();
+    let args = [
+        "--process_id".to_string(),
+        cfg.pid.to_string(),
+        "--output_stdout".into(),
+        "--session_name".into(),
+        SESSION_NAME.into(),
+        "--stop_existing_session".into(),
+        "--no_console_stats".into(),
+        "--no_track_input".into(),
+        "--set_circular_buffer_size".into(),
+        "16384".into(),
+        "--v2_metrics".into(),
+    ];
 
-$watcher = [powershell]::Create()
-[void]$watcher.AddScript({{
-  param($pmPath, $tPid, $sFile, $sess, $pmProc)
-  while (-not $pmProc.HasExited) {{
-    Start-Sleep -Milliseconds 300
-    $shouldStop = Test-Path -LiteralPath $sFile
-    if (-not $shouldStop) {{
-      try {{ [void][System.Diagnostics.Process]::GetProcessById($tPid) }} catch {{ $shouldStop = $true }}
-    }}
-    if ($shouldStop) {{
-      try {{
-        $t = Start-Process -FilePath $pmPath -ArgumentList '--terminate_existing_session','--session_name',$sess -WindowStyle Hidden -PassThru
-        if ($t) {{ [void]$t.WaitForExit(1500) }}
-      }} catch {{}}
-      if (-not $pmProc.HasExited) {{
-        Start-Sleep -Milliseconds 300
-        if (-not $pmProc.HasExited) {{ try {{ $pmProc.Kill() }} catch {{}} }}
-      }}
-      break
-    }}
-  }}
-}}).AddArgument($pm).AddArgument($targetPid).AddArgument($stopFile).AddArgument($session).AddArgument($proc)
-$watchHandle = $watcher.BeginInvoke()
+    let mut child = match Command::new(&pm)
+        .args(&args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            let _ = std::fs::write(&cfg.done_file, format!("start_failed|{e}"));
+            return;
+        }
+    };
 
-try {{
-  $lastFlush = [System.Diagnostics.Stopwatch]::StartNew()
-  $lines = 0
-  while ($null -ne ($line = $proc.StandardOutput.ReadLine())) {{
-    $sw.WriteLine($line)
-    $lines++
-    if ($lines -eq 1 -or $lastFlush.ElapsedMilliseconds -ge 250) {{
-      $sw.Flush()
-      $lastFlush.Restart()
-    }}
-  }}
-}} finally {{
-  try {{ $sw.Flush(); $sw.Dispose() }} catch {{}}
-  try {{ $fs.Dispose() }} catch {{}}
-  try {{ if (-not $proc.HasExited) {{ $proc.Kill() }} }} catch {{}}
-  try {{ $watcher.EndInvoke($watchHandle); $watcher.Dispose() }} catch {{}}
-  try {{ [System.IO.File]::WriteAllText($doneFile, 'ok') }} catch {{}}
-  try {{ Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force }} catch {{}}
-}}
-"#
-    )
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let err_buf = Arc::new(Mutex::new(String::new()));
+    let err_bg = err_buf.clone();
+    let err_thread = std::thread::spawn(move || {
+        let Some(err) = stderr else { return };
+        let mut lines = Vec::new();
+        for line in BufReader::new(err).lines().map_while(Result::ok) {
+            let t = line.trim();
+            if !t.is_empty() {
+                lines.push(t.to_string());
+                if lines.len() >= 6 {
+                    break;
+                }
+            }
+        }
+        if let Ok(mut g) = err_bg.lock() {
+            *g = lines.join(" ");
+        }
+    });
+
+    let finished = Arc::new(AtomicBool::new(false));
+    let finished_w = finished.clone();
+    let stop_w = cfg.stop_file.clone();
+    let pm_w = pm.clone();
+    let target_pid = cfg.pid;
+    let watcher = std::thread::spawn(move || {
+        let mut sys = System::new().ok();
+        let p_id = Pid::from_u32(target_pid);
+        let kind = ProcessRefreshKind::nothing();
+        while !finished_w.load(Ordering::Acquire) {
+            std::thread::sleep(Duration::from_millis(250));
+            let mut should_stop = stop_w.exists();
+            if !should_stop {
+                if let Some(s) = sys.as_mut() {
+                    s.refresh_processes_specifics(ProcessesToUpdate::Some(&[p_id]), true, kind);
+                    if s.process(p_id).is_none() {
+                        should_stop = true;
+                    }
+                }
+            }
+            if should_stop {
+                let _ = Command::new(&pm_w)
+                    .args(["--terminate_existing_session", "--session_name", SESSION_NAME])
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .status();
+                break;
+            }
+        }
+    });
+
+    let mut lines_written = 0usize;
+    let file = OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .share_mode(FILE_SHARE_ALL)
+        .open(&cfg.csv)
+        .ok();
+    let mut writer = file.map(BufWriter::new);
+    let mut last_flush = Instant::now();
+
+    if let Some(out) = stdout {
+        for line in BufReader::new(out).lines().map_while(Result::ok) {
+            if let Some(w) = writer.as_mut() {
+                let _ = writeln!(w, "{line}");
+                lines_written += 1;
+                if lines_written == 1 || last_flush.elapsed() >= Duration::from_millis(250) {
+                    let _ = w.flush();
+                    last_flush = Instant::now();
+                }
+            }
+        }
+    }
+
+    if let Some(mut w) = writer {
+        let _ = w.flush();
+    }
+    finished.store(true, Ordering::Release);
+
+    let deadline = Instant::now() + Duration::from_millis(1200);
+    while Instant::now() < deadline {
+        if child.try_wait().ok().flatten().is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(60));
+    }
+    if child.try_wait().ok().flatten().is_none() {
+        let _ = child.kill();
+    }
+    let exit_code = child
+        .wait()
+        .ok()
+        .and_then(|s| s.code())
+        .unwrap_or(-1);
+
+    let _ = watcher.join();
+    let _ = err_thread.join();
+
+    let done_msg = if lines_written > 0 {
+        "ok".to_string()
+    } else {
+        let err_text = err_buf.lock().map(|g| g.clone()).unwrap_or_default();
+        format!("exit={exit_code}|{err_text}")
+    };
+    let _ = std::fs::write(&cfg.done_file, done_msg);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -476,6 +894,9 @@ struct LaunchIntent {
 #[derive(Default)]
 pub struct Capture {
     active: Option<Active>,
+    /// Sessão standby do PresentMon (modo elevado) mantida aberta desde a inicialização do app
+    daemon: Option<PmDaemon>,
+    last_daemon_attempt: Option<Instant>,
     last_error: String,
     /// Jogos ignorados até fecharem (usuário parou a captura manualmente ou escolheu "Jogar" sem medir)
     skip_pid: Option<u32>,
@@ -585,6 +1006,52 @@ impl Capture {
         }
     }
 
+    /// Verifica se o daemon standby encerrou inesperadamente, coleta o stderr e limpa a referência.
+    /// Retorna `Some((status_str, stderr))` se acabou de encerrar.
+    fn reap_dead_daemon(&mut self) -> Option<(String, String)> {
+        let exited = self.daemon.as_mut().and_then(|d| d.poll_exited());
+        if let Some((status, err)) = exited {
+            self.daemon = None;
+            logger::warn(
+                "CAPTURE",
+                format!("PresentMon standby encerrou (status={status}, stderr={err})"),
+            );
+            let friendly = friendly_pm_error(&err);
+            if !friendly.is_empty() {
+                self.last_error = friendly;
+            }
+            return Some((status, err));
+        }
+        None
+    }
+
+    /// Garante que o daemon standby do PresentMon esteja rodando em modo elevado.
+    /// Retorna `Ok(reused)` onde `reused == true` indica que a sessão ETW já estava ativa antes do jogo.
+    fn ensure_daemon(&mut self, force: bool) -> Result<bool, String> {
+        if !elevated() {
+            return Ok(false);
+        }
+        let _ = self.reap_dead_daemon();
+        if self.daemon.is_some() {
+            return Ok(true);
+        }
+        if !force {
+            if let Some(prev) = self.last_daemon_attempt {
+                if prev.elapsed() < DAEMON_RETRY_COOLDOWN {
+                    return Ok(false);
+                }
+            }
+        }
+        let pm = presentmon_path();
+        if !pm.exists() {
+            return Err(format!("PresentMon não encontrado em {}", pm.display()));
+        }
+        self.last_daemon_attempt = Some(Instant::now());
+        let daemon = PmDaemon::start(&pm)?;
+        self.daemon = Some(daemon);
+        Ok(false)
+    }
+
     fn start(&mut self, game: Game, exe: String, pid: u32) -> Result<(), String> {
         self.start_inner(game, exe, pid, true)
     }
@@ -597,87 +1064,45 @@ impl Capture {
         if !pm.exists() {
             return Err(format!("PresentMon não encontrado em {}", pm.display()));
         }
-        logger::info(
-            "CAPTURE",
-            format!(
-                "iniciando captura game={} exe={} pid={} elevated={} save_session={save_session}",
-                game.name,
-                exe,
-                pid,
-                elevated()
-            ),
-        );
         let csv = store::dir("captures").join(format!("{}_{}.csv", pid, chrono::Local::now().format("%Y%m%d_%H%M%S")));
 
-        let (child, reader_handle, live_tracker, stop_file, done_file, helper_script, uac_declined) = if elevated() {
-            // Modo elevado: usa --output_stdout para receber os frames em tempo real (sem lock exclusivo no CSV)
-            // --no_track_input evita flood de ETW de mouses 1000-8000Hz estourando o buffer circular do PresentMon
-            // --set_circular_buffer_size 16384 dá 8x mais folga contra perda de eventos em jogos 144-240+ FPS.
-            let args = [
-                "--process_id".to_string(), pid.to_string(),
-                "--output_stdout".into(),
-                "--session_name".into(), SESSION_NAME.into(),
-                "--stop_existing_session".into(),
-                "--terminate_on_proc_exit".into(),
-                "--no_console_stats".into(),
-                "--no_track_input".into(),
-                "--set_circular_buffer_size".into(), "16384".into(),
-                "--v2_metrics".into(),
-            ];
-            let mut ch = Command::new(&pm)
-                .args(&args)
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null())
-                .creation_flags(CREATE_NO_WINDOW)
-                .spawn()
-                .map_err(|e| format!("Falha ao iniciar PresentMon: {e}"))?;
-
-            let stdout = ch.stdout.take();
+        let (daemon_attached, live_tracker, stop_file, done_file, uac_declined) = if elevated() {
+            // Modo elevado: reutiliza a sessão ETW standby (criada antes do jogo abrir — imune ao bloqueio
+            // de StartTraceW do EA AntiCheat/Javelin) e roteia em tempo real somente os frames do PID alvo.
+            let reused = self.ensure_daemon(true)?;
+            logger::info(
+                "CAPTURE",
+                format!(
+                    "iniciando captura game={} exe={} pid={} elevated=true daemon_reused={reused} save_session={save_session}",
+                    game.name, exe, pid
+                ),
+            );
             let tracker = Arc::new(Mutex::new(LiveTracker::default()));
-            let tracker_bg = tracker.clone();
-            let csv_bg = csv.clone();
-            let handle = std::thread::spawn(move || {
-                let Some(out) = stdout else { return };
-                let mut writer = File::create(&csv_bg).ok().map(BufWriter::new);
-                let reader = BufReader::new(out);
-                for line in reader.lines().map_while(Result::ok) {
-                    if let Some(w) = writer.as_mut() {
-                        let _ = writeln!(w, "{line}");
-                    }
-                    if let Ok(mut g) = tracker_bg.lock() {
-                        g.push_line(&line);
-                    }
-                }
-                if let Some(mut w) = writer {
-                    let _ = w.flush();
-                }
-            });
-            (Some(ch), Some(handle), Some(tracker), None, None, None, false)
+            if let Some(d) = self.daemon.as_ref() {
+                d.attach(pid, &csv, tracker.clone());
+            }
+            (true, Some(tracker), None, None, false)
         } else {
-            // Sem privilégio: pede elevação via helper PowerShell (1 clique no UAC) que roda o PresentMon
-            // com `--output_stdout` e grava o CSV com `FileShare.ReadWrite | Delete`, permitindo que o
-            // overlay leia o FPS ao vivo sem lock exclusivo e que o PresentMon encerre limpo ao fechar o jogo.
+            logger::info(
+                "CAPTURE",
+                format!(
+                    "iniciando captura game={} exe={} pid={} elevated=false save_session={save_session}",
+                    game.name, exe, pid
+                ),
+            );
+            // Sem privilégio: pede elevação nativa via Win32 ShellExecuteExW("runas") para o próprio binário
+            // em modo `--capture-relay` (zero PowerShell, zero scripts temporários em disco).
             let stop_p = csv.with_extension("stop");
             let done_p = csv.with_extension("done");
-            let script_p = csv.with_extension("ps1");
-            let script = build_elevated_relay_script(&pm, pid, &csv, &stop_p, &done_p);
-            std::fs::write(&script_p, script)
-                .map_err(|e| format!("Falha ao preparar captura elevada: {e}"))?;
-
-            let script_q = ps_single_quote(&script_p.to_string_lossy());
-            let ps = format!(
-                "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File','\"{script_q}\"' -Verb RunAs -WindowStyle Hidden"
-            );
-            let status = Command::new("powershell")
-                .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps])
-                .creation_flags(CREATE_NO_WINDOW)
-                .status()
-                .map_err(|e| format!("Falha ao pedir elevação: {e}"))?;
-            if !status.success() {
-                let _ = std::fs::remove_file(&script_p);
-                (None, None, None, None, None, None, true)
-            } else {
-                (None, None, None, Some(stop_p), Some(done_p), Some(script_p), false)
+            let self_exe = std::env::current_exe()
+                .map_err(|e| format!("Falha ao localizar executável do VONRYX: {e}"))?;
+            let relay_args = build_relay_cli_args(pid, &csv, &stop_p, &done_p);
+            match crate::win_elevate::run_elevated(&self_exe, &relay_args, false) {
+                Ok(_) => (false, None, Some(stop_p), Some(done_p), false),
+                Err(e) => {
+                    logger::warn("CAPTURE", format!("elevacao UAC recusada ou falhou: {e}"));
+                    (false, None, None, None, true)
+                }
             }
         };
         if uac_declined {
@@ -692,9 +1117,7 @@ impl Capture {
             csv,
             stop_file,
             done_file,
-            helper_script,
-            child,
-            reader_handle,
+            daemon_attached,
             live_tracker,
             sampler: Some(SysSampler::start()),
             fallback_active: uac_declined,
@@ -708,8 +1131,17 @@ impl Capture {
     /// Encerra a captura atual, processa o CSV (ou fallback GPU/CPU/VRAM se anti-cheat bloqueou) e salva a sessão.
     fn finish(&mut self) -> Option<Result<Session, String>> {
         let mut a = self.active.take()?;
-        let pm = presentmon_path();
-        if let Some(stop_p) = &a.stop_file {
+        if a.daemon_attached {
+            // Modo elevado: desconecta e faz flush do CSV mantendo a sessão ETW standby pronta para o próximo jogo
+            if let Some(d) = self.daemon.as_ref() {
+                let frames = d.detach();
+                logger::info(
+                    "CAPTURE",
+                    format!("sink desconectado pid={} frames_roteados={frames}", a.pid),
+                );
+            }
+            let _ = self.reap_dead_daemon();
+        } else if let Some(stop_p) = &a.stop_file {
             // Modo não-elevado: sinaliza o helper PowerShell elevado para encerrar o PresentMon e fechar o CSV
             let _ = std::fs::write(stop_p, b"stop");
             let deadline = Instant::now() + Duration::from_secs(4);
@@ -719,32 +1151,14 @@ impl Capture {
                 }
                 std::thread::sleep(Duration::from_millis(100));
             }
-        } else {
-            // Modo elevado: pede encerramento limpo via ETW para o PresentMon encerrar e fechar stdout/CSV sem truncar
-            let _ = Command::new(&pm)
-                .args(["--terminate_existing_session", "--session_name", SESSION_NAME])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .creation_flags(CREATE_NO_WINDOW)
-                .status();
-            if let Some(c) = a.child.as_mut() {
-                let deadline = Instant::now() + Duration::from_secs(2);
-                while Instant::now() < deadline {
-                    if c.try_wait().ok().flatten().is_some() {
-                        break;
+            if let Some(done_p) = &a.done_file {
+                if let Ok(msg) = std::fs::read_to_string(done_p) {
+                    let trimmed = msg.trim();
+                    if !trimmed.is_empty() && trimmed != "ok" {
+                        logger::warn("CAPTURE", format!("relay PresentMon encerrou: {trimmed}"));
                     }
-                    std::thread::sleep(Duration::from_millis(100));
                 }
-                if c.try_wait().ok().flatten().is_none() {
-                    let _ = c.kill();
-                    let _ = c.wait();
-                }
-            } else {
-                std::thread::sleep(Duration::from_millis(700));
             }
-        }
-        if let Some(h) = a.reader_handle.take() {
-            let _ = h.join();
         }
         let sys_sum = a.sampler.take().map(|s| s.stop()).unwrap_or_default();
         if !a.save_session {
@@ -753,9 +1167,6 @@ impl Capture {
                 let _ = std::fs::remove_file(p);
             }
             if let Some(p) = &a.done_file {
-                let _ = std::fs::remove_file(p);
-            }
-            if let Some(p) = &a.helper_script {
                 let _ = std::fs::remove_file(p);
             }
             return None;
@@ -826,9 +1237,6 @@ impl Capture {
             let _ = std::fs::remove_file(p);
         }
         if let Some(p) = &a.done_file {
-            let _ = std::fs::remove_file(p);
-        }
-        if let Some(p) = &a.helper_script {
             let _ = std::fs::remove_file(p);
         }
         if let Err(e) = &result {
@@ -1053,21 +1461,31 @@ pub fn note_launched(cap: &Shared, game_id: &str, measure: bool) {
     });
 }
 
-/// Encerra qualquer captura ativa ao sair do aplicativo.
+/// Encerra qualquer captura ativa e a sessão standby do PresentMon ao sair ou atualizar o aplicativo.
 pub fn shutdown(cap: &Shared) {
     let mut c = cap.lock().unwrap();
     if c.active.is_some() {
         let _ = c.finish();
     }
+    if let Some(daemon) = c.daemon.take() {
+        let pm = presentmon_path();
+        daemon.stop(&pm);
+    }
 }
 
-/// Loop leve em segundo plano: a cada 3 s verifica se algum jogo abriu/fechou.
+/// Loop leve em segundo plano: mantém a sessão ETW standby pronta (quando elevado) e a cada 3 s verifica jogos.
 pub fn spawn_monitor<F, G>(cap: Shared, games: Arc<Mutex<Vec<Game>>>, on_change: F, on_session: G)
 where
     F: Fn(CaptureStatus) + Send + 'static,
     G: Fn(Result<Session, String>) + Send + 'static,
 {
     std::thread::spawn(move || {
+        // Inicia a sessão ETW standby imediatamente ao abrir o VONRYX (antes de qualquer jogo/anti-cheat carregar)
+        if elevated() {
+            if let Err(e) = cap.lock().unwrap().ensure_daemon(true) {
+                logger::warn("CAPTURE", format!("não foi possível iniciar PresentMon standby no boot: {e}"));
+            }
+        }
         let Ok(mut sys) = System::new() else {
             return;
         };
@@ -1077,29 +1495,59 @@ where
             let active_pid = cap.lock().unwrap().active.as_ref().map(|a| a.pid);
 
             if let Some(pid) = active_pid {
-                // Captura ativa: encerra quando o jogo fecha; se só o PresentMon sair (ex.: anti-cheat),
+                // Captura ativa: encerra quando o jogo fecha; se o PresentMon sair (ex.: anti-cheat),
                 // mantém o coletor de fallback GPU/CPU/VRAM rodando até o jogo fechar.
                 sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[Pid::from_u32(pid)]), true, kind);
                 let mut c = cap.lock().unwrap();
                 let game_alive = sys.process(Pid::from_u32(pid)).is_some();
                 if !game_alive {
                     let r = c.finish();
+                    // Se o daemon standby estava caído (jogo abriu antes do VONRYX), agenda retomada em ~6s
+                    // (tempo suficiente para o serviço anti-cheat descarregar após fechar o jogo).
+                    if c.daemon.is_none() && elevated() {
+                        c.last_daemon_attempt = Instant::now().checked_sub(Duration::from_secs(24));
+                    }
                     let st = c.status();
                     drop(c);
                     if let Some(res) = r {
                         on_session(res);
                     }
                     on_change(st);
-                } else if let Some(a) = c.active.as_mut() {
-                    let pm_exited = a
-                        .child
-                        .as_mut()
-                        .map(|ch| ch.try_wait().ok().flatten().is_some())
-                        .unwrap_or(false);
-                    if pm_exited {
-                        a.child = None;
-                        if !a.fallback_active {
-                            a.fallback_active = true;
+                } else {
+                    let daemon_attached = c.active.as_ref().is_some_and(|a| a.daemon_attached);
+                    if daemon_attached {
+                        let _ = c.reap_dead_daemon();
+                        let daemon_dead = c.daemon.is_none();
+                        if daemon_dead {
+                            if let Some(a) = c.active.as_mut() {
+                                if !a.fallback_active {
+                                    a.fallback_active = true;
+                                    let st = c.status();
+                                    drop(c);
+                                    on_change(st);
+                                }
+                            }
+                        }
+                    } else {
+                        let done_info = c
+                            .active
+                            .as_ref()
+                            .filter(|a| !a.fallback_active)
+                            .and_then(|a| a.done_file.as_ref())
+                            .filter(|p| p.exists())
+                            .map(|p| std::fs::read_to_string(p).unwrap_or_default());
+                        if let Some(msg) = done_info {
+                            let trimmed = msg.trim();
+                            if !trimmed.is_empty() && trimmed != "ok" {
+                                logger::warn("CAPTURE", format!("relay PresentMon saiu cedo: {trimmed}"));
+                                let friendly = friendly_pm_error(trimmed);
+                                if !friendly.is_empty() {
+                                    c.last_error = friendly;
+                                }
+                            }
+                            if let Some(a) = c.active.as_mut() {
+                                a.fallback_active = true;
+                            }
                             let st = c.status();
                             drop(c);
                             on_change(st);
@@ -1107,6 +1555,17 @@ where
                     }
                 }
                 continue;
+            }
+
+            // Ocioso em modo elevado: garante que a sessão ETW standby volte a ficar pronta caso tenha caído antes
+            if elevated() {
+                let mut c = cap.lock().unwrap();
+                let _ = c.reap_dead_daemon();
+                if c.daemon.is_none() {
+                    if let Err(e) = c.ensure_daemon(false) {
+                        logger::warn("CAPTURE", format!("falha ao rearmar PresentMon standby: {e}"));
+                    }
+                }
             }
 
             // Monitora se (auto_monitor ligado e elevado) OU se o usuário clicou em "Jogar e medir"
@@ -1239,30 +1698,90 @@ mod tests {
     }
 
     #[test]
-    fn elevated_relay_script_parses_in_powershell() {
-        let tmp = std::env::temp_dir().join("vonryx_relay_parse_test.ps1");
-        let script = build_elevated_relay_script(
-            std::path::Path::new(r"C:\Program Files\VONRYX\presentmon.exe"),
-            12345,
-            std::path::Path::new(r"C:\Users\O'Brien\AppData\Local\VONRYX\captures\12345.csv"),
-            std::path::Path::new(r"C:\Users\O'Brien\AppData\Local\VONRYX\captures\12345.stop"),
-            std::path::Path::new(r"C:\Users\O'Brien\AppData\Local\VONRYX\captures\12345.done"),
-        );
-        std::fs::write(&tmp, &script).unwrap();
-        let check = format!(
-            "$t=$null;$e=$null;[void][System.Management.Automation.Language.Parser]::ParseFile('{}',[ref]$t,[ref]$e); if($e.Count -gt 0){{ $e | ForEach-Object {{ Write-Error $_.Message }}; exit 1 }}",
-            ps_single_quote(&tmp.to_string_lossy())
-        );
-        let out = Command::new("powershell")
-            .args(["-NoProfile", "-Command", &check])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .unwrap();
-        let _ = std::fs::remove_file(&tmp);
-        assert!(
-            out.status.success(),
-            "PowerShell parse error: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
+    fn csv_pid_router_caches_header_filters_by_pid_and_reuses_across_games() {
+        let mut router = CsvPidRouter::new();
+        let mut sink: Option<ActiveSink> = None;
+
+        // 1) Antes de qualquer jogo abrir, outro app emite o cabeçalho + um frame (descartado sem sink)
+        assert!(!router.process_line(
+            "\u{feff}Application,ProcessID,SwapChainAddress,FrameTime,GPUBusy",
+            &mut sink,
+        ));
+        assert!(!router.process_line("chrome.exe,999,0xC,16.6,2.0", &mut sink));
+
+        // 2) Jogo 1 (ex.: BF6 com nome `<unknown>` sob anti-cheat, PID 25340) conecta o sink
+        let tmp1 = std::env::temp_dir().join("vonryx_router_test_1.csv");
+        let tr1 = Arc::new(Mutex::new(LiveTracker::default()));
+        sink = Some(ActiveSink {
+            target_pid: 25340,
+            header_written: false,
+            writer: File::create(&tmp1).ok().map(BufWriter::new),
+            tracker: tr1.clone(),
+            last_flush: Instant::now(),
+            frames: 0,
+        });
+
+        // Outro processo é ignorado
+        assert!(!router.process_line("chrome.exe,999,0xC,16.6,2.0", &mut sink));
+        // Frames do PID 25340 (mesmo com Application == "<unknown>") entram no tracker e no CSV
+        for _ in 0..30 {
+            assert!(router.process_line("<unknown>,25340,0xBF6,8.0,7.2", &mut sink));
+        }
+
+        // Flush e fecha CSV do jogo 1
+        let s1 = sink.take().unwrap();
+        assert_eq!(s1.frames, 30);
+        drop(s1.writer);
+
+        let (frames1, fps1, ..) = tr1.lock().unwrap().take_tick();
+        assert_eq!(frames1, 30);
+        assert!((fps1 - 125.0).abs() < 0.2);
+
+        let m1 = metrics::from_reader(File::open(&tmp1).unwrap()).unwrap();
+        let _ = std::fs::remove_file(&tmp1);
+        assert_eq!(m1.frames, 30);
+        assert!((m1.avg_fps - 125.0).abs() < 0.2);
+
+        // 3) Jogo 2 (PID 4242) reaproveita o cabeçalho em cache na mesma sessão ETW standby
+        let tmp2 = std::env::temp_dir().join("vonryx_router_test_2.csv");
+        let tr2 = Arc::new(Mutex::new(LiveTracker::default()));
+        sink = Some(ActiveSink {
+            target_pid: 4242,
+            header_written: false,
+            writer: File::create(&tmp2).ok().map(BufWriter::new),
+            tracker: tr2.clone(),
+            last_flush: Instant::now(),
+            frames: 0,
+        });
+        for _ in 0..20 {
+            assert!(router.process_line("witcher3.exe,4242,0xW3,10.0,9.0", &mut sink));
+        }
+        drop(sink.take());
+
+        let m2 = metrics::from_reader(File::open(&tmp2).unwrap()).unwrap();
+        let _ = std::fs::remove_file(&tmp2);
+        assert_eq!(m2.frames, 20);
+        assert!((m2.avg_fps - 100.0).abs() < 0.2);
+    }
+
+    #[test]
+    fn friendly_pm_error_explains_anticheat_access_denied() {
+        let msg = friendly_pm_error("error: failed to start trace session: access denied.");
+        assert!(msg.contains("Anti-cheat"), "esperava menção ao anti-cheat, veio: {msg}");
+        assert!(friendly_pm_error("").is_empty());
+    }
+
+    #[test]
+    fn relay_cli_args_roundtrip_with_spaces_and_apostrophes() {
+        let csv = PathBuf::from(r"C:\Users\O'Brien\AppData\Local\VONRYX\captures\12345.csv");
+        let stop = PathBuf::from(r"C:\Users\O'Brien\AppData\Local\VONRYX\captures\12345.stop");
+        let done = PathBuf::from(r"C:\Users\O'Brien\AppData\Local\VONRYX\captures\12345.done");
+        let args = build_relay_cli_args(12345, &csv, &stop, &done);
+        let parsed = parse_relay_cli_args(&args).expect("esperava parse válido");
+        assert_eq!(parsed.pid, 12345);
+        assert_eq!(parsed.csv, csv);
+        assert_eq!(parsed.stop_file, stop);
+        assert_eq!(parsed.done_file, done);
+        assert!(parse_relay_cli_args(["--minimized"]).is_none());
     }
 }

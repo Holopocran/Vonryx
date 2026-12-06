@@ -9,12 +9,15 @@ Todas as mudanças relevantes de cada versão do **VONRYX**.
 - **Nova Página Personalizada (Showcase VONRYX):** redesenhada do zero com a identidade visual oficial do aplicativo — troca ao vivo entre **★ Roxo & Laranja** e **Vermelho & Ciano** com onda neon, partículas animadas, Score Ring, ficha de setup, saúde do sistema, gráficos interativos atualizados ao alternar sessões e placar filtrável.
 
 ### Correções
+- **FPS ao vivo em jogos com anti-cheat (ex.: *Battlefield 6*):** a sessão de telemetria agora fica pronta desde a abertura do VONRYX (antes do jogo iniciar), permitindo captar FPS real mesmo em jogos cujo anti-cheat bloqueia novas sessões iniciadas depois do lançamento do jogo.
+- **Fim do falso positivo no Windows Defender:** removidas todas as chamadas ocultas a PowerShell e scripts temporários, trocando por elevação nativa do Windows diretamente no aplicativo.
 - **Reabertura automática após atualização corrigida:** corrigida falha no hook pós-instalação do instalador que impedia o VONRYX de reabrir sozinho após aplicar uma atualização automática silenciosa (inclusive quando iniciado minimizado com o Windows).
 - **Overlay pelo atalho (`Alt+Shift+O`) captando FPS real em qualquer jogo:** ativar o overlay pelo atalho agora inicia automaticamente a medição real no jogo em primeiro plano (inclusive jogos fora da biblioteca, jogos UWP/Xbox e após troca de tela/Alt+Tab), sem cair na prévia simulada.
 - **Adicionar jogos manualmente corrigido:** corrigido o erro em que a tela escurecia sem exibir a janela de seleção ao clicar em **+ Adicionar**, além de melhorar a abertura do seletor de arquivos `.exe` do Windows.
 - **Atalho garantido no Menu Iniciar do Windows:** o instalador agora garante a criação do atalho `VONRYX` no Menu Iniciar tanto em instalações novas quanto após atualizações automáticas silenciosas.
 
 ### Melhorias
+- **Card de captura lateral mais limpo com botão Parar:** exibe apenas o nome do jogo no topo com indicador laranja pulsante, cronômetro e botão **Parar** direto no card.
 - **Rolagem suave nos menus e na biblioteca de jogos:** adicionada rolagem inercial suave adaptada à taxa de atualização do monitor (60–240 Hz), respeitando a opção de animações em Ajustes.
 - **Campos de texto limpos:** removidos os textos de exemplo em marca d'água das caixas de diálogo e campos de formulário.
 - **Otimizador por Jogo & Otimizador do Windows focados em resultado:** interface mais limpa e direta em 1 clique, sem exibir detalhes técnicos internos nem caminhos de arquivos.

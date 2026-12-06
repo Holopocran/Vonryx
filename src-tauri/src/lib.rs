@@ -12,6 +12,7 @@ mod store;
 mod telemetry;
 mod tweaks;
 mod updater;
+mod win_elevate;
 
 use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
@@ -702,19 +703,7 @@ async fn set_autostart(enabled: bool) -> Result<bool, String> {
                 return Err("Não foi possível criar a tarefa de inicialização no Windows".into());
             }
         } else {
-            let quoted: Vec<String> = args
-                .iter()
-                .map(|a| format!("'\"{}\"'", a.replace('"', "\\\"").replace('\'', "''")))
-                .collect();
-            let ps = format!(
-                "Start-Process -FilePath 'schtasks.exe' -ArgumentList {} -Verb RunAs -Wait -WindowStyle Hidden",
-                quoted.join(",")
-            );
-            Command::new("powershell")
-                .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps])
-                .creation_flags(CREATE_NO_WINDOW)
-                .status()
-                .map_err(|e| format!("Falha ao pedir permissão: {e}"))?;
+            let _ = win_elevate::run_elevated(std::path::Path::new("schtasks.exe"), &args, true)?;
         }
         let now = get_autostart();
         if now != enabled {
@@ -774,6 +763,10 @@ fn show_main(app: &AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Modo auxiliar nativo elevado (`--capture-relay`) acionado via ShellExecuteExW("runas") sem abrir janela
+    if capture::try_run_relay_from_args() {
+        return;
+    }
     logger::install_panic_hook();
     let reopened_after_update = updater::take_reopen_after_update();
     let start_minimized = std::env::args().any(|a| a == "--minimized") && !reopened_after_update;
@@ -800,9 +793,10 @@ pub fn run() {
         overlay: overlay::OverlayManager::new(),
         updater: updater::UpdaterManager::new(),
     };
-    let (games_bg, games_ov, cap_bg, cap_quit, cap_ov, cap_tray, cap_upd, ov_setup, ov_tray, upd_setup) = (
+    let (games_bg, games_ov, cap_bg, cap_quit, cap_run_exit, cap_ov, cap_tray, cap_upd, ov_setup, ov_tray, upd_setup) = (
         state.games.clone(),
         state.games.clone(),
+        state.capture.clone(),
         state.capture.clone(),
         state.capture.clone(),
         state.capture.clone(),
@@ -905,7 +899,10 @@ pub fn run() {
                 move |st| {
                     logger::info(
                         "CAPTURE",
-                        format!("status active={} game={} pid={}", st.active, st.game_name, st.pid),
+                        format!(
+                            "status active={} game={} pid={} fallback={}",
+                            st.active, st.game_name, st.pid, st.fallback_active
+                        ),
                     );
                     let _ = h1.emit("capture-status", st);
                 },
@@ -985,8 +982,13 @@ pub fn run() {
             install_pending_update,
             save_share_card
         ])
-        .run(tauri::generate_context!())
-        .expect("erro ao iniciar o VONRYX");
+        .build(tauri::generate_context!())
+        .expect("erro ao iniciar o VONRYX")
+        .run(move |_app_handle, event| {
+            if let tauri::RunEvent::Exit = event {
+                capture::shutdown(&cap_run_exit);
+            }
+        });
 }
 
 #[cfg(test)]

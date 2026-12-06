@@ -242,8 +242,8 @@ html, body, #root {
   background: rgba(var(--red-rgb), 0.16);
 }
 .tb-pill.live i {
-  background: var(--red);
-  box-shadow: 0 0 8px var(--red);
+  background: #ff7a18;
+  box-shadow: 0 0 8px rgba(255, 122, 24, 0.8);
   animation: pulse 1.2s ease-in-out infinite;
 }
 
@@ -415,6 +415,12 @@ aside nav button.on .nav-cnt {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--txt);
+  min-width: 0;
+}
+.badge-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .badge-row i {
   flex: none;
@@ -438,11 +444,50 @@ aside nav button.on .nav-cnt {
 .badge.live {
   border-color: rgba(var(--red-rgb), 0.55);
   background: rgba(var(--red-rgb), 0.14);
+  gap: 7px;
 }
 .badge.live .badge-row i {
-  background: var(--red);
-  box-shadow: 0 0 10px var(--red);
+  background: #ff7a18;
+  box-shadow: 0 0 10px rgba(255, 122, 24, 0.8);
   animation: pulse 1.2s ease-in-out infinite;
+}
+.badge-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.badge-foot small {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--mut);
+}
+.badge-stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 122, 24, 0.45);
+  background: rgba(255, 122, 24, 0.14);
+  color: #ffb87a;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+.badge-stop:hover:not(:disabled) {
+  background: rgba(255, 122, 24, 0.26);
+  border-color: rgba(255, 122, 24, 0.78);
+  color: #fff;
+}
+.badge-stop:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.badge-stop:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 @keyframes pulse {
   0%, 100% { opacity: 1; }

@@ -131,7 +131,7 @@ fn write_hklm_dword(path: &str, name: &str, value: Option<u32>) -> Result<(), St
         };
     }
 
-    // Sem elevação: pede 1 clique no UAC para reg.exe
+    // Sem elevação: pede 1 clique no UAC diretamente para reg.exe via Win32 ShellExecuteExW (sem PowerShell)
     let full = format!("HKLM\\{path}");
     let args: Vec<String> = match value {
         Some(v) => vec![
@@ -147,23 +147,9 @@ fn write_hklm_dword(path: &str, name: &str, value: Option<u32>) -> Result<(), St
         ],
         None => vec!["delete".into(), full, "/v".into(), name.into(), "/f".into()],
     };
-    let quoted: Vec<String> = args
-        .iter()
-        .map(|a| format!("'\"{}\"'", a.replace('"', "\\\"").replace('\'', "''")))
-        .collect();
-    let ps = format!(
-        "$p = Start-Process -FilePath 'reg.exe' -ArgumentList {} -Verb RunAs -Wait -PassThru -WindowStyle Hidden; exit $p.ExitCode",
-        quoted.join(",")
-    );
-    let st = Command::new("powershell")
-        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW)
-        .status()
-        .map_err(|e| format!("Falha ao solicitar permissão de administrador: {e}"))?;
-    if !st.success() {
-        return Err("Permissão de administrador cancelada ou recusada".into());
+    let code = crate::win_elevate::run_elevated(std::path::Path::new("reg.exe"), &args, true)?;
+    if code != 0 {
+        return Err(format!("Falha ao alterar o Registro do Windows (código {code})"));
     }
     let after = read_reg_dword(HKEY_LOCAL_MACHINE, path, name);
     if after != value {

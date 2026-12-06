@@ -920,7 +920,7 @@ fn spawn_hotkeys(
     });
 }
 
-/// Tail compartilhado (`FILE_SHARE_ALL`) usado no modo não-elevado (UAC via PowerShell).
+/// Tail compartilhado (`FILE_SHARE_ALL`) usado no modo não-elevado (UAC nativo via `--capture-relay`).
 /// Se o overlay for ativado no meio da partida (backlog > 256 KB), pula direto para a cauda viva do CSV.
 struct SharedCsvTail {
     path: PathBuf,
