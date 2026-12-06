@@ -411,10 +411,12 @@ export default function App() {
     };
   }, []);
 
-  const notify = (msg: string, err = false) => {
+  const toastTimerRef = useRef<number | null>(null);
+  const notify = useCallback((msg: string, err = false) => {
     setToast({ msg, err });
-    setTimeout(() => setToast(null), 5000);
-  };
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 5000);
+  }, []);
 
   const saveConfig = async (next: Config) => {
     setCfg(next);
@@ -1947,24 +1949,35 @@ function GameMetadataModal({
     return () => window.removeEventListener("keydown", onKey);
   }, [saving, onClose]);
 
+  const notifyRef = useRef(notify);
+  notifyRef.current = notify;
+  const searchSeqRef = useRef(0);
+
   const runSearch = useCallback(async (term: string) => {
     const q = term.trim();
     if (q.length < 2) return;
+    const seq = ++searchSeqRef.current;
     setSearching(true);
     try {
       const items = await api.searchGameMetadata(q);
+      if (seq !== searchSeqRef.current) return;
       setResults(items);
       setSearchedOnce(true);
     } catch (e) {
-      notify(String(e), true);
+      if (seq !== searchSeqRef.current) return;
+      notifyRef.current(String(e), true);
     } finally {
-      setSearching(false);
+      if (seq === searchSeqRef.current) {
+        setSearching(false);
+      }
     }
-  }, [notify]);
+  }, []);
 
   useEffect(() => {
     runSearch(game.name);
-  }, [game.name, runSearch]);
+    // Dispara apenas uma vez ao abrir o modal ou trocar de jogo (nunca em re-renders periódicos)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game.id]);
 
   const applyCandidate = async (c: MetadataCandidate) => {
     setSaving(true);

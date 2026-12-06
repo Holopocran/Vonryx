@@ -10,6 +10,7 @@ Todas as mudanças relevantes de cada versão do **VONRYX**.
 - **Nova Página Personalizada (Showcase VONRYX):** redesenhada do zero com a identidade visual oficial do aplicativo — troca ao vivo entre **★ Roxo & Laranja** e **Vermelho & Ciano** com onda neon, partículas animadas, Score Ring, ficha de setup, saúde do sistema, gráficos interativos atualizados ao alternar sessões e placar filtrável.
 
 ### Correções
+- **Busca e download de metadados corrigidos e 5× mais rápidos:** corrigido o loop infinito que mantinha a janela **Baixar metadados** carregando eternamente (re-disparo a cada atualização de status) e paralelizadas todas as fontes (Steam, Xbox em lote único, GOG, SteamGridDB e RAWG) para exibir os resultados em ~1–2 s.
 - **FPS ao vivo em jogos com anti-cheat (ex.: *Battlefield 6*):** a sessão de telemetria agora fica pronta desde a abertura do VONRYX (antes do jogo iniciar), permitindo captar FPS real mesmo em jogos cujo anti-cheat bloqueia novas sessões iniciadas depois do lançamento do jogo.
 - **Fim do falso positivo no Windows Defender:** removidas todas as chamadas ocultas a PowerShell e scripts temporários, trocando por elevação nativa do Windows diretamente no aplicativo.
 - **Reabertura automática após atualização corrigida:** corrigida falha no hook pós-instalação do instalador que impedia o VONRYX de reabrir sozinho após aplicar uma atualização automática silenciosa (inclusive quando iniciado minimizado com o Windows).

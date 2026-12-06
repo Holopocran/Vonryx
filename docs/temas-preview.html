@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>VONRYX — Painéis Demonstrativos de Temas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #07050c;
+    --panel: #100c1b;
+    --panel2: #171127;
+    --line: #2a2042;
+    --txt: #f2effa;
+    --mut: #9a91b3;
+    --pri: #a855f7;
+    --pri-rgb: 168, 85, 247;
+    --pri-tint: #e9d5ff;
+    --sec: #ff7a18;
+    --sec-rgb: 255, 122, 24;
+    --sec-tint: #ffd7b5;
+    --disp: "Chakra Petch", "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", Consolas, monospace;
+    --sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  }
+  body {
+    background:
+      radial-gradient(900px 520px at 14% -8%, rgba(var(--pri-rgb), 0.2), transparent 60%),
+      radial-gradient(760px 480px at 88% 8%, rgba(var(--sec-rgb), 0.16), transparent 62%),
+      var(--bg);
+    color: var(--txt);
+    font-family: var(--sans);
+    min-height: 100vh;
+    transition: background-color 0.28s ease;
+    padding-bottom: 64px;
+  }
+  .laser {
+    position: fixed; top: 0; left: 0; right: 0; height: 2px; z-index: 50;
+    background: linear-gradient(90deg, var(--pri), var(--sec), var(--pri));
+    box-shadow: 0 0 18px rgba(var(--pri-rgb), 0.75);
+  }
+  .wrap { max-width: 1360px; margin: 0 auto; padding: 30px 26px 0; }
+
+  header {
+    display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap;
+    margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--line);
+  }
+  .kicker {
+    font: 700 11px/1 var(--mono); letter-spacing: 0.16em; text-transform: uppercase;
+    color: var(--sec); margin-bottom: 8px;
+  }
+  h1 {
+    font: 700 32px/1.05 var(--disp); letter-spacing: 0.02em;
+  }
+  h1 span { color: var(--pri); }
+  .sub { color: var(--mut); font-size: 14px; margin-top: 8px; max-width: 680px; line-height: 1.5; }
+  .active-pill {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 9px 14px; border-radius: 99px;
+    background: rgba(var(--pri-rgb), 0.14);
+    border: 1px solid rgba(var(--pri-rgb), 0.55);
+    font: 600 12.5px/1 var(--mono); color: var(--pri-tint);
+  }
+  .active-pill .sw {
+    display: inline-flex; gap: 4px;
+  }
+  .active-pill .sw i {
+    width: 10px; height: 10px; border-radius: 50%; display: block;
+  }
+
+  /* ===== LIVE FULL-WIDTH STAGE ===== */
+  .stage {
+    border-radius: 16px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.028), rgba(255,255,255,0.008)), var(--panel);
+    border: 1px solid rgba(var(--pri-rgb), 0.45);
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.52);
+    overflow: hidden;
+    margin-bottom: 28px;
+  }
+  .stage-bar {
+    height: 38px; padding: 0 14px;
+    display: flex; align-items: center; justify-content: space-between;
+    background: rgba(0,0,0,0.34); border-bottom: 1px solid var(--line);
+    font: 700 11px/1 var(--mono); color: var(--mut);
+  }
+  .stage-brand { display: flex; align-items: center; gap: 8px; color: var(--txt); letter-spacing: 0.14em; font-family: var(--disp); font-size: 13px; }
+  .stage-brand b { color: var(--pri); }
+  .stage-live-pill {
+    display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 99px;
+    background: rgba(var(--pri-rgb), 0.16); border: 1px solid rgba(var(--pri-rgb), 0.5); color: var(--pri-tint);
+    font-size: 10.5px;
+  }
+  .stage-live-pill i {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--sec); box-shadow: 0 0 8px rgba(var(--sec-rgb), 0.85);
+  }
+  .stage-body {
+    display: grid; grid-template-columns: 230px 1fr 310px; gap: 18px; padding: 18px;
+  }
+  @media (max-width: 1020px) { .stage-body { grid-template-columns: 1fr; } }
+
+  .mock-side {
+    display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
+    background: rgba(0,0,0,0.26); border: 1px solid var(--line); border-radius: 12px; padding: 12px;
+  }
+  .mock-nav { display: flex; flex-direction: column; gap: 4px; }
+  .mock-nav div {
+    padding: 8px 10px; border-radius: 8px; font-size: 12.5px; color: var(--mut);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .mock-nav div.on {
+    background: rgba(var(--pri-rgb), 0.18); color: var(--txt); font-weight: 600;
+    border: 1px solid rgba(var(--pri-rgb), 0.42);
+  }
+  .mock-nav div.on em { color: var(--sec); font-style: normal; font-family: var(--mono); font-size: 11px; }
+
+  .cap-badge {
+    border-radius: 10px; padding: 10px 11px;
+    background: rgba(var(--pri-rgb), 0.14); border: 1px solid rgba(var(--pri-rgb), 0.55);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .cap-top { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; color: var(--txt); }
+  .cap-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--sec);
+    box-shadow: 0 0 10px rgba(var(--sec-rgb), 0.85); animation: pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+  .cap-foot { display: flex; align-items: center; justify-content: space-between; }
+  .cap-foot small { font-family: var(--mono); font-size: 11px; color: var(--mut); }
+  .cap-stop {
+    display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 6px;
+    border: 1px solid rgba(var(--sec-rgb), 0.5); background: rgba(var(--sec-rgb), 0.15); color: var(--sec-tint);
+    font: 600 11px/1 var(--sans);
+  }
+  .cap-stop i { width: 7px; height: 7px; border-radius: 1.5px; background: currentColor; display: block; }
+
+  .mock-main {
+    display: flex; flex-direction: column; gap: 14px;
+    background: rgba(0,0,0,0.22); border: 1px solid var(--line); border-radius: 12px; padding: 16px;
+  }
+  .mock-hero { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+  .mock-hero h2 { font: 700 21px/1.1 var(--disp); }
+  .mock-hero p { font-size: 12.5px; color: var(--mut); margin-top: 4px; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn-p {
+    padding: 8px 14px; border-radius: 8px; font: 700 12px/1 var(--sans); color: #fff; border: 0;
+    background: linear-gradient(135deg, var(--pri), rgba(var(--pri-rgb), 0.78));
+    box-shadow: 0 6px 20px rgba(var(--pri-rgb), 0.35);
+  }
+  .btn-s {
+    padding: 8px 14px; border-radius: 8px; font: 600 12px/1 var(--sans); color: var(--sec-tint);
+    background: rgba(var(--sec-rgb), 0.14); border: 1px solid rgba(var(--sec-rgb), 0.45);
+  }
+  .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .kpi {
+    background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+  }
+  .kpi small { font: 700 9.5px/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--mut); }
+  .kpi b { display: block; font: 700 22px/1.15 var(--disp); margin-top: 4px; color: var(--txt); }
+  .kpi b.p { color: var(--pri-tint); }
+  .kpi b.s { color: var(--sec); }
+  .bar-bg { height: 6px; border-radius: 99px; background: rgba(255,255,255,0.08); overflow: hidden; margin-top: 6px; }
+  .bar-fill { height: 100%; width: 88%; border-radius: 99px; background: linear-gradient(90deg, var(--pri), var(--sec)); }
+
+  .mock-ov {
+    border-radius: 11px; background: rgba(6, 5, 11, 0.92);
+    border: 1px solid rgba(var(--pri-rgb), 0.55); overflow: hidden;
+    font-family: var(--mono); display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .mock-ov .topline { height: 2px; background: linear-gradient(90deg, var(--pri), var(--sec)); }
+  .mock-ov-hd {
+    display: flex; align-items: center; justify-content: space-between; padding: 8px 11px;
+    border-bottom: 1px solid rgba(255,255,255,0.07); font-size: 10.5px;
+  }
+  .mock-ov-api {
+    padding: 2px 6px; border-radius: 4px; font-size: 9px; font-weight: 700;
+    background: rgba(var(--pri-rgb), 0.18); border: 1px solid rgba(var(--pri-rgb), 0.45); color: var(--pri-tint);
+  }
+  .mock-ov-rows { padding: 9px 11px; display: flex; flex-direction: column; gap: 6px; font-size: 11.5px; }
+  .ov-r { display: grid; grid-template-columns: 44px 1fr; gap: 6px; align-items: baseline; }
+  .ov-r .lg { color: var(--pri); font-weight: 700; font-size: 10px; }
+  .ov-r .lc { color: var(--sec); font-weight: 700; font-size: 10px; }
+  .ov-r .v { display: flex; gap: 8px; color: var(--txt); }
+  .ov-r .v em { font-style: normal; color: var(--mut); }
+  .ov-r .v .w { color: var(--sec); font-weight: 700; }
+  .ov-r .big { font: 700 21px/1 var(--disp); color: #fff; }
+  .ov-r .big small { font: 700 10px/1 var(--mono); color: var(--sec); margin-left: 3px; }
+  .ov-graph { padding: 0 11px 10px; }
+
+  /* ===== 8-THEME GALLERY GRID ===== */
+  .section-lbl {
+    font: 700 12px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--mut); margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between;
+  }
+  .grid {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px;
+  }
+  @media (max-width: 1180px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+
+  .tcard {
+    position: relative; cursor: pointer; text-align: left; color: inherit;
+    border-radius: 14px; padding: 15px;
+    background: var(--c-panel);
+    border: 1px solid var(--c-line);
+    display: flex; flex-direction: column; gap: 12px;
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s, box-shadow 0.18s;
+    overflow: hidden;
+  }
+  .tcard::before {
+    content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, var(--c-pri), var(--c-sec));
+  }
+  .tcard:hover {
+    transform: translateY(-3px);
+    border-color: rgba(var(--c-pri-rgb), 0.72);
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+  }
+  .tcard.active {
+    border-color: var(--c-pri);
+    box-shadow: 0 0 0 1px rgba(var(--c-pri-rgb), 0.65), 0 16px 38px rgba(var(--c-pri-rgb), 0.22);
+  }
+  .tc-head { display: flex; align-items: center; gap: 11px; }
+  .tc-mark {
+    width: 46px; height: 46px; border-radius: 10px; flex: none;
+    background: radial-gradient(circle at 50% 60%, rgba(var(--c-pri-rgb), 0.24), var(--c-bg) 74%);
+    border: 1px solid rgba(var(--c-pri-rgb), 0.32);
+    display: grid; place-items: center;
+  }
+  .tc-title { min-width: 0; flex: 1; }
+  .tc-title b { display: block; font: 700 15px/1.15 var(--disp); color: #f5f5fa; }
+  .tc-badge {
+    display: inline-block; margin-top: 4px;
+    font: 700 9.5px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase;
+    padding: 3px 7px; border-radius: 99px;
+    background: rgba(var(--c-pri-rgb), 0.16); border: 1px solid rgba(var(--c-pri-rgb), 0.45);
+    color: var(--c-pri-tint);
+  }
+  .tc-badge.new {
+    background: rgba(var(--c-sec-rgb), 0.16); border-color: rgba(var(--c-sec-rgb), 0.5); color: var(--c-sec-tint);
+  }
+  .tc-desc { font-size: 12px; color: var(--c-mut); line-height: 1.45; min-height: 34px; }
+
+  /* Mini card inside each theme preview */
+  .mini-ui {
+    border-radius: 10px; padding: 10px;
+    background: var(--c-bg); border: 1px solid var(--c-line);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .mini-cap {
+    border-radius: 8px; padding: 7px 9px;
+    background: rgba(var(--c-pri-rgb), 0.14); border: 1px solid rgba(var(--c-pri-rgb), 0.5);
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  }
+  .mini-cap-l { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; color: #fff; }
+  .mini-cap-l i {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--c-sec);
+    box-shadow: 0 0 8px rgba(var(--c-sec-rgb), 0.9);
+  }
+  .mini-stop {
+    font: 600 9.5px/1 var(--sans); padding: 4px 7px; border-radius: 5px;
+    background: rgba(var(--c-sec-rgb), 0.15); border: 1px solid rgba(var(--c-sec-rgb), 0.48);
+    color: var(--c-sec-tint);
+  }
+  .mini-hud {
+    display: flex; align-items: center; justify-content: space-between;
+    font: 700 10.5px/1 var(--mono); padding: 6px 8px; border-radius: 7px;
+    background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06);
+  }
+  .mini-hud .fps { color: #fff; font-family: var(--disp); font-size: 14px; }
+  .mini-hud .fps em { font-style: normal; font-size: 9px; font-family: var(--mono); color: var(--c-sec); margin-left: 2px; }
+  .mini-hud .g { color: var(--c-pri-tint); }
+  .mini-hud .c { color: var(--c-sec); }
+
+  .swatches { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 2px; }
+  .sw-dots { display: flex; gap: 6px; align-items: center; }
+  .sw-chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    font: 600 10px/1 var(--mono); color: var(--c-mut);
+  }
+  .sw-chip i { width: 11px; height: 11px; border-radius: 50%; display: block; border: 1px solid rgba(255,255,255,0.22); }
+  .tc-pick { font: 700 10.5px/1 var(--mono); color: var(--c-pri-tint); }
+</style>
+</head>
+<body>
+<div class="laser"></div>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="kicker">Estúdio de Paletas · Obsidian Monolith</div>
+      <h1>Painéis Demonstrativos <span>VONRYX</span></h1>
+      <p class="sub">Clique em qualquer dupla abaixo para testar o tema no painel completo ao vivo — com logo Monolith V, card lateral de captura, botão Parar e overlay Pro Telemetry a 200 Hz.</p>
+    </div>
+    <div class="active-pill" id="active-pill">
+      <span class="sw"><i id="ap-bg"></i><i id="ap-pri"></i><i id="ap-sec"></i></span>
+      <span id="ap-name">Roxo &amp; Laranja</span>
+    </div>
+  </header>
+
+  <!-- PAINEL COMPLETO AO VIVO -->
+  <section class="stage" aria-label="Prévia completa do tema selecionado">
+    <div class="stage-bar">
+      <div class="stage-brand">
+        <span id="stage-logo"></span>
+        <span>VON<b>RYX</b></span>
+      </div>
+      <div class="stage-live-pill"><i></i> Battlefield™ 6 · 4:46 · 200 Hz</div>
+    </div>
+    <div class="stage-body">
+      <aside class="mock-side">
+        <div class="mock-nav">
+          <div>Painel</div>
+          <div>Diagnóstico</div>
+          <div class="on">Jogos <em>19</em></div>
+          <div>Sessões <em>22</em></div>
+          <div>Ajustes</div>
+        </div>
+        <div class="cap-badge">
+          <div class="cap-top"><span class="cap-dot"></span><span>Battlefield™ 6</span></div>
+          <div class="cap-foot">
+            <small>4:46</small>
+            <span class="cap-stop"><i></i> Parar</span>
+          </div>
+        </div>
+      </aside>
+
+      <div class="mock-main">
+        <div class="mock-hero">
+          <div>
+            <h2 id="stage-title">Roxo &amp; Laranja</h2>
+            <p id="stage-desc">Violeta-obsidiana com núcleo ultravioleta e reflexo laranja solar.</p>
+          </div>
+          <div class="btn-row">
+            <span class="btn-p">Jogar e medir</span>
+            <span class="btn-s">Otimizar jogo</span>
+          </div>
+        </div>
+        <div class="kpi-row">
+          <div class="kpi"><small>Média FPS</small><b class="p">198</b></div>
+          <div class="kpi"><small>1% Low</small><b>164</b></div>
+          <div class="kpi"><small>GPU Temp</small><b class="s">64°C</b></div>
+          <div class="kpi"><small>Monitor</small><b>200 Hz</b></div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;font:600 11px/1 var(--mono);color:var(--mut);">
+            <span>Uso de GPU · RX 9070 XT</span><span style="color:var(--sec);">88% · 172W</span>
+          </div>
+          <div class="bar-bg"><div class="bar-fill"></div></div>
+        </div>
+      </div>
+
+      <div class="mock-ov">
+        <div>
+          <div class="topline"></div>
+          <div class="mock-ov-hd">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span style="font-family:var(--disp);font-weight:700;letter-spacing:0.16em;">VON<b style="color:var(--pri);">RYX</b></span>
+              <span class="mock-ov-api">D3D12</span>
+            </div>
+            <span style="color:var(--pri-tint);">04:46</span>
+          </div>
+          <div class="mock-ov-rows">
+            <div class="ov-r"><span class="lg">GPU</span><span class="v"><b>64°C</b><b>96%</b><em>3227 MHz</em><span class="w">172W</span></span></div>
+            <div class="ov-r"><span class="lg">MEM</span><span class="v"><b>9.3 GB</b><em>FAN 44%</em></span></div>
+            <div class="ov-r"><span class="lc">CPU</span><span class="v"><b>58°C</b><b>42%</b><em>5.15 GHz</em></span></div>
+            <div class="ov-r"><span class="lc">RAM</span><span class="v"><b>23.1 GB</b><em>/ 32 GB</em></span></div>
+            <div style="height:1px;background:rgba(255,255,255,0.08);margin:2px 0;"></div>
+            <div class="ov-r" style="align-items:center;">
+              <span class="lg" style="color:var(--pri-tint);">D3D12</span>
+              <span class="v" style="justify-content:space-between;width:100%;">
+                <strong class="big">198<small>FPS</small></strong>
+                <em style="color:var(--pri-tint);">5.1 ms</em>
+              </span>
+            </div>
+          </div>
+        </div>
+        <div class="ov-graph">
+          <svg width="100%" height="28" viewBox="0 0 260 28" preserveAspectRatio="none" id="stage-spark"></svg>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="section-lbl">
+    <span>2 Temas Atuais + 6 Novas Propostas em Conjunto</span>
+    <span>Clique para visualizar acima</span>
+  </div>
+  <div class="grid" id="grid"></div>
+</div>
+
+<script>
+const THEMES = [
+  {
+    id: "purple-orange", name: "Roxo & Laranja", badge: "★ Oficial", isNew: false,
+    desc: "Violeta-obsidiana com núcleo ultravioleta e reflexo laranja solar.",
+    bg: "#07050c", panel: "#100c1b", panel2: "#171127", line: "#2a2042", mut: "#9a91b3",
+    pri: "#a855f7", priRgb: "168, 85, 247", priTint: "#e9d5ff",
+    sec: "#ff7a18", secRgb: "255, 122, 24", secTint: "#ffd7b5",
+    wingL: "#3a3152", wingLTop: "#776b96", wingR: "#3e2d3b", wingRTop: "#df8947", inner: "#1d1430"
+  },
+  {
+    id: "crimson-cyan", name: "Vermelho & Ciano", badge: "Atual · Clássico", isNew: false,
+    desc: "Carbono profundo com núcleo carmesim laser e reflexo ciano elétrico.",
+    bg: "#06070c", panel: "#0d111c", panel2: "#121828", line: "#222e46", mut: "#8e9cb2",
+    pri: "#ff2d55", priRgb: "255, 45, 85", priTint: "#fecdd3",
+    sec: "#22d3ee", secRgb: "34, 211, 238", secTint: "#cffafe",
+    wingL: "#343e4c", wingLTop: "#707e90", wingR: "#2a3946", wingRTop: "#3ec4de", inner: "#211218"
+  },
+  {
+    id: "emerald-gold", name: "Esmeralda & Dourado", badge: "Proposta 01", isNew: true,
+    desc: "Obsidiana esmeralda com laser verde-jade e reflexo ouro solar.",
+    bg: "#040a07", panel: "#0a1510", panel2: "#102018", line: "#1d382b", mut: "#88a89a",
+    pri: "#10b981", priRgb: "16, 185, 129", priTint: "#a7f3d0",
+    sec: "#f59e0b", secRgb: "245, 158, 11", secTint: "#fde68a",
+    wingL: "#1f3a2e", wingLTop: "#528c74", wingR: "#3b321d", wingRTop: "#e2a23b", inner: "#0d1f17"
+  },
+  {
+    id: "cobalt-magenta", name: "Azul & Magenta", badge: "Proposta 02", isNew: true,
+    desc: "Azul-noite abissal com núcleo cobalto elétrico e reflexo magenta neon.",
+    bg: "#050712", panel: "#0c1124", panel2: "#121934", line: "#222e59", mut: "#8e9cc4",
+    pri: "#3b82f6", priRgb: "59, 130, 246", priTint: "#bfdbfe",
+    sec: "#ec4899", secRgb: "236, 72, 153", secTint: "#fbcfe8",
+    wingL: "#233457", wingLTop: "#5f84c7", wingR: "#42223c", wingRTop: "#e368a8", inner: "#111730"
+  },
+  {
+    id: "amber-ice", name: "Âmbar & Gelo", badge: "Proposta 03", isNew: true,
+    desc: "Carbono quente estilo cockpit tático com núcleo âmbar e azul gelo.",
+    bg: "#090704", panel: "#16110a", panel2: "#21190f", line: "#3c2e1c", mut: "#b0a08b",
+    pri: "#f59e0b", priRgb: "245, 158, 11", priTint: "#fde68a",
+    sec: "#38bdf8", secRgb: "56, 189, 248", secTint: "#bae6fd",
+    wingL: "#45341c", wingLTop: "#b88a44", wingR: "#1f3442", wingRTop: "#5ac2f0", inner: "#21180b"
+  },
+  {
+    id: "lime-violet", name: "Lima & Violeta", badge: "Proposta 04", isNew: true,
+    desc: "Grafite fosco esports com lima ácido de alta visibilidade e violeta.",
+    bg: "#060905", panel: "#0f150c", panel2: "#162012", line: "#2a3b22", mut: "#95a88d",
+    pri: "#84cc16", priRgb: "132, 204, 22", priTint: "#d9f99d",
+    sec: "#8b5cf6", secRgb: "139, 92, 246", secTint: "#ddd6fe",
+    wingL: "#2e3d1e", wingLTop: "#7da846", wingR: "#2f2647", wingRTop: "#9b7df2", inner: "#141d0e"
+  },
+  {
+    id: "teal-coral", name: "Turquesa & Coral", badge: "Proposta 05", isNew: true,
+    desc: "Petróleo OLED suave com turquesa luminoso e detalhes coral vibrante.",
+    bg: "#04090b", panel: "#0a1418", panel2: "#102026", line: "#1c3640", mut: "#86a4ad",
+    pri: "#14b8a6", priRgb: "20, 184, 166", priTint: "#99f6e4",
+    sec: "#fb7185", secRgb: "251, 113, 133", secTint: "#fecdd3",
+    wingL: "#1d3a3e", wingLTop: "#499e9b", wingR: "#42242d", wingRTop: "#e67c8c", inner: "#0b1e21"
+  },
+  {
+    id: "titanium-ember", name: "Titânio & Brasa", badge: "Proposta 06", isNew: true,
+    desc: "Stealth minimalista prata metálico sobre grafite neutro com brasa carmesim.",
+    bg: "#070709", panel: "#111115", panel2: "#19191f", line: "#2c2c36", mut: "#9898a6",
+    pri: "#e2e8f0", priRgb: "226, 232, 240", priTint: "#ffffff",
+    sec: "#f43f5e", secRgb: "244, 63, 94", secTint: "#fecdd3",
+    wingL: "#383a42", wingLTop: "#9aa0b0", wingR: "#3d232a", wingRTop: "#e85d75", inner: "#17171c"
+  }
+];
+
+function monolithSvg(t, size = 34) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+    <polygon points="18,24 31,32 56,92 53,99" fill="${t.wingL}" />
+    <polygon points="18,24 41,24 36,32 31,32" fill="${t.wingLTop}" />
+    <polygon points="41,24 60,65 60,83 36,32" fill="${t.inner}" />
+    <polygon points="102,24 89,32 64,92 67,99" fill="${t.wingR}" />
+    <polygon points="79,24 102,24 89,32 84,32" fill="${t.wingRTop}" />
+    <polygon points="79,24 84,32 60,83 60,65" fill="${t.inner}" />
+    <polygon points="53,99 67,99 64,92 60,83 56,92" fill="${t.bg}" />
+    <path d="M79 24 L102 24 L84 64" stroke="${t.sec}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" />
+    <path d="M60 83 L36 32 M60 83 L84 32" stroke="${t.pri}" stroke-width="6.5" stroke-linecap="round" opacity="0.78" />
+    <path d="M60 83 L36 32 M60 83 L84 32" stroke="${t.priTint}" stroke-width="2.5" stroke-linecap="round" />
+  </svg>`;
+}
+
+let activeId = "emerald-gold";
+
+function applyStage(t) {
+  activeId = t.id;
+  const r = document.documentElement.style;
+  r.setProperty("--bg", t.bg);
+  r.setProperty("--panel", t.panel);
+  r.setProperty("--panel2", t.panel2);
+  r.setProperty("--line", t.line);
+  r.setProperty("--mut", t.mut);
+  r.setProperty("--pri", t.pri);
+  r.setProperty("--pri-rgb", t.priRgb);
+  r.setProperty("--pri-tint", t.priTint);
+  r.setProperty("--sec", t.sec);
+  r.setProperty("--sec-rgb", t.secRgb);
+  r.setProperty("--sec-tint", t.secTint);
+
+  document.getElementById("ap-bg").style.background = t.bg;
+  document.getElementById("ap-pri").style.background = t.pri;
+  document.getElementById("ap-sec").style.background = t.sec;
+  document.getElementById("ap-name").textContent = t.name;
+  document.getElementById("stage-logo").innerHTML = monolithSvg(t, 20);
+  document.getElementById("stage-title").textContent = t.name;
+  document.getElementById("stage-desc").textContent = t.desc;
+
+  const pts = [5.1,5.0,5.2,5.0,5.1,4.9,5.3,5.0,5.1,5.2,5.0,5.1,6.4,5.2,5.0,5.1,5.0,5.2,5.1,5.0,4.9,5.1,5.0,5.2];
+  const d = pts.map((v, i) => `${i ? "L" : "M"}${((i/(pts.length-1))*260).toFixed(1)},${(25 - (v/11)*20).toFixed(1)}`).join("");
+  document.getElementById("stage-spark").innerHTML = `
+    <defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${t.pri}" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="${t.pri}" stop-opacity="0"/>
+    </linearGradient></defs>
+    <line x1="0" y1="15.9" x2="260" y2="15.9" stroke="rgba(255,255,255,0.13)" stroke-dasharray="3 3" stroke-width="1"/>
+    <path d="${d} L260,28 L0,28 Z" fill="url(#sg)"/>
+    <path d="${d}" fill="none" stroke="${t.pri}" stroke-width="2"/>
+  `;
+
+  document.querySelectorAll(".tcard").forEach((el) => {
+    el.classList.toggle("active", el.dataset.id === t.id);
+    const pick = el.querySelector(".tc-pick");
+    if (pick) pick.textContent = el.dataset.id === t.id ? "✓ Em prévia" : "Visualizar";
+  });
+}
+
+const grid = document.getElementById("grid");
+grid.innerHTML = THEMES.map((t) => `
+  <button type="button" class="tcard" data-id="${t.id}" style="
+    --c-bg:${t.bg}; --c-panel:${t.panel}; --c-line:${t.line}; --c-mut:${t.mut};
+    --c-pri:${t.pri}; --c-pri-rgb:${t.priRgb}; --c-pri-tint:${t.priTint};
+    --c-sec:${t.sec}; --c-sec-rgb:${t.secRgb}; --c-sec-tint:${t.secTint};
+  ">
+    <div class="tc-head">
+      <div class="tc-mark">${monolithSvg(t, 34)}</div>
+      <div class="tc-title">
+        <b>${t.name}</b>
+        <span class="tc-badge ${t.isNew ? "new" : ""}">${t.badge}</span>
+      </div>
+    </div>
+    <p class="tc-desc">${t.desc}</p>
+    <div class="mini-ui">
+      <div class="mini-cap">
+        <span class="mini-cap-l"><i></i>Battlefield™ 6</span>
+        <span class="mini-stop">■ Parar</span>
+      </div>
+      <div class="mini-hud">
+        <span class="fps">198<em>FPS</em></span>
+        <span class="g">GPU 64°C</span>
+        <span class="c">172W</span>
+      </div>
+    </div>
+    <div class="swatches">
+      <div class="sw-dots">
+        <span class="sw-chip"><i style="background:${t.pri}"></i>${t.pri.toUpperCase()}</span>
+        <span class="sw-chip"><i style="background:${t.sec}"></i>${t.sec.toUpperCase()}</span>
+      </div>
+      <span class="tc-pick">Visualizar</span>
+    </div>
+  </button>
+`).join("");
+
+grid.querySelectorAll(".tcard").forEach((el) => {
+  el.addEventListener("click", () => {
+    const found = THEMES.find((t) => t.id === el.dataset.id);
+    if (found) applyStage(found);
+  });
+});
+
+applyStage(THEMES[2]); // Começa já mostrando a Proposta 01 (Esmeralda & Dourado) em destaque
+</script>
+</body>
+</html>

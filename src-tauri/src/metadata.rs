@@ -128,30 +128,31 @@ pub fn save_manual_for_game(game_id: &str, mut meta: GameMetadata) -> Result<(),
     store::save_metadata_cache(&cache)
 }
 
-/// Busca candidatos em todas as fontes ativas para escolha interativa direto no app.
+/// Busca candidatos em todas as fontes ativas em paralelo para escolha interativa rápida (~1–2s).
 pub fn search_candidates(query: &str) -> Vec<MetadataCandidate> {
     let cleaned = clean_query(query);
     if cleaned.len() < 2 {
         return Vec::new();
     }
+    let started = std::time::Instant::now();
     let cfg = store::load_config().metadata_sources;
-    let mut out: Vec<MetadataCandidate> = Vec::new();
+    let mut out: Vec<MetadataCandidate> = std::thread::scope(|s| {
+        let h_steam = cfg.steam.then(|| s.spawn(|| search_steam_candidates(&cleaned, 4)));
+        let h_xbox = cfg.xbox.then(|| s.spawn(|| search_xbox_candidates(&cleaned, 4)));
+        let h_gog = cfg.gog.then(|| s.spawn(|| search_gog_candidates(&cleaned, 3)));
+        let sgdb_key = cfg.steamgriddb_key.trim();
+        let h_sgdb = (!sgdb_key.is_empty()).then(|| s.spawn(|| search_steamgriddb_candidates(&cleaned, sgdb_key, 3)));
+        let rawg_key = cfg.rawg_key.trim();
+        let h_rawg = (!rawg_key.is_empty()).then(|| s.spawn(|| search_rawg_candidates(&cleaned, rawg_key, 3)));
 
-    if cfg.steam {
-        out.extend(search_steam_candidates(&cleaned, 4));
-    }
-    if cfg.xbox {
-        out.extend(search_xbox_candidates(&cleaned, 4));
-    }
-    if cfg.gog {
-        out.extend(search_gog_candidates(&cleaned, 3));
-    }
-    if !cfg.steamgriddb_key.trim().is_empty() {
-        out.extend(search_steamgriddb_candidates(&cleaned, cfg.steamgriddb_key.trim(), 3));
-    }
-    if !cfg.rawg_key.trim().is_empty() {
-        out.extend(search_rawg_candidates(&cleaned, cfg.rawg_key.trim(), 3));
-    }
+        let mut acc = Vec::new();
+        for h in [h_steam, h_xbox, h_gog, h_sgdb, h_rawg].into_iter().flatten() {
+            if let Ok(items) = h.join() {
+                acc.extend(items);
+            }
+        }
+        acc
+    });
 
     let q_tokens = tokenize(&cleaned);
     out.sort_by(|a, b| {
@@ -164,6 +165,15 @@ pub fn search_candidates(query: &str) -> Vec<MetadataCandidate> {
     let mut seen = HashSet::new();
     out.retain(|c| seen.insert(format!("{}:{}", c.source, c.title.to_lowercase())));
     out.truncate(12);
+    logger::info(
+        "METADATA",
+        format!(
+            "busca interativa '{}' -> {} candidato(s) em {}ms",
+            cleaned,
+            out.len(),
+            started.elapsed().as_millis()
+        ),
+    );
     out
 }
 
@@ -479,9 +489,9 @@ fn search_steam_candidates(query: &str, limit: usize) -> Vec<MetadataCandidate> 
         return Vec::new();
     };
 
-    let mut out = Vec::new();
+    let mut targets: Vec<(String, String, Option<String>)> = Vec::new();
     for item in items {
-        if out.len() >= limit {
+        if targets.len() >= limit {
             break;
         }
         if item["type"].as_str() != Some("app") {
@@ -492,20 +502,45 @@ fn search_steam_candidates(query: &str, limit: usize) -> Vec<MetadataCandidate> 
         if is_dlc_or_pack(&name.to_lowercase()) {
             continue;
         }
-        let appid = id.to_string();
-        if let Some(m) = fetch_steam_details(&appid) {
-            out.push(MetadataCandidate {
-                source: "Steam".into(),
-                title: name.trim().to_string(),
-                cover_url: m.cover_url,
-                hero_url: m.hero_url,
-                genres: m.genres,
-                developer: m.developer,
-                release_year: m.release_year,
-            });
-        }
+        let tiny = item["tiny_image"].as_str().map(String::from);
+        targets.push((id.to_string(), name.trim().to_string(), tiny));
     }
-    out
+
+    // Busca detalhes de todos os candidatos Steam em paralelo (4x mais rápido)
+    std::thread::scope(|s| {
+        let handles: Vec<_> = targets
+            .iter()
+            .map(|(appid, name, tiny)| {
+                s.spawn(move || {
+                    if let Some(m) = fetch_steam_details(appid) {
+                        Some(MetadataCandidate {
+                            source: "Steam".into(),
+                            title: name.clone(),
+                            cover_url: m.cover_url.or_else(|| tiny.clone()),
+                            hero_url: m.hero_url,
+                            genres: m.genres,
+                            developer: m.developer,
+                            release_year: m.release_year,
+                        })
+                    } else {
+                        tiny.clone().map(|img| MetadataCandidate {
+                            source: "Steam".into(),
+                            title: name.clone(),
+                            cover_url: Some(img.clone()),
+                            hero_url: Some(img),
+                            genres: Vec::new(),
+                            developer: None,
+                            release_year: None,
+                        })
+                    }
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .filter_map(|h| h.join().ok().flatten())
+            .collect()
+    })
 }
 
 // ---------- Xbox / Microsoft Store (DisplayCatalog — sem API key) ----------
@@ -601,11 +636,7 @@ fn search_xbox_ids(name: &str) -> Vec<(String, String, f64)> {
     found
 }
 
-fn fetch_xbox_details(product_id: &str) -> Option<(String, GameMetadata)> {
-    let path = format!("/v7.0/products?bigIds={product_id}&market=BR&languages=pt-BR,en-US");
-    let body = https_get("displaycatalog.mp.microsoft.com", &path)?;
-    let v: serde_json::Value = serde_json::from_str(&body).ok()?;
-    let prod = v["Products"].as_array()?.first()?;
+fn parse_xbox_product(prod: &serde_json::Value) -> Option<(String, GameMetadata)> {
     let lp = prod["LocalizedProperties"].as_array()?.first()?;
 
     let title = lp["ProductTitle"]
@@ -688,6 +719,14 @@ fn fetch_xbox_details(product_id: &str) -> Option<(String, GameMetadata)> {
     ))
 }
 
+fn fetch_xbox_details(product_id: &str) -> Option<(String, GameMetadata)> {
+    let path = format!("/v7.0/products?bigIds={product_id}&market=BR&languages=pt-BR,en-US");
+    let body = https_get("displaycatalog.mp.microsoft.com", &path)?;
+    let v: serde_json::Value = serde_json::from_str(&body).ok()?;
+    let prod = v["Products"].as_array()?.first()?;
+    parse_xbox_product(prod)
+}
+
 fn search_xbox_best(name: &str) -> Option<GameMetadata> {
     let ids = search_xbox_ids(name);
     for (pid, _, score) in ids.into_iter().take(3) {
@@ -704,13 +743,31 @@ fn search_xbox_best(name: &str) -> Option<GameMetadata> {
 }
 
 fn search_xbox_candidates(query: &str, limit: usize) -> Vec<MetadataCandidate> {
-    let ids = search_xbox_ids(query);
+    let ids: Vec<(String, String, f64)> = search_xbox_ids(query).into_iter().take(limit).collect();
+    if ids.is_empty() {
+        return Vec::new();
+    }
+    // Consulta todos os ProductIds em uma única chamada em lote ao DisplayCatalog
+    let big_ids: String = ids.iter().map(|(pid, _, _)| pid.as_str()).collect::<Vec<_>>().join(",");
+    let path = format!("/v7.0/products?bigIds={big_ids}&market=BR&languages=pt-BR,en-US");
+    let Some(body) = https_get("displaycatalog.mp.microsoft.com", &path) else {
+        return Vec::new();
+    };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) else {
+        return Vec::new();
+    };
+    let Some(prods) = v["Products"].as_array() else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
-    for (pid, fallback_title, _) in ids.into_iter().take(limit) {
-        if let Some((title, m)) = fetch_xbox_details(&pid) {
+    for prod in prods {
+        if let Some((title, m)) = parse_xbox_product(prod) {
+            if title.is_empty() {
+                continue;
+            }
             out.push(MetadataCandidate {
                 source: "Xbox".into(),
-                title: if title.is_empty() { fallback_title } else { title },
+                title,
                 cover_url: m.cover_url,
                 hero_url: m.hero_url,
                 genres: m.genres,
@@ -1296,7 +1353,7 @@ fn https_request(
         if session.is_null() {
             return None;
         }
-        WinHttpSetTimeouts(session, 4000, 4000, 4000, 6500);
+        WinHttpSetTimeouts(session, 3000, 3000, 3000, 5000);
         let conn = WinHttpConnect(session, host_w.as_ptr(), 443, 0);
         if conn.is_null() {
             WinHttpCloseHandle(session);
