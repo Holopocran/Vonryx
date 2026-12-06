@@ -2,7 +2,7 @@ import { CSSProperties, ReactNode, RefObject, useCallback, useEffect, useMemo, u
 import { createPortal, flushSync } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ALL_THEMES, api, fmt, formatVersionBuild, CaptureStatus, Check, Config, Diagnosis, Game, GameMetadataInput, GameOptimizationPlan, MetadataCandidate, MetadataSourcesConfig, Metrics, normalizeTheme, OverlayConfig, OverlayPosition, OverlayStyle, Session, THEME_META, ThemeId, TweakBackup, UpdateStatus } from "./api";
+import { ALL_THEMES, api, fmt, formatVersionBuild, CaptureStatus, Check, Config, Diagnosis, Game, GameMetadataInput, GameOptimizationPlan, MetadataCandidate, MetadataSourcesConfig, Metrics, normalizeTheme, OptimizedGameProfile, OverlayConfig, OverlayPosition, OverlayStyle, Session, THEME_META, ThemeId, TweakBackup, UpdateStatus } from "./api";
 import { MonolithLoader, MonolithMark, SplashScreen, ThemeContext } from "./MonolithMark";
 import { exportFpsShareCard } from "./shareCard";
 import "./App.css";
@@ -266,7 +266,7 @@ export default function App() {
   const [diagBusy, setDiagBusy] = useState(false);
   const [appliedTweaks, setAppliedTweaks] = useState<TweakBackup[]>([]);
   const [tweakBusy, setTweakBusy] = useState<string | null>(null);
-  const [optimizedGames, setOptimizedGames] = useState<string[]>([]);
+  const [optimizedProfiles, setOptimizedProfiles] = useState<Record<string, OptimizedGameProfile>>({});
   const [games, setGames] = useState<Game[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [cap, setCap] = useState<CaptureStatus | null>(null);
@@ -473,7 +473,14 @@ export default function App() {
   };
 
   const refreshSessions = () => api.listSessions().then(setSessions);
-  const refreshOptimizedGames = () => api.listOptimizedGames().then(setOptimizedGames).catch(() => {});
+  const refreshOptimizedGames = useCallback(
+    () => api.listOptimizedProfiles().then(setOptimizedProfiles).catch(() => {}),
+    [],
+  );
+  const optimizedCount = useMemo(
+    () => games.filter((g) => !!optimizedProfiles[g.id]).length,
+    [games, optimizedProfiles],
+  );
 
   useEffect(() => {
     api.getConfig().then((c) => {
@@ -499,7 +506,10 @@ export default function App() {
     api.getUpdateStatus().then(setUpd).catch(() => {});
     const un = [
       listen<CaptureStatus>("capture-status", (e) => setCap(e.payload)),
-      listen<Game[]>("games-updated", (e) => setGames(e.payload)),
+      listen<Game[]>("games-updated", (e) => {
+        setGames(e.payload);
+        refreshOptimizedGames();
+      }),
       listen<UpdateStatus>("updater-status", (e) => {
         setUpd((prev) => {
           if (e.payload.state === "ready" && prev?.state !== "ready") {
@@ -670,6 +680,7 @@ export default function App() {
                 onApplyTweak={applyTweak}
                 onRevertTweak={revertTweak}
                 games={games}
+                optimizedCount={optimizedCount}
                 sessions={sessions}
                 cap={cap}
                 go={(p) => navigate(p, null)}
@@ -693,7 +704,8 @@ export default function App() {
                 games={games}
                 setGames={setGames}
                 sessions={sessions}
-                optimizedGames={optimizedGames}
+                optimizedProfiles={optimizedProfiles}
+                refreshOptimizedGames={refreshOptimizedGames}
                 cap={cap}
                 animations={animations}
                 notify={notify}
@@ -704,6 +716,7 @@ export default function App() {
             {page === "jogos" && selectedGameId && (
               <GameDetail
                 game={games.find((g) => g.id === selectedGameId) ?? null}
+                appliedProfile={optimizedProfiles[selectedGameId]}
                 setGames={setGames}
                 sessions={sessions.filter((s) => s.game_id === selectedGameId)}
                 diag={diag}
@@ -925,11 +938,11 @@ function ScoreRing({ score, size = 148 }: { score: number; size?: number }) {
 }
 
 function Painel({
-  diag, busy, appliedTweaks, tweakBusy, onApplyTweak, onRevertTweak, games, sessions, cap, go,
+  diag, busy, appliedTweaks, tweakBusy, onApplyTweak, onRevertTweak, games, optimizedCount, sessions, cap, go,
 }: {
   diag: Diagnosis | null; busy: boolean; appliedTweaks: TweakBackup[]; tweakBusy: string | null;
   onApplyTweak: (id: string) => void; onRevertTweak: (id: string) => void;
-  games: Game[]; sessions: Session[]; cap: CaptureStatus | null; go: (p: Page) => void;
+  games: Game[]; optimizedCount: number; sessions: Session[]; cap: CaptureStatus | null; go: (p: Page) => void;
 }) {
   const problems = diag?.checks.filter((c) => c.status === "problema") ?? [];
   const backupMap = useMemo(() => new Map(appliedTweaks.map((b) => [b.id, b])), [appliedTweaks]);
@@ -1018,7 +1031,11 @@ function Painel({
           <button className="card stat-card clickable stagger" style={stagger(5)} onClick={() => go("jogos")}>
             <small>Jogos detectados</small>
             <b>{games.length}</b>
-            <span>Steam, Ubisoft, EA, GOG, Rockstar e Xbox</span>
+            <span className={optimizedCount > 0 ? "c-grn" : undefined}>
+              {optimizedCount > 0
+                ? `⚡ ${optimizedCount} ${optimizedCount === 1 ? "otimizado pelo VONRYX" : "otimizados pelo VONRYX"}`
+                : "Steam, Ubisoft, EA, GOG, Rockstar e Xbox"}
+            </span>
           </button>
           <button className="card stat-card clickable stagger" style={stagger(6)} onClick={() => go("sessoes")}>
             <small>Sessões medidas</small>
@@ -1301,11 +1318,12 @@ function gameMetaLine(g: Game): string {
   return parts.join(" · ");
 }
 
-function Jogos({ games, setGames, sessions, optimizedGames, cap, animations, notify, onStop, onOpen }: {
-  games: Game[]; setGames: (g: Game[]) => void; sessions: Session[]; optimizedGames: string[]; cap: CaptureStatus | null;
+function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedGames, cap, animations, notify, onStop, onOpen }: {
+  games: Game[]; setGames: (g: Game[]) => void; sessions: Session[]; optimizedProfiles: Record<string, OptimizedGameProfile>;
+  refreshOptimizedGames: () => void; cap: CaptureStatus | null;
   animations: boolean; notify: (m: string, e?: boolean) => void; onStop: () => void; onOpen: (id: string) => void;
 }) {
-  const optSet = useMemo(() => new Set(optimizedGames), [optimizedGames]);
+  const optCount = useMemo(() => games.filter((g) => !!optimizedProfiles[g.id]).length, [games, optimizedProfiles]);
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState("");
   const [view, setView] = useState<"grid" | "list">(() => (localStorage.getItem("vonryx-games-view") === "list" ? "list" : "grid"));
@@ -1354,6 +1372,7 @@ function Jogos({ games, setGames, sessions, optimizedGames, cap, animations, not
       const [updated] = await Promise.all([
         api.listGames(true),
         Promise.resolve(onStop()),
+        Promise.resolve(refreshOptimizedGames()),
         new Promise((r) => setTimeout(r, 420)),
       ]);
       setGames(updated);
@@ -1419,6 +1438,14 @@ function Jogos({ games, setGames, sessions, optimizedGames, cap, animations, not
           <div className="kicker">Biblioteca</div>
           <h1>{games.length} jogos encontrados</h1>
           <p className="page-sub">
+            {optCount > 0 && (
+              <>
+                <span className="c-grn" style={{ fontWeight: 600 }}>
+                  ⚡ {optCount} {optCount === 1 ? "jogo otimizado" : "jogos otimizados"}
+                </span>
+                {" · "}
+              </>
+            )}
             Clique em um jogo para abrir, otimizar e acompanhar métricas de FPS.
           </p>
         </div>
@@ -1454,6 +1481,7 @@ function Jogos({ games, setGames, sessions, optimizedGames, cap, animations, not
         <div className="games">
           {list.map((g, idx) => {
             const live = cap?.active && cap.game_name === g.name;
+            const opt = optimizedProfiles[g.id];
             const meta = gameMetaLine(g);
             const gSess = byGame[g.id] || [];
             const last = gSess[0]?.metrics;
@@ -1465,13 +1493,17 @@ function Jogos({ games, setGames, sessions, optimizedGames, cap, animations, not
             return (
               <div
                 key={g.id}
-                className={`gcard clickable ${morphed ? "" : "stagger"} ${live ? "live" : ""}`}
+                className={`gcard clickable ${morphed ? "" : "stagger"} ${live ? "live" : ""} ${opt ? "optimized" : ""}`}
                 style={itemStyle(g, idx)}
                 onClick={() => onOpen(g.id)}
               >
-                <div className={`cover ${g.cover_url ? "" : "fallback"}`} style={g.cover_url ? { backgroundImage: cssBgUrl(g.cover_url) } : undefined}>
+                <div className={`cover ${g.cover_url ? "" : "fallback"} ${opt ? "has-opt" : ""}`} style={g.cover_url ? { backgroundImage: cssBgUrl(g.cover_url) } : undefined}>
                   <span className="cover-badge">{g.launcher}</span>
-                  {optSet.has(g.id) && <span className="cover-opt">⚡ Otimizado</span>}
+                  {opt && (
+                    <span className="cover-opt" title={`Otimizado pelo VONRYX · Perfil ${presetName(opt.preset)}`}>
+                      ⚡ {presetName(opt.preset)}
+                    </span>
+                  )}
                   {pillText ? (
                     <span className="cover-fps">{pillText}</span>
                   ) : (
@@ -1500,6 +1532,7 @@ function Jogos({ games, setGames, sessions, optimizedGames, cap, animations, not
         <div className="games-list">
           {list.map((g, idx) => {
             const live = cap?.active && cap.game_name === g.name;
+            const opt = optimizedProfiles[g.id];
             const meta = gameMetaLine(g);
             const gSess = byGame[g.id] || [];
             const last = gSess[0]?.metrics;
@@ -1511,7 +1544,7 @@ function Jogos({ games, setGames, sessions, optimizedGames, cap, animations, not
             return (
               <div
                 key={g.id}
-                className={`card grow-row clickable ${morphed ? "" : "stagger"} ${live ? "live" : ""}`}
+                className={`card grow-row clickable ${morphed ? "" : "stagger"} ${live ? "live" : ""} ${opt ? "optimized" : ""}`}
                 style={itemStyle(g, idx)}
                 onClick={() => onOpen(g.id)}
               >
@@ -1522,7 +1555,7 @@ function Jogos({ games, setGames, sessions, optimizedGames, cap, animations, not
                   <div className="row" style={{ gap: 8 }}>
                     <b className="grow-name">{g.name}</b>
                     <span className="tag">{g.launcher}</span>
-                    {optSet.has(g.id) && <span className="tag applied">⚡ Otimizado</span>}
+                    {opt && <span className="tag applied">⚡ {presetName(opt.preset)}</span>}
                     {g.release_year && <span className="tag year">{g.release_year}</span>}
                   </div>
                   <div className="mut sm grow-path" title={g.exe_path || g.install_dir}>
@@ -1739,42 +1772,75 @@ function TelemetryChart({ primary, baseline }: { primary: Session; baseline: Ses
   );
 }
 
-const OPT_PRESETS: { id: "quality" | "recommended" | "fps"; label: string }[] = [
+type OptPresetId = "quality" | "recommended" | "fps";
+
+const OPT_PRESETS: { id: OptPresetId; label: string }[] = [
   { id: "quality", label: "Qualidade" },
   { id: "recommended", label: "Recomendado ★" },
   { id: "fps", label: "Máximo FPS" },
 ];
 
+const normalizeOptPreset = (p: string | null | undefined): OptPresetId =>
+  p === "fps" ? "fps" : p === "quality" ? "quality" : "recommended";
+
 const presetName = (p: string | null | undefined) =>
   p === "fps" ? "Máximo FPS" : p === "quality" ? "Qualidade" : "Recomendado";
 
-const PRESET_BENEFIT: Record<"quality" | "recommended" | "fps", string> = {
+function fmtOptDate(iso?: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const day = d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  const time = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return `${day} às ${time}`;
+}
+
+const PRESET_BENEFIT: Record<OptPresetId, string> = {
   quality: "Prioriza fidelidade visual mantendo o frametime mais estável e menos engasgos.",
   recommended: "Calibrado para o seu hardware buscando alta fluidez sem abrir mão da qualidade visual.",
   fps: "Foco máximo em taxa de quadros (FPS) e menor tempo de resposta para partidas competitivas.",
 };
 
 function GameOptimizerCard({
-  game, notify, refreshOptimizedGames, refreshSessions,
+  game, appliedProfile, notify, refreshOptimizedGames, refreshSessions,
 }: {
-  game: Game; notify: (m: string, e?: boolean) => void; refreshOptimizedGames: () => void; refreshSessions: () => void;
+  game: Game; appliedProfile?: OptimizedGameProfile; notify: (m: string, e?: boolean) => void;
+  refreshOptimizedGames: () => void; refreshSessions: () => void;
 }) {
-  const [preset, setPreset] = useState<"quality" | "recommended" | "fps">("recommended");
+  const [preset, setPreset] = useState<OptPresetId>(() => normalizeOptPreset(appliedProfile?.preset));
+  const userPickedRef = useRef(false);
   const [plan, setPlan] = useState<GameOptimizationPlan | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<"apply" | "revert" | null>(null);
 
   useEffect(() => {
+    if (!userPickedRef.current && appliedProfile?.preset) {
+      const saved = normalizeOptPreset(appliedProfile.preset);
+      setPreset((cur) => (cur === saved ? cur : saved));
+    }
+  }, [appliedProfile?.preset]);
+
+  useEffect(() => {
     let alive = true;
     setLoading(true);
     api.getGameOptimization(game.id, preset)
-      .then((p) => { if (alive) setPlan(p); })
+      .then((p) => {
+        if (!alive) return;
+        setPlan(p);
+        if (!userPickedRef.current && p.has_backup && p.applied_preset) {
+          const saved = normalizeOptPreset(p.applied_preset);
+          if (saved !== preset) {
+            setPreset(saved);
+          }
+        }
+      })
       .catch((e) => { if (alive) notify(String(e), true); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [game.id, preset]);
 
   const apply = async () => {
+    userPickedRef.current = true;
     setBusy("apply");
     try {
       const res = await api.applyGameOptimization(game.id, preset);
@@ -1813,19 +1879,35 @@ function GameOptimizerCard({
   if (!plan) return null;
 
   const pending = plan.changes.filter((c) => c.changed);
+  const savedPreset = plan.has_backup ? normalizeOptPreset(plan.applied_preset) : null;
+  const viewingSaved = savedPreset !== null && savedPreset === preset;
+  const savedAtLabel = fmtOptDate(plan.applied_at ?? appliedProfile?.applied_at);
+
+  const actionNote = !plan.config_found
+    ? "100% reversível em 1 clique · feche o jogo antes de aplicar"
+    : viewingSaved && pending.length === 0
+      ? "Backup original guardado · 100% reversível em 1 clique"
+      : viewingSaved && pending.length > 0
+        ? `${pending.length} ajuste(s) alterado(s) pelo jogo · 1 clique para reaplicar`
+        : savedPreset
+          ? `Perfil ativo agora: ${presetName(savedPreset)} · feche o jogo antes de trocar`
+          : "100% reversível em 1 clique · feche o jogo antes de aplicar";
 
   return (
-    <div className="card opt-card stagger" style={stagger(1)}>
+    <div className={`card opt-card stagger ${plan.has_backup ? "is-optimized" : ""}`} style={stagger(1)}>
       <div className="opt-head">
         <div className="grow">
-          <div className="row" style={{ gap: 8, marginBottom: 4 }}>
+          <div className="row" style={{ gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
             <span className="kicker" style={{ fontSize: 10 }}>
               {plan.supported ? "⚡ Otimização inteligente · 1 clique" : "⚡ Monitoramento ativo"}
             </span>
             {plan.has_backup && (
               <span className="tag applied">
-                ✓ Otimizado · {presetName(plan.applied_preset)}
+                ✓ Perfil salvo · {presetName(plan.applied_preset)}
               </span>
+            )}
+            {plan.has_backup && savedAtLabel && (
+              <span className="opt-saved-at">salvo em {savedAtLabel}</span>
             )}
           </div>
           <h3 className="opt-title">
@@ -1840,16 +1922,24 @@ function GameOptimizerCard({
 
         {plan.supported && (
           <div className="opt-presets" role="group" aria-label="Perfil de otimização">
-            {OPT_PRESETS.map((p) => (
-              <button
-                key={p.id}
-                className={`opt-preset-btn ${preset === p.id ? "on" : ""}`}
-                disabled={!!busy}
-                onClick={() => setPreset(p.id)}
-              >
-                {p.label}
-              </button>
-            ))}
+            {OPT_PRESETS.map((p) => {
+              const isSaved = savedPreset === p.id;
+              return (
+                <button
+                  key={p.id}
+                  className={`opt-preset-btn ${preset === p.id ? "on" : ""} ${isSaved ? "saved" : ""}`}
+                  disabled={!!busy}
+                  title={isSaved ? `Perfil ativo e salvo para ${game.name}` : `Visualizar perfil ${p.label}`}
+                  onClick={() => {
+                    userPickedRef.current = true;
+                    setPreset(p.id);
+                  }}
+                >
+                  {isSaved && <span className="opt-preset-chk" aria-hidden="true">✓</span>}
+                  {p.label}
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
@@ -1862,12 +1952,22 @@ function GameOptimizerCard({
             </div>
           ) : (
             <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
-              {pending.length > 0 ? (
+              {viewingSaved && pending.length === 0 ? (
+                <span className="opt-done-pill">✓ Perfil {presetName(preset)} ativo e salvo</span>
+              ) : viewingSaved ? (
                 <button className="btn primary" disabled={!!busy} onClick={apply}>
-                  {busy === "apply" ? "Otimizando jogo…" : "⚡ Otimizar jogo"}
+                  {busy === "apply" ? "Reaplicando…" : `↻ Reaplicar ${presetName(preset)}`}
+                </button>
+              ) : savedPreset ? (
+                <button className="btn primary" disabled={!!busy} onClick={apply}>
+                  {busy === "apply" ? "Aplicando perfil…" : `⚡ Trocar para ${presetName(preset)}`}
+                </button>
+              ) : pending.length > 0 ? (
+                <button className="btn primary" disabled={!!busy} onClick={apply}>
+                  {busy === "apply" ? "Otimizando jogo…" : `⚡ Otimizar (${presetName(preset)})`}
                 </button>
               ) : (
-                <span className="opt-done-pill">✓ Já otimizado neste perfil</span>
+                <span className="opt-done-pill">✓ Já está no padrão {presetName(preset)}</span>
               )}
               {plan.has_backup && (
                 <button className="btn ghost" disabled={!!busy} onClick={revert}>
@@ -1877,7 +1977,7 @@ function GameOptimizerCard({
             </div>
           )}
           <span className="mut sm" style={{ fontSize: 11.5 }}>
-            100% reversível em 1 clique · feche o jogo antes de aplicar
+            {actionNote}
           </span>
         </div>
       )}
@@ -2320,8 +2420,8 @@ function GameMetadataModal({
   );
 }
 
-function GameDetail({ game, setGames, sessions, diag, theme, cap, setCap, notify, refreshSessions, refreshOptimizedGames, onBack }: {
-  game: Game | null; setGames: (g: Game[]) => void; sessions: Session[]; diag: Diagnosis | null; theme: ThemeId; cap: CaptureStatus | null; setCap: (c: CaptureStatus) => void;
+function GameDetail({ game, appliedProfile, setGames, sessions, diag, theme, cap, setCap, notify, refreshSessions, refreshOptimizedGames, onBack }: {
+  game: Game | null; appliedProfile?: OptimizedGameProfile; setGames: (g: Game[]) => void; sessions: Session[]; diag: Diagnosis | null; theme: ThemeId; cap: CaptureStatus | null; setCap: (c: CaptureStatus) => void;
   notify: (m: string, e?: boolean) => void; refreshSessions: () => void; refreshOptimizedGames: () => void; onBack: () => void;
 }) {
   const [pickedId, setPickedId] = useState<string | null>(null);
@@ -2457,8 +2557,11 @@ function GameDetail({ game, setGames, sessions, diag, theme, cap, setCap, notify
           {!game.cover_url && <span>{game.name.slice(0, 2).toUpperCase()}</span>}
         </div>
         <div className="grow">
-          <div className="row" style={{ gap: 8, marginBottom: 6 }}>
+          <div className="row" style={{ gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
             <span className="tag">{game.launcher}</span>
+            {appliedProfile && (
+              <span className="tag applied">✓ Otimizado · {presetName(appliedProfile.preset)}</span>
+            )}
             {game.release_year && <span className="tag year">{game.release_year}</span>}
             {ordered.length > 0 && <span className="tag">{ordered.length} sessão(ões)</span>}
           </div>
@@ -2499,7 +2602,13 @@ function GameDetail({ game, setGames, sessions, diag, theme, cap, setCap, notify
         </div>
       </div>
 
-      <GameOptimizerCard game={game} notify={notify} refreshOptimizedGames={refreshOptimizedGames} refreshSessions={refreshSessions} />
+      <GameOptimizerCard
+        game={game}
+        appliedProfile={appliedProfile}
+        notify={notify}
+        refreshOptimizedGames={refreshOptimizedGames}
+        refreshSessions={refreshSessions}
+      />
 
       {!active ? (
         <div className="empty stagger" style={{ ...stagger(1), marginTop: 18 }}>

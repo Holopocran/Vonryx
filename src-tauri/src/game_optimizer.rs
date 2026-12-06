@@ -77,6 +77,13 @@ pub struct GameOptimizeOutcome {
     pub message: String,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct OptimizedGameProfile {
+    pub game_id: String,
+    pub preset: String,
+    pub applied_at: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GameBackupMeta {
     pub game_id: String,
@@ -238,6 +245,15 @@ struct Rule {
     display_kind: DisplayKind,
     /// Arquivo secundário opcional (ex.: user.cfg do BF6)
     secondary_file: bool,
+    /// Valor implícito do motor quando a chave é omitida no arquivo salvo (ex.: CDO default na Unreal Engine).
+    implicit_default: Option<&'static str>,
+}
+
+impl Rule {
+    fn with_default(mut self, def: &'static str) -> Self {
+        self.implicit_default = Some(def);
+        self
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1110,6 +1126,7 @@ fn rule(
         reason,
         display_kind: kind,
         secondary_file: false,
+        implicit_default: None,
     }
 }
 
@@ -1129,6 +1146,7 @@ fn secondary_rule(
         reason,
         display_kind: DisplayKind::Raw,
         secondary_file: true,
+        implicit_default: None,
     }
 }
 
@@ -1687,7 +1705,7 @@ fn build_spec(game: &Game, preset: Preset, hw: &HwProfile) -> Option<GameSpec> {
             format: TargetFormat::IniSection,
             summary: "Preset competitivo Valorant: V-Sync desligado, Bloom/Vinheta removidos e qualidade de material/detalhes otimizada para latência mínima.".into(),
             rules: vec![
-                rule("/Script/ShooterGame.ShooterGameUserSettings", "bUseVSync", "V-Sync", "False", DisplayKind::OnOffBool, "Elimina atraso de resposta"),
+                rule("/Script/ShooterGame.ShooterGameUserSettings", "bUseVSync", "V-Sync", "False", DisplayKind::OnOffBool, "Elimina atraso de resposta").with_default("False"),
                 rule("ScalabilityGroups", "sg.ShadowQuality", "Sombras", "0", DisplayKind::Tier03, "Gera mais clareza visual e maior 1% Low"),
                 rule("ScalabilityGroups", "sg.EffectsQuality", "Qualidade de Materiais/Efeitos", mat, DisplayKind::Tier03, "Evita quedas em habilidades simultâneas"),
                 rule("ScalabilityGroups", "sg.TextureQuality", "Qualidade de Texturas", tex, DisplayKind::Tier03, "Ajustado à VRAM disponível"),
@@ -1712,8 +1730,8 @@ fn build_spec(game: &Game, preset: Preset, hw: &HwProfile) -> Option<GameSpec> {
             }
         };
         let mut rules = vec![
-            rule("/Script/FortniteGame.FortGameUserSettings", "bUseVSync", "V-Sync", "False", DisplayKind::OnOffBool, "Remove trava artificial e reduz input lag"),
-            rule("/Script/FortniteGame.FortGameUserSettings", "bMotionBlur", "Motion Blur", "False", DisplayKind::OnOffBool, "Mira mais nítida em giros rápidos"),
+            rule("/Script/FortniteGame.FortGameUserSettings", "bUseVSync", "V-Sync", "False", DisplayKind::OnOffBool, "Remove trava artificial e reduz input lag").with_default("False"),
+            rule("/Script/FortniteGame.FortGameUserSettings", "bMotionBlur", "Motion Blur", "False", DisplayKind::OnOffBool, "Mira mais nítida em giros rápidos").with_default("False"),
             rule("/Script/FortniteGame.FortGameUserSettings", "bShowGrass", "Grama", grass, DisplayKind::OnOffBool, "Aumenta FPS e melhora visibilidade de oponentes"),
             rule("ScalabilityGroups", "sg.ShadowQuality", "Sombras", shadow, DisplayKind::Tier03, "Desligar sombras gera o maior salto de FPS no Fortnite"),
             rule("ScalabilityGroups", "sg.EffectsQuality", "Efeitos", effects, DisplayKind::Tier03, "Evita engasgos em construções e explosões"),
@@ -1923,11 +1941,11 @@ fn build_spec(game: &Game, preset: Preset, hw: &HwProfile) -> Option<GameSpec> {
             },
             rules: vec![
                 rule(SEC, "RefreshRate", "Taxa de atualização", hz.to_string(), DisplayKind::Hz, "Alinha o jogo à taxa real do seu monitor"),
-                rule(SEC, "VSync", "V-Sync", "False", DisplayKind::OnOffBool, "Elimina atraso de resposta em tiroteios"),
-                rule(SEC, "bWeaponMotionBlur", "Desfoque da Arma", "False", DisplayKind::OnOffBool, "Mira mais nítida em giros rápidos"),
-                rule(SEC, "bDepthOfFieldADS", "Desfoque ao Mirar (ADS)", dof_ads, DisplayKind::OnOffBool, "Remove borramento ao redor da mira para localizar inimigos"),
-                rule(SEC, "VolumetricFogQuality", "Névoa Volumétrica", vol_fog, DisplayKind::DfTier05, "Um dos maiores ganhos de FPS e melhora a visibilidade à distância"),
-                rule(SEC, "GIQuality", "Iluminação Global", gi, DisplayKind::DfTier05, "Alto custo em GPU; reduzir melhora muito o FPS médio e 1% Low"),
+                rule(SEC, "VSync", "V-Sync", "False", DisplayKind::OnOffBool, "Elimina atraso de resposta em tiroteios").with_default("False"),
+                rule(SEC, "bWeaponMotionBlur", "Desfoque da Arma", "False", DisplayKind::OnOffBool, "Mira mais nítida em giros rápidos").with_default("False"),
+                rule(SEC, "bDepthOfFieldADS", "Desfoque ao Mirar (ADS)", dof_ads, DisplayKind::OnOffBool, "Remove borramento ao redor da mira para localizar inimigos").with_default("False"),
+                rule(SEC, "VolumetricFogQuality", "Névoa Volumétrica", vol_fog, DisplayKind::DfTier05, "Um dos maiores ganhos de FPS e melhora a visibilidade à distância").with_default("0"),
+                rule(SEC, "GIQuality", "Iluminação Global", gi, DisplayKind::DfTier05, "Alto custo em GPU; reduzir melhora muito o FPS médio e 1% Low").with_default("0"),
                 rule(SEC, "ShadowQuality", "Sombras", shadow, DisplayKind::DfTier05, "Reduz carga pesada em mapas amplos e combate intenso"),
                 rule(SEC, "ShadowMapResolution", "Mapa de Sombras", shadow_map, DisplayKind::DfTier05, "Economiza GPU e VRAM preservando a leitura do cenário"),
                 rule(SEC, "ReflectionQuality", "Reflexos", refl, DisplayKind::DfTier05, "Alivia GPU em superfícies molhadas e metálicas"),
@@ -1935,8 +1953,8 @@ fn build_spec(game: &Game, preset: Preset, hw: &HwProfile) -> Option<GameSpec> {
                 rule(SEC, "ParticleQuality", "Partículas", particles, DisplayKind::DfTier05, "Evita quedas bruscas de FPS em explosões e fumaça"),
                 rule(SEC, "PostProcessQuality", "Pós-processamento", pp, DisplayKind::DfTier05, "Imagem mais limpa e menor custo por quadro"),
                 rule(SEC, "ShadingQuality", "Sombreamento", shading, DisplayKind::DfTier05, "Equilibra fidelidade visual e estabilidade do frametime"),
-                rule(SEC, "ViewDistanceLevel", "Distância de Visão", view_dist, DisplayKind::DfTier05, "Mantém inimigos e cobertura visíveis à longa distância"),
-                rule(SEC, "TextureQuality", "Texturas", tex, DisplayKind::DfTier05, "Ajustado à VRAM disponível da sua placa"),
+                rule(SEC, "ViewDistanceLevel", "Distância de Visão", view_dist, DisplayKind::DfTier05, "Mantém inimigos e cobertura visíveis à longa distância").with_default("2"),
+                rule(SEC, "TextureQuality", "Texturas", tex, DisplayKind::DfTier05, "Ajustado à VRAM disponível da sua placa").with_default("3"),
             ],
         });
     }
@@ -2007,7 +2025,7 @@ fn build_spec(game: &Game, preset: Preset, hw: &HwProfile) -> Option<GameSpec> {
             }
         };
         let mut rules = vec![
-            rule("/Script/Engine.GameUserSettings", "bUseVSync", "V-Sync", "False", DisplayKind::OnOffBool, "Reduz latência e destrava a taxa de quadros"),
+            rule("/Script/Engine.GameUserSettings", "bUseVSync", "V-Sync", "False", DisplayKind::OnOffBool, "Reduz latência e destrava a taxa de quadros").with_default("False"),
             rule("ScalabilityGroups", "sg.ShadowQuality", "Sombras", sg_shadow, DisplayKind::Tier03, "Alto impacto no FPS em jogos Unreal Engine"),
             rule("ScalabilityGroups", "sg.EffectsQuality", "Efeitos", sg_effects, DisplayKind::Tier03, "Reduz quedas em explosões e partículas"),
             rule("ScalabilityGroups", "sg.FoliageQuality", "Folhagem", sg_foliage, DisplayKind::Tier03, "Estabiliza o 1% Low em ambientes externos"),
@@ -2362,18 +2380,30 @@ pub fn take_pending_after_label(game_id: &str) -> Option<String> {
     Some(lbl)
 }
 
-pub fn list_optimized_game_ids() -> Vec<String> {
+pub fn list_optimized_profiles() -> BTreeMap<String, OptimizedGameProfile> {
     let root = store::dir("game_backups");
     let Ok(rd) = fs::read_dir(root) else {
-        return Vec::new();
+        return BTreeMap::new();
     };
-    rd.flatten()
-        .filter_map(|e| {
-            let meta_path = e.path().join("backup.json");
-            let meta: GameBackupMeta = serde_json::from_str(&fs::read_to_string(meta_path).ok()?).ok()?;
-            Some(meta.game_id)
-        })
-        .collect()
+    let mut map = BTreeMap::new();
+    for e in rd.flatten() {
+        let meta_path = e.path().join("backup.json");
+        let Ok(raw) = fs::read_to_string(meta_path) else { continue };
+        let Ok(meta) = serde_json::from_str::<GameBackupMeta>(&raw) else { continue };
+        map.insert(
+            meta.game_id.clone(),
+            OptimizedGameProfile {
+                game_id: meta.game_id,
+                preset: Preset::parse(&meta.applied_preset).as_str().into(),
+                applied_at: meta.applied_at,
+            },
+        );
+    }
+    map
+}
+
+pub fn list_optimized_game_ids() -> Vec<String> {
+    list_optimized_profiles().into_keys().collect()
 }
 
 fn is_game_running(game: &Game) -> bool {
@@ -2492,11 +2522,14 @@ fn evaluate_spec(game: &Game, spec: &GameSpec, preset: Preset, hw: &HwProfile, s
                 },
             }
         };
-        let changed = !values_equal(cur_raw.as_deref(), &r.target_raw);
+        let effective_cur = cur_raw
+            .as_deref()
+            .or_else(|| if config_found { r.implicit_default } else { None });
+        let changed = !values_equal(effective_cur, &r.target_raw);
         changes.push(SettingDiff {
             key: r.key.to_string(),
             label: r.label.to_string(),
-            current: format_raw(cur_raw.as_deref(), r.display_kind),
+            current: format_raw(effective_cur, r.display_kind),
             target: r.target_display.clone(),
             reason: r.reason.to_string(),
             changed,
@@ -3010,6 +3043,53 @@ mod tests {
         assert_eq!(read_ini_key(&patched, "/Script/GPGlobalDefines.ClientVideoSettingHD", "bWeaponMotionBlur").as_deref(), Some("False"));
         assert_eq!(read_ini_key(&patched, "FirstLaunchSetting", "Configurated").as_deref(), Some("True"));
 
+        // Simula o Delta Force (Unreal Engine SaveConfig) omitindo chaves iguais ao CDO padrão após aplicar Máximo FPS
+        let after_game_save = "[/Script/GPGlobalDefines.ClientVideoSettingHD]\r\nReflectionQuality=0\r\nAmbientOcclusionQuality=0\r\nParticleQuality=0\r\nShadingQuality=1\r\nShadowQuality=0\r\nShadowMapResolution=1\r\nPostProcessQuality=0\r\nRefreshRate=200\r\n\r\n[FirstLaunchSetting]\r\nConfigurated=True\r\n";
+        fs::write(&ini_path, after_game_save).unwrap();
+        let fps_spec = build_spec(&df, Preset::Fps, &hw).unwrap();
+        let fps_plan = evaluate_spec(&df, &fps_spec, Preset::Fps, &hw, &[]);
+        assert_eq!(
+            fps_plan.pending_changes, 0,
+            "Perfil Máximo FPS deve continuar 0 pendências mesmo após UE omitir chaves CDO padrão"
+        );
+        let rec_plan_after = evaluate_spec(&df, &spec, Preset::Recommended, &hw, &[]);
+        assert!(
+            rec_plan_after.pending_changes >= 10,
+            "Trocar de Máximo FPS para Recomendado deve continuar detectando pendências reais"
+        );
+
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn list_optimized_profiles_matches_saved_backups_and_ids() {
+        let profiles = list_optimized_profiles();
+        let ids = list_optimized_game_ids();
+        assert_eq!(profiles.len(), ids.len());
+        for (gid, p) in &profiles {
+            assert_eq!(gid, &p.game_id);
+            assert!(
+                matches!(p.preset.as_str(), "quality" | "recommended" | "fps"),
+                "preset normalizado inválido: {}",
+                p.preset
+            );
+        }
+        let games = crate::games::detect_all();
+        let sessions = store::load_sessions();
+        for (gid, p) in &profiles {
+            if let Some(g) = games.iter().find(|g| &g.id == gid) {
+                let gs: Vec<Session> = sessions.iter().filter(|s| s.game_id == g.id).cloned().collect();
+                let plan = get_plan(g, &p.preset, &gs);
+                assert!(plan.has_backup);
+                assert_eq!(plan.applied_preset.as_deref(), Some(p.preset.as_str()));
+                println!(
+                    "[SAVED] {} ({}) -> {}/{} ajustes pendentes",
+                    g.name,
+                    p.preset,
+                    plan.pending_changes,
+                    plan.changes.len()
+                );
+            }
+        }
     }
 }

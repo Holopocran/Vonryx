@@ -389,6 +389,12 @@ export type RefreshMetadataResult = {
   missing: number;
   games: Game[];
 };
+export type OptimizedGameProfile = {
+  game_id: string;
+  preset: string;
+  applied_at: string;
+};
+
 export type Config = {
   auto_monitor: boolean;
   user_name: string;
@@ -425,6 +431,7 @@ export const api = {
   revertTweak: (id: string) => invoke<TweakOutcome>("revert_tweak", { id }),
   revertAllTweaks: () => invoke<TweakOutcome>("revert_all_tweaks"),
   listOptimizedGames: () => invoke<string[]>("list_optimized_games"),
+  listOptimizedProfiles: () => invoke<Record<string, OptimizedGameProfile>>("list_optimized_profiles"),
   getGameOptimization: (gameId: string, preset: string) =>
     invoke<GameOptimizationPlan>("get_game_optimization", { gameId, preset }),
   applyGameOptimization: (gameId: string, preset: string) =>

@@ -117,6 +117,11 @@ fn list_optimized_games() -> Vec<String> {
 }
 
 #[tauri::command]
+fn list_optimized_profiles() -> std::collections::BTreeMap<String, game_optimizer::OptimizedGameProfile> {
+    game_optimizer::list_optimized_profiles()
+}
+
+#[tauri::command]
 async fn get_game_optimization(
     state: State<'_, AppState>,
     game_id: String,
@@ -969,6 +974,7 @@ pub fn run() {
             revert_tweak,
             revert_all_tweaks,
             list_optimized_games,
+            list_optimized_profiles,
             get_game_optimization,
             apply_game_optimization,
             revert_game_optimization,
