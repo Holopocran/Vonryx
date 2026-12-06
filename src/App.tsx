@@ -2238,31 +2238,6 @@ function GameDetail({ game, setGames, sessions, diag, theme, cap, setCap, notify
         </div>
       ) : (
         <>
-          {compare && (
-            <div className="compare-bar stagger" style={stagger(1)}>
-              <span className="mut sm">
-                Comparando <b>{compare.label || "1ª sessão"}</b> → <b className="c-cyan">{active.label || "Sessão selecionada"}</b>
-              </span>
-              <div className="row" style={{ gap: 8 }}>
-                {dAvg !== null && (
-                  <span className={`delta-pill ${dAvg < 0 ? "neg" : ""}`}>
-                    {gpuOnly ? "Uso de GPU" : "FPS médio"} {dAvg >= 0 ? "+" : ""}{fmt(dAvg, 1)}%
-                  </span>
-                )}
-                {dLow1 !== null && (
-                  <span className={`delta-pill ${dLow1 < 0 ? "neg" : ""}`}>
-                    1% Low {dLow1 >= 0 ? "+" : ""}{fmt(dLow1, 1)}%
-                  </span>
-                )}
-                {dCpu !== null && (
-                  <span className={`delta-pill ${dCpu > 0 ? "neg" : ""}`}>
-                    Uso de CPU {dCpu >= 0 ? "+" : ""}{fmt(dCpu, 1)}%
-                  </span>
-                )}
-              </div>
-            </div>
-          )}
-
           {gpuOnly ? (
             <div className="grid gdetail-kpis">
               <div className="card gkpi stagger" style={stagger(1)}>
