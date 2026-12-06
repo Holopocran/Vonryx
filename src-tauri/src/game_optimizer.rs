@@ -223,6 +223,7 @@ enum DisplayKind {
     OnOffText,
     Tier04,
     Tier05,
+    DfTier05,
     Tier03,
     FloatPct,
     GtaUpscaler,
@@ -292,6 +293,15 @@ fn format_raw(raw: Option<&str>, kind: DisplayKind) -> String {
             "3" => "Alto".into(),
             "4" => "Muito Alto".into(),
             "5" => "Ultra".into(),
+            _ => v.to_string(),
+        },
+        DisplayKind::DfTier05 => match v {
+            "0" => "Baixo".into(),
+            "1" => "Médio".into(),
+            "2" => "Alto".into(),
+            "3" => "Ultra".into(),
+            "4" => "Extremo".into(),
+            "5" => "Máximo".into(),
             _ => v.to_string(),
         },
         DisplayKind::FloatPct => v
@@ -1686,7 +1696,68 @@ fn build_spec(game: &Game, preset: Preset, hw: &HwProfile) -> Option<GameSpec> {
         });
     }
 
-    // 22. Fallback genérico para qualquer jogo Unreal Engine (GameUserSettings.ini)
+    // 22. Delta Force (UserSystemSettingHD.ini dentro da pasta de instalação)
+    if n.contains("delta force") {
+        let p = find_delta_force_config(game, &local);
+        let low_gpu = hw.is_integrated_or_low_end();
+        let (shadow, shadow_map, vol_fog, gi, refl, ao, particles, pp, shading, view_dist, tex, dof_ads) = if low_gpu {
+            match preset {
+                Preset::Quality => ("1", "1", "1", "1", "1", "1", "1", "1", "1", "2", "2", "False"),
+                _ => ("0", "0", "0", "0", "0", "0", "0", "0", "0", "1", "1", "False"),
+            }
+        } else {
+            match preset {
+                Preset::Fps => (
+                    "0", "1", "0", "0", "0", "0", "0", "0", "1", "2",
+                    if hw.high_vram() { "3" } else { "2" },
+                    "False",
+                ),
+                Preset::Quality => (
+                    "3", "3", "2", "3", "3", "3", "3", "3", "4", "4",
+                    if hw.high_vram() { "5" } else { "4" },
+                    "True",
+                ),
+                Preset::Recommended => (
+                    "1", "2", "1", "1", "1", "1", "1", "1", "2", "3",
+                    if hw.high_vram() { "4" } else { "3" },
+                    "False",
+                ),
+            }
+        };
+        const SEC: &str = "/Script/GPGlobalDefines.ClientVideoSettingHD";
+        return Some(GameSpec {
+            primary_path: p,
+            secondary_path: None,
+            format: TargetFormat::IniSection,
+            summary: if low_gpu {
+                "Preset Delta Force para GPU integrada: reduz Névoa Volumétrica, Iluminação Global, Sombras e Partículas para manter fluidez em combate.".into()
+            } else {
+                format!(
+                    "Preset Delta Force para {} ({} Hz): alinha a taxa de atualização, desliga V-Sync e Motion Blur da arma e equilibra Névoa Volumétrica, Iluminação Global e Sombras para mais FPS e clareza competitiva.",
+                    hw.gpu_name, hz
+                )
+            },
+            rules: vec![
+                rule(SEC, "RefreshRate", "Taxa de atualização", hz.to_string(), DisplayKind::Hz, "Alinha o jogo à taxa real do seu monitor"),
+                rule(SEC, "VSync", "V-Sync", "False", DisplayKind::OnOffBool, "Elimina atraso de resposta em tiroteios"),
+                rule(SEC, "bWeaponMotionBlur", "Desfoque da Arma", "False", DisplayKind::OnOffBool, "Mira mais nítida em giros rápidos"),
+                rule(SEC, "bDepthOfFieldADS", "Desfoque ao Mirar (ADS)", dof_ads, DisplayKind::OnOffBool, "Remove borramento ao redor da mira para localizar inimigos"),
+                rule(SEC, "VolumetricFogQuality", "Névoa Volumétrica", vol_fog, DisplayKind::DfTier05, "Um dos maiores ganhos de FPS e melhora a visibilidade à distância"),
+                rule(SEC, "GIQuality", "Iluminação Global", gi, DisplayKind::DfTier05, "Alto custo em GPU; reduzir melhora muito o FPS médio e 1% Low"),
+                rule(SEC, "ShadowQuality", "Sombras", shadow, DisplayKind::DfTier05, "Reduz carga pesada em mapas amplos e combate intenso"),
+                rule(SEC, "ShadowMapResolution", "Mapa de Sombras", shadow_map, DisplayKind::DfTier05, "Economiza GPU e VRAM preservando a leitura do cenário"),
+                rule(SEC, "ReflectionQuality", "Reflexos", refl, DisplayKind::DfTier05, "Alivia GPU em superfícies molhadas e metálicas"),
+                rule(SEC, "AmbientOcclusionQuality", "Oclusão de Ambiente", ao, DisplayKind::DfTier05, "Economiza GPU com pouca diferença visual em movimento"),
+                rule(SEC, "ParticleQuality", "Partículas", particles, DisplayKind::DfTier05, "Evita quedas bruscas de FPS em explosões e fumaça"),
+                rule(SEC, "PostProcessQuality", "Pós-processamento", pp, DisplayKind::DfTier05, "Imagem mais limpa e menor custo por quadro"),
+                rule(SEC, "ShadingQuality", "Sombreamento", shading, DisplayKind::DfTier05, "Equilibra fidelidade visual e estabilidade do frametime"),
+                rule(SEC, "ViewDistanceLevel", "Distância de Visão", view_dist, DisplayKind::DfTier05, "Mantém inimigos e cobertura visíveis à longa distância"),
+                rule(SEC, "TextureQuality", "Texturas", tex, DisplayKind::DfTier05, "Ajustado à VRAM disponível da sua placa"),
+            ],
+        });
+    }
+
+    // 23. Fallback genérico para qualquer jogo Unreal Engine (GameUserSettings.ini)
     if let Some(ue_ini) = find_unreal_config(game, &local) {
         let low_gpu = hw.is_integrated_or_low_end();
         let (sg_shadow, sg_effects, sg_foliage, sg_pp) = if low_gpu {
@@ -1730,25 +1801,129 @@ fn build_spec(game: &Game, preset: Preset, hw: &HwProfile) -> Option<GameSpec> {
     None
 }
 
+fn find_delta_force_config(game: &Game, local: &Path) -> Option<PathBuf> {
+    let mut cands: Vec<PathBuf> = Vec::new();
+    let rel_main = PathBuf::from("Game")
+        .join("DeltaForce")
+        .join("Saved")
+        .join("Config")
+        .join("WindowsClient")
+        .join("UserSystemSettingHD.ini");
+    let rel_sub = PathBuf::from("DeltaForce")
+        .join("Saved")
+        .join("Config")
+        .join("WindowsClient")
+        .join("UserSystemSettingHD.ini");
+    let rel_saved = PathBuf::from("Saved")
+        .join("Config")
+        .join("WindowsClient")
+        .join("UserSystemSettingHD.ini");
+    let rel_bhd = PathBuf::from("DLC")
+        .join("BlackHawkDown")
+        .join("BHD")
+        .join("Saved")
+        .join("Config")
+        .join("WindowsClient")
+        .join("UserSystemSettingHD.ini");
+
+    let mut primary_expected: Option<PathBuf> = None;
+    if !game.install_dir.trim().is_empty() {
+        let root = PathBuf::from(game.install_dir.trim());
+        primary_expected = Some(root.join(&rel_main));
+        cands.push(root.join(&rel_main));
+        cands.push(root.join(&rel_sub));
+        cands.push(root.join(&rel_saved));
+        cands.push(root.join(&rel_bhd));
+    }
+    if let Some(exe) = &game.exe_path {
+        let mut cur = PathBuf::from(exe);
+        for _ in 0..5 {
+            if let Some(parent) = cur.parent() {
+                cands.push(parent.join(&rel_main));
+                cands.push(parent.join(&rel_sub));
+                cands.push(parent.join(&rel_saved));
+                cur = parent.to_path_buf();
+            } else {
+                break;
+            }
+        }
+    }
+    cands.push(local.join(&rel_sub));
+    cands.push(
+        local
+            .join("Delta Force")
+            .join("Saved")
+            .join("Config")
+            .join("WindowsClient")
+            .join("UserSystemSettingHD.ini"),
+    );
+    for steam_base in [
+        r"C:\Program Files (x86)\Steam\steamapps\common\Delta Force",
+        r"C:\Program Files\Steam\steamapps\common\Delta Force",
+    ] {
+        cands.push(PathBuf::from(steam_base).join(&rel_main));
+    }
+
+    first_existing(&cands).or(primary_expected)
+}
+
 fn find_unreal_config(game: &Game, local: &Path) -> Option<PathBuf> {
     let clean: String = game.name.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
-    if clean.len() < 3 {
-        return None;
-    }
-    let clean_low = clean.to_lowercase();
-    let rd = fs::read_dir(local).ok()?;
-    for entry in rd.flatten() {
-        let dir_name = entry.file_name().to_string_lossy().to_string();
-        let dir_clean: String = dir_name.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
-        if dir_clean.len() < 3 {
-            continue;
+    if clean.len() >= 3 {
+        let clean_low = clean.to_lowercase();
+        if let Ok(rd) = fs::read_dir(local) {
+            for entry in rd.flatten() {
+                let dir_name = entry.file_name().to_string_lossy().to_string();
+                let dir_clean: String = dir_name.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+                if dir_clean.len() < 3 {
+                    continue;
+                }
+                let d_low = dir_clean.to_lowercase();
+                if d_low == clean_low || (d_low.len() >= 5 && clean_low.contains(&d_low)) {
+                    for sub in ["WindowsClient", "Windows", "WindowsNoEditor"] {
+                        let cand = entry.path().join("Saved").join("Config").join(sub).join("GameUserSettings.ini");
+                        if cand.exists() {
+                            return Some(cand);
+                        }
+                    }
+                }
+            }
         }
-        let d_low = dir_clean.to_lowercase();
-        if d_low == clean_low || (d_low.len() >= 5 && clean_low.contains(&d_low)) {
+    }
+    // Alguns jogos Unreal armazenam Saved\Config dentro da própria pasta de instalação
+    if !game.install_dir.trim().is_empty() {
+        let root = PathBuf::from(game.install_dir.trim());
+        let check_dir = |base: &Path| -> Option<PathBuf> {
             for sub in ["WindowsClient", "Windows", "WindowsNoEditor"] {
-                let cand = entry.path().join("Saved").join("Config").join(sub).join("GameUserSettings.ini");
+                let cand = base.join("Saved").join("Config").join(sub).join("GameUserSettings.ini");
                 if cand.exists() {
                     return Some(cand);
+                }
+            }
+            None
+        };
+        if let Some(found) = check_dir(&root) {
+            return Some(found);
+        }
+        if let Ok(rd) = fs::read_dir(&root) {
+            for e in rd.flatten() {
+                let p = e.path();
+                if !p.is_dir() {
+                    continue;
+                }
+                if let Some(found) = check_dir(&p) {
+                    return Some(found);
+                }
+                if e.file_name().to_string_lossy().eq_ignore_ascii_case("game") {
+                    if let Ok(rd2) = fs::read_dir(&p) {
+                        for e2 in rd2.flatten() {
+                            if e2.path().is_dir() {
+                                if let Some(found) = check_dir(&e2.path()) {
+                                    return Some(found);
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -2318,5 +2493,57 @@ mod tests {
         let cp3 = patch_cyberpunk_json(&cp2, "CrowdDensity", "Medium");
         assert_eq!(read_cyberpunk_json(&cp3, "VSync").as_deref(), Some("false"));
         assert_eq!(read_cyberpunk_json(&cp3, "CrowdDensity").as_deref(), Some("Medium"));
+    }
+
+    #[test]
+    fn delta_force_profile_reads_and_patches_user_system_setting_hd() {
+        let tmp = std::env::temp_dir().join(format!("vonryx_df_test_{}", std::process::id()));
+        let cfg_dir = tmp.join("Game").join("DeltaForce").join("Saved").join("Config").join("WindowsClient");
+        fs::create_dir_all(&cfg_dir).unwrap();
+        let ini_path = cfg_dir.join("UserSystemSettingHD.ini");
+        let sample = "[/Script/GPGlobalDefines.ClientVideoSettingHD]\r\nShadowQuality=5\r\nVolumetricFogQuality=5\r\nGIQuality=5\r\nbWeaponMotionBlur=True\r\nbDepthOfFieldADS=True\r\nRefreshRate=75\r\n\r\n[FirstLaunchSetting]\r\nConfigurated=True\r\n";
+        fs::write(&ini_path, sample).unwrap();
+
+        let hw = HwProfile {
+            vendor: "AMD".into(),
+            gpu_name: "AMD Radeon RX 9070 XT".into(),
+            vram_gb: 16.0,
+            threads: 16,
+            refresh_hz: 200,
+        };
+        let df = Game {
+            id: "steam:2507950".into(),
+            name: "Delta Force".into(),
+            launcher: "Steam".into(),
+            install_dir: tmp.to_string_lossy().to_string(),
+            cover_url: None,
+            hero_url: None,
+            exe_path: None,
+            custom: false,
+            genres: Vec::new(),
+            developer: None,
+            release_year: None,
+        };
+
+        let spec = build_spec(&df, Preset::Recommended, &hw).unwrap();
+        assert_eq!(spec.primary_path.as_deref(), Some(ini_path.as_path()));
+        let plan = evaluate_spec(&df, &spec, Preset::Recommended, &hw, &[]);
+        assert!(plan.supported && plan.config_found);
+        assert!(plan.pending_changes >= 6);
+        let fog = plan.changes.iter().find(|c| c.key == "VolumetricFogQuality").unwrap();
+        assert_eq!(fog.current, "Máximo");
+        assert_eq!(fog.target, "Médio");
+
+        let mut patched = sample.to_string();
+        for r in &spec.rules {
+            patched = patch_ini_key(&patched, r.section, r.key, &r.target_raw);
+        }
+        assert_eq!(read_ini_key(&patched, "/Script/GPGlobalDefines.ClientVideoSettingHD", "RefreshRate").as_deref(), Some("200"));
+        assert_eq!(read_ini_key(&patched, "/Script/GPGlobalDefines.ClientVideoSettingHD", "VSync").as_deref(), Some("False"));
+        assert_eq!(read_ini_key(&patched, "/Script/GPGlobalDefines.ClientVideoSettingHD", "VolumetricFogQuality").as_deref(), Some("1"));
+        assert_eq!(read_ini_key(&patched, "/Script/GPGlobalDefines.ClientVideoSettingHD", "bWeaponMotionBlur").as_deref(), Some("False"));
+        assert_eq!(read_ini_key(&patched, "FirstLaunchSetting", "Configurated").as_deref(), Some("True"));
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

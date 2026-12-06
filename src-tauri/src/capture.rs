@@ -1274,7 +1274,16 @@ fn find_running(sys: &System, games: &[Game]) -> Option<(Game, String, u32, u64)
         let Some(exe) = p.exe() else { continue };
         let exe_low = exe.to_string_lossy().to_lowercase();
         let name = p.name().to_string_lossy().to_lowercase();
-        let skip_helper = name.contains("crash") || name.contains("launcher") || name.contains("helper") || name.contains("updater");
+        let skip_helper = name.contains("crash")
+            || name.contains("launcher")
+            || name.contains("helper")
+            || name.contains("updater")
+            || name.ends_with("_be.exe")
+            || name == "beservice.exe"
+            || matches!(
+                name.as_str(),
+                "playgtav.exe" | "playrdr2.exe" | "playmaxpayne3.exe" | "playlanoire.exe" | "playbully.exe"
+            );
         for g in games {
             let matched = if let Some(target_exe) = &g.exe_path {
                 exe_low == target_exe.to_lowercase()

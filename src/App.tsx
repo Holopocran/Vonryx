@@ -2439,13 +2439,6 @@ function GameDetail({ game, setGames, sessions, diag, theme, cap, setCap, notify
                     </div>
                   </div>
                   <div className="row" onClick={(e) => e.stopPropagation()}>
-                    <input
-                      className="label"
-                      aria-label="Rótulo da sessão"
-                      title="Rótulo da sessão"
-                      defaultValue={s.label}
-                      onBlur={(e) => e.target.value !== s.label && api.labelSession(s.id, e.target.value).then(refreshSessions)}
-                    />
                     <button
                       className="btn ghost icon-btn"
                       title="Apagar sessão"
@@ -2502,7 +2495,7 @@ function Sessoes({ sessions, refresh }: { sessions: Session[]; refresh: () => vo
           <h1>{sessions.length ? "Resultados medidos" : "Nenhuma sessão ainda"}</h1>
           <p className="page-sub">
             {sessions.length
-              ? "Adicione rótulos (ex.: Antes / Depois) para comparar evoluções na sua página."
+              ? "Acompanhe o histórico de sessões medidas e compare a evolução do desempenho nos seus jogos."
               : "Abra um jogo com o VONRYX rodando e jogue alguns minutos. Os resultados aparecem aqui."}
           </p>
         </div>
@@ -2517,16 +2510,10 @@ function Sessoes({ sessions, refresh }: { sessions: Session[]; refresh: () => vo
               <div className="row between">
                 <div>
                   <b className="sess-name">{s.game_name}</b>
+                  {s.label && <span className="mut sm"> · {s.label}</span>}
                   <span className="mut sm"> · {new Date(s.started_at).toLocaleString("pt-BR")} · {fmt(s.metrics.duration_s / 60, 1)} min</span>
                 </div>
                 <div className="row">
-                  <input
-                    className="label"
-                    aria-label="Rótulo da sessão"
-                    title="Rótulo da sessão"
-                    defaultValue={s.label}
-                    onBlur={(e) => e.target.value !== s.label && api.labelSession(s.id, e.target.value).then(refresh)}
-                  />
                   <button className="btn ghost icon-btn" title="Apagar sessão" onClick={() => confirm("Apagar esta sessão?") && api.deleteSession(s.id).then(refresh)}>✕</button>
                 </div>
               </div>

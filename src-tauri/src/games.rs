@@ -418,6 +418,7 @@ fn uninstall_registry() -> Vec<Game> {
 pub enum LaunchTarget {
     Url(String),
     Exe(PathBuf),
+    ExeWithArgs(PathBuf, Vec<String>),
 }
 
 const EXE_SKIP_SUBSTRS: &[&str] = &[
@@ -521,6 +522,57 @@ fn collect_exes(dir: &Path, depth: u8, out: &mut Vec<(PathBuf, u8)>) {
     }
 }
 
+fn find_rockstar_redirector(install_dir: &str) -> Option<PathBuf> {
+    let root = Path::new(install_dir);
+    let entries = fs::read_dir(root).ok()?;
+    for e in entries.flatten() {
+        let p = e.path();
+        if !p.is_file() {
+            continue;
+        }
+        if !p.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) {
+            continue;
+        }
+        let stem = p
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        if stem.starts_with("play") && !EXE_SKIP_SUBSTRS.iter().any(|s| stem.contains(s)) {
+            return Some(p);
+        }
+    }
+    None
+}
+
+fn rockstar_launcher_exe() -> Option<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for root in [
+        "SOFTWARE\\WOW6432Node\\Rockstar Games\\Launcher",
+        "SOFTWARE\\Rockstar Games\\Launcher",
+    ] {
+        if let Ok(k) = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(root) {
+            if let Ok(dir) = k.get_value::<String, _>("InstallFolder") {
+                let d = dir.trim().trim_matches('"');
+                if !d.is_empty() {
+                    dirs.push(PathBuf::from(d));
+                }
+            }
+        }
+    }
+    dirs.push(PathBuf::from(r"C:\Program Files\Rockstar Games\Launcher"));
+    dirs.push(PathBuf::from(r"C:\Program Files (x86)\Rockstar Games\Launcher"));
+
+    for d in dirs {
+        for exe in ["LauncherPatcher.exe", "Launcher.exe"] {
+            let cand = d.join(exe);
+            if cand.is_file() {
+                return Some(cand);
+            }
+        }
+    }
+    None
+}
+
 fn find_best_exe(install_dir: &str, game_name: &str, prefer_launcher: bool) -> Option<PathBuf> {
     let root = Path::new(install_dir);
     if !root.is_dir() {
@@ -545,7 +597,7 @@ fn find_best_exe(install_dir: &str, game_name: &str, prefer_launcher: bool) -> O
             .file_stem()
             .map(|s| s.to_string_lossy().to_lowercase())
             .unwrap_or_default();
-        if EXE_SKIP_SUBSTRS.iter().any(|s| stem.contains(s)) {
+        if EXE_SKIP_SUBSTRS.iter().any(|s| stem.contains(s)) || stem.ends_with("_be") {
             continue;
         }
         if !prefer_launcher && stem.contains("launcher") && !stem.starts_with("play") {
@@ -559,8 +611,8 @@ fn find_best_exe(install_dir: &str, game_name: &str, prefer_launcher: bool) -> O
         } else if depth == 1 {
             score += 15;
         }
-        if prefer_launcher && stem.contains("launcher") {
-            score += 120;
+        if prefer_launcher && (stem.contains("launcher") || stem.starts_with("play")) {
+            score += 160;
         }
         if stem.starts_with("play") || stem.ends_with("shipping") {
             score += 45;
@@ -601,6 +653,25 @@ pub fn resolve_launch_target(game: &Game) -> Result<LaunchTarget, String> {
     if let Some(ubi_id) = game.id.strip_prefix("ubisoft:") {
         if !ubi_id.is_empty() {
             return Ok(LaunchTarget::Url(format!("uplay://launch/{ubi_id}/0")));
+        }
+    }
+    let is_rockstar = game.id.starts_with("rockstar:")
+        || game.launcher.eq_ignore_ascii_case("Rockstar")
+        || (!game.install_dir.is_empty() && Path::new(&game.install_dir).join("title.rgl").is_file());
+    if is_rockstar {
+        // Jogos Rockstar (GTA V / Enhanced, RDR2, etc.) exigem abertura pelo Rockstar Games Launcher
+        // para não disparar ERR_NO_LAUNCHER: usa o redirecionador oficial Play*.exe (ex.: PlayGTAV.exe)
+        // ou invoca LauncherPatcher.exe / Launcher.exe com -launchTitleInFolder.
+        if let Some(redirector) = find_rockstar_redirector(&game.install_dir) {
+            return Ok(LaunchTarget::Exe(redirector));
+        }
+        if !game.install_dir.is_empty() {
+            if let Some(launcher) = rockstar_launcher_exe() {
+                return Ok(LaunchTarget::ExeWithArgs(
+                    launcher,
+                    vec!["-launchTitleInFolder".into(), game.install_dir.clone()],
+                ));
+            }
         }
     }
     if let Some(gog_id) = game.id.strip_prefix("gog:") {
@@ -720,8 +791,25 @@ mod tests {
             launcher: "Manual".into(),
             exe_path: Some(exe.to_string_lossy().into()),
             custom: true,
-            ..steam
+            ..steam.clone()
         };
         assert_eq!(resolve_launch_target(&manual).unwrap(), LaunchTarget::Exe(exe));
+
+        // Rockstar (GTA V Enhanced): deve priorizar PlayGTAV.exe em vez de GTA5_Enhanced.exe (evita ERR_NO_LAUNCHER)
+        let tmp = std::env::temp_dir().join(format!("vonryx_rgl_test_{}", std::process::id()));
+        let _ = fs::create_dir_all(&tmp);
+        let big_exe = tmp.join("GTA5_Enhanced.exe");
+        let play_exe = tmp.join("PlayGTAV.exe");
+        fs::write(&big_exe, vec![0u8; 2 * 1024 * 1024]).unwrap();
+        fs::write(&play_exe, b"stub").unwrap();
+        let gtav = Game {
+            id: "rockstar:GTAV Enhanced".into(),
+            name: "Grand Theft Auto V Enhanced".into(),
+            launcher: "Rockstar".into(),
+            install_dir: tmp.to_string_lossy().to_string(),
+            ..steam
+        };
+        assert_eq!(resolve_launch_target(&gtav).unwrap(), LaunchTarget::Exe(play_exe));
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

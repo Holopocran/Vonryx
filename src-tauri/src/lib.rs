@@ -639,6 +639,21 @@ async fn launch_game(
                     }
                 }
             }
+            games::LaunchTarget::ExeWithArgs(exe, args) => {
+                let mut cmd = Command::new(&exe);
+                cmd.args(&args);
+                if let Some(dir) = exe.parent() {
+                    cmd.current_dir(dir);
+                }
+                if let Err(err) = cmd.spawn() {
+                    if err.raw_os_error() == Some(740) {
+                        win_elevate::run_elevated(&exe, &args, false)
+                            .map_err(|e| format!("Não foi possível abrir {}: {e}", game.name))?;
+                    } else {
+                        return Err(format!("Não foi possível abrir {}: {err}", game.name));
+                    }
+                }
+            }
         }
         capture::note_launched(&cap, &game.id, measure);
         Ok(LaunchOutcome {
