@@ -98,6 +98,8 @@ pub struct MetadataSourcesConfig {
     #[serde(default = "default_true")]
     pub gog: bool,
     #[serde(default = "default_true")]
+    pub launchbox: bool,
+    #[serde(default = "default_true")]
     pub cheapshark: bool,
     #[serde(default)]
     pub steamgriddb_key: String,
@@ -111,6 +113,7 @@ impl Default for MetadataSourcesConfig {
             steam: true,
             xbox: true,
             gog: true,
+            launchbox: true,
             cheapshark: true,
             steamgriddb_key: String::new(),
             rawg_key: String::new(),

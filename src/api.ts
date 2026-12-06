@@ -359,6 +359,7 @@ export type MetadataSourcesConfig = {
   steam: boolean;
   xbox: boolean;
   gog: boolean;
+  launchbox: boolean;
   cheapshark: boolean;
   steamgriddb_key: string;
   rawg_key: string;

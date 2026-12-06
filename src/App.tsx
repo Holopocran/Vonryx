@@ -134,6 +134,7 @@ const DEFAULT_METADATA_SOURCES: MetadataSourcesConfig = {
   steam: true,
   xbox: true,
   gog: true,
+  launchbox: true,
   cheapshark: true,
   steamgriddb_key: "",
   rawg_key: "",
@@ -1406,16 +1407,6 @@ function Jogos({ games, setGames, sessions, optimizedGames, cap, animations, not
     }
   };
 
-  const removeCustom = async (g: Game) => {
-    if (!confirm(`Remover "${g.name}" da lista?`)) return;
-    try {
-      setGames(await api.removeCustomGame(g.id));
-      notify(`${g.name} removido`);
-    } catch (e) {
-      notify(String(e), true);
-    }
-  };
-
   const itemStyle = (g: Game, idx: number): CSSProperties => ({
     ...(morphed ? {} : stagger(idx)),
     ...(animations && idx < 24 ? ({ viewTransitionName: vtId(g.id) } as CSSProperties) : {}),
@@ -1478,16 +1469,13 @@ function Jogos({ games, setGames, sessions, optimizedGames, cap, animations, not
                 style={itemStyle(g, idx)}
                 onClick={() => onOpen(g.id)}
               >
-                <div className={`cover ${g.cover_url ? "" : "fallback"}`} style={g.cover_url ? { backgroundImage: `url(${g.cover_url})` } : undefined}>
+                <div className={`cover ${g.cover_url ? "" : "fallback"}`} style={g.cover_url ? { backgroundImage: cssBgUrl(g.cover_url) } : undefined}>
                   <span className="cover-badge">{g.launcher}</span>
                   {optSet.has(g.id) && <span className="cover-opt">⚡ Otimizado</span>}
                   {pillText ? (
                     <span className="cover-fps">{pillText}</span>
                   ) : (
-                    g.release_year && !g.custom && <span className="cover-year">{g.release_year}</span>
-                  )}
-                  {g.custom && (
-                    <button className="cover-del" title="Remover jogo manual" onClick={(e) => { e.stopPropagation(); removeCustom(g); }}>✕</button>
+                    g.release_year && <span className="cover-year">{g.release_year}</span>
                   )}
                   {!g.cover_url && <span className="cover-title">{g.name}</span>}
                 </div>
@@ -1527,7 +1515,7 @@ function Jogos({ games, setGames, sessions, optimizedGames, cap, animations, not
                 style={itemStyle(g, idx)}
                 onClick={() => onOpen(g.id)}
               >
-                <div className={`thumb ${g.cover_url ? "" : "fallback"}`} style={g.cover_url ? { backgroundImage: `url(${g.cover_url})` } : undefined}>
+                <div className={`thumb ${g.cover_url ? "" : "fallback"}`} style={g.cover_url ? { backgroundImage: cssBgUrl(g.cover_url) } : undefined}>
                   {!g.cover_url && <span>{g.name.slice(0, 2).toUpperCase()}</span>}
                 </div>
                 <div className="grow">
@@ -1551,12 +1539,9 @@ function Jogos({ games, setGames, sessions, optimizedGames, cap, animations, not
                     <span className="grow-sess">Sem medições</span>
                   )}
                 </div>
-                {(live || g.custom) && (
+                {live && (
                   <div className="row">
-                    {live && <span className="tag auto">● Gravando</span>}
-                    {g.custom && (
-                      <button className="btn ghost icon-btn" title="Remover jogo manual" onClick={(e) => { e.stopPropagation(); removeCustom(g); }}>✕</button>
-                    )}
+                    <span className="tag auto">● Gravando</span>
                   </div>
                 )}
               </div>
@@ -1567,8 +1552,13 @@ function Jogos({ games, setGames, sessions, optimizedGames, cap, animations, not
 
       {adding &&
         createPortal(
-          <div className="modal-bg" onClick={() => !saveBusy && !picking && setAdding(false)}>
-            <div className="card modal" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal-bg"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget && !saveBusy && !picking) setAdding(false);
+            }}
+          >
+            <div className="card modal">
               <div className="row between" style={{ marginBottom: 4 }}>
                 <div>
                   <div className="kicker">Biblioteca</div>
@@ -1895,6 +1885,63 @@ function GameOptimizerCard({
   );
 }
 
+function cssBgUrl(src: string): string {
+  return `url("${src.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}")`;
+}
+
+function fileToOptimizedDataUrl(file: File, maxW: number, maxH: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith("image/") && !/\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(file.name)) {
+      reject(new Error("Selecione um arquivo de imagem válido (PNG, JPG, WebP ou GIF)."));
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      reject(new Error("Imagem muito grande (máximo 25 MB)."));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Não foi possível ler o arquivo selecionado."));
+    reader.onload = () => {
+      const rawUrl = typeof reader.result === "string" ? reader.result : "";
+      if (!rawUrl) {
+        reject(new Error("Arquivo de imagem vazio."));
+        return;
+      }
+      const img = new Image();
+      img.onerror = () => reject(new Error("Formato de imagem não suportado pelo navegador."));
+      img.onload = () => {
+        const srcW = img.naturalWidth || img.width;
+        const srcH = img.naturalHeight || img.height;
+        if (!srcW || !srcH) {
+          reject(new Error("Não foi possível ler as dimensões da imagem."));
+          return;
+        }
+        const scale = Math.min(1, maxW / srcW, maxH / srcH);
+        const w = Math.max(1, Math.round(srcW * scale));
+        const h = Math.max(1, Math.round(srcH * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(rawUrl);
+          return;
+        }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, 0, 0, w, h);
+        let out = canvas.toDataURL("image/webp", 0.88);
+        if (!out.startsWith("data:image/webp")) {
+          out = canvas.toDataURL("image/jpeg", 0.88);
+        }
+        resolve(out);
+      };
+      img.src = rawUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 function GameMetadataModal({
   game,
   onClose,
@@ -1917,12 +1964,37 @@ function GameMetadataModal({
   const [developer, setDeveloper] = useState(game.developer ?? "");
   const [year, setYear] = useState(game.release_year ?? "");
   const [genresText, setGenresText] = useState((game.genres ?? []).join(", "));
+  const [uploadingSlot, setUploadingSlot] = useState<null | "cover" | "hero">(null);
+  const [dragSlot, setDragSlot] = useState<null | "cover" | "hero">(null);
+  const [manualDirty, setManualDirty] = useState(false);
+  const coverInputRef = useRef<HTMLInputElement | null>(null);
+  const heroInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !saving && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [saving, onClose]);
+
+  const handleImageFile = async (slot: "cover" | "hero", file: File | null | undefined) => {
+    if (!file) return;
+    setUploadingSlot(slot);
+    try {
+      const dataUrl = await fileToOptimizedDataUrl(
+        file,
+        slot === "cover" ? 600 : 1280,
+        slot === "cover" ? 900 : 720,
+      );
+      if (slot === "cover") setCoverUrl(dataUrl);
+      else setHeroUrl(dataUrl);
+      setManualDirty(true);
+      notify(slot === "cover" ? "Capa carregada — clique em Salvar metadados" : "Banner carregado — clique em Salvar metadados");
+    } catch (e) {
+      notify(e instanceof Error ? e.message : String(e), true);
+    } finally {
+      setUploadingSlot(null);
+    }
+  };
 
   const notifyRef = useRef(notify);
   notifyRef.current = notify;
@@ -2004,19 +2076,27 @@ function GameMetadataModal({
     }
   };
 
+  const coverIsLocal = coverUrl.startsWith("data:");
+  const heroIsLocal = heroUrl.startsWith("data:");
+
   return createPortal(
-    <div className="modal-bg" onClick={() => !saving && onClose()}>
-      <div className="card modal meta-modal" onClick={(e) => e.stopPropagation()}>
+    <div
+      className="modal-bg"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !saving) onClose();
+      }}
+    >
+      <div className="card modal meta-modal">
         <div className="row between" style={{ marginBottom: 2 }}>
           <div>
             <div className="kicker">Metadados · {game.name}</div>
-            <h2>Baixar capa e informações</h2>
+            <h2>Capa, banner e informações</h2>
           </div>
           <button className="btn ghost icon-btn" disabled={saving} onClick={onClose}>✕</button>
         </div>
 
         <div className="field">
-          <label htmlFor="meta-q">Buscar nas fontes ativas (Steam, Xbox, GOG, SteamGridDB, RAWG)</label>
+          <label htmlFor="meta-q">Buscar nas fontes ativas (Steam, Xbox, GOG, LaunchBox, SteamGridDB, RAWG)</label>
           <div className="row">
             <input
               id="meta-q"
@@ -2041,7 +2121,7 @@ function GameMetadataModal({
               <div key={`${c.source}:${c.title}:${idx}`} className="meta-cand">
                 <div
                   className={`meta-cand-cover ${c.cover_url ? "" : "fallback"}`}
-                  style={c.cover_url ? { backgroundImage: `url(${c.cover_url})` } : undefined}
+                  style={c.cover_url ? { backgroundImage: cssBgUrl(c.cover_url) } : undefined}
                 >
                   {!c.cover_url && <span>{c.title.slice(0, 2).toUpperCase()}</span>}
                 </div>
@@ -2062,48 +2142,175 @@ function GameMetadataModal({
             ))
           ) : searchedOnce ? (
             <div className="mut sm" style={{ padding: "16px 4px", textAlign: "center" }}>
-              Nenhum resultado encontrado. Tente encurtar o nome, ativar mais fontes em Ajustes ou preencher manualmente abaixo.
+              Nenhum resultado encontrado. Tente encurtar o nome, subir uma foto do computador abaixo ou editar manualmente.
             </div>
           ) : null}
         </div>
 
         <div className="sep" />
 
-        <div className="row between">
+        <div className="meta-upload-section">
+          <div className="meta-upload-label">Enviar foto do computador (ou arraste a imagem aqui)</div>
+          <div className="meta-upload-grid">
+            <div
+              className={`meta-upload-tile ${dragSlot === "cover" ? "drag" : ""}`}
+              onDragOver={(e) => { e.preventDefault(); setDragSlot("cover"); }}
+              onDragLeave={() => setDragSlot((cur) => (cur === "cover" ? null : cur))}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragSlot(null);
+                handleImageFile("cover", e.dataTransfer.files?.[0]);
+              }}
+            >
+              <div
+                className="meta-upload-preview cover"
+                style={coverUrl ? { backgroundImage: cssBgUrl(coverUrl) } : undefined}
+              >
+                {!coverUrl && "2:3"}
+              </div>
+              <div className="meta-upload-info">
+                <b>Capa vertical</b>
+                <small>
+                  {coverIsLocal ? "Foto do PC pronta" : coverUrl ? "Capa atual definida" : "PNG, JPG ou WebP"}
+                </small>
+                <div className="meta-upload-actions">
+                  <button
+                    type="button"
+                    className="btn accent sm"
+                    disabled={saving || uploadingSlot === "cover"}
+                    onClick={() => coverInputRef.current?.click()}
+                  >
+                    {uploadingSlot === "cover" ? "Lendo…" : coverUrl ? "Trocar foto" : "Subir foto"}
+                  </button>
+                  {coverUrl && (
+                    <button
+                      type="button"
+                      className="btn ghost sm"
+                      disabled={saving}
+                      title="Remover capa selecionada"
+                      onClick={() => { setCoverUrl(""); setManualDirty(true); }}
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              </div>
+              <input
+                ref={coverInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif"
+                style={{ display: "none" }}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  handleImageFile("cover", f);
+                }}
+              />
+            </div>
+
+            <div
+              className={`meta-upload-tile ${dragSlot === "hero" ? "drag" : ""}`}
+              onDragOver={(e) => { e.preventDefault(); setDragSlot("hero"); }}
+              onDragLeave={() => setDragSlot((cur) => (cur === "hero" ? null : cur))}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragSlot(null);
+                handleImageFile("hero", e.dataTransfer.files?.[0]);
+              }}
+            >
+              <div
+                className="meta-upload-preview hero"
+                style={heroUrl ? { backgroundImage: cssBgUrl(heroUrl) } : undefined}
+              >
+                {!heroUrl && "16:9"}
+              </div>
+              <div className="meta-upload-info">
+                <b>Banner de fundo</b>
+                <small>
+                  {heroIsLocal ? "Foto do PC pronta" : heroUrl ? "Banner atual definido" : "Opcional (usa a capa)"}
+                </small>
+                <div className="meta-upload-actions">
+                  <button
+                    type="button"
+                    className="btn ghost sm"
+                    disabled={saving || uploadingSlot === "hero"}
+                    onClick={() => heroInputRef.current?.click()}
+                  >
+                    {uploadingSlot === "hero" ? "Lendo…" : heroUrl ? "Trocar foto" : "Subir foto"}
+                  </button>
+                  {heroUrl && (
+                    <button
+                      type="button"
+                      className="btn ghost sm"
+                      disabled={saving}
+                      title="Remover banner selecionado"
+                      onClick={() => { setHeroUrl(""); setManualDirty(true); }}
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              </div>
+              <input
+                ref={heroInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif"
+                style={{ display: "none" }}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  handleImageFile("hero", f);
+                }}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
           <button type="button" className="btn link sm" onClick={() => setShowManual((v) => !v)}>
-            {showManual ? "Ocultar edição manual ▴" : "Editar manualmente ▾"}
+            {showManual ? "Ocultar URLs e detalhes ▴" : "Editar URLs e detalhes ▾"}
           </button>
-          <button className="btn ghost sm" disabled={saving} onClick={onClose}>Fechar</button>
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn ghost sm" disabled={saving} onClick={onClose}>Fechar</button>
+            {(manualDirty || showManual) && (
+              <button className="btn primary sm" disabled={saving || uploadingSlot !== null} onClick={saveManual}>
+                {saving ? "Salvando…" : "Salvar metadados"}
+              </button>
+            )}
+          </div>
         </div>
 
         {showManual && (
           <div className="meta-manual-grid">
             <div className="field">
-              <label htmlFor="meta-cover">URL da capa (HTTPS)</label>
-              <input id="meta-cover" value={coverUrl} onChange={(e) => setCoverUrl(e.target.value)} />
+              <label htmlFor="meta-cover">URL da capa (HTTPS){coverIsLocal ? " · foto do PC carregada" : ""}</label>
+              <input
+                id="meta-cover"
+                value={coverIsLocal ? "" : coverUrl}
+                onChange={(e) => { setCoverUrl(e.target.value); setManualDirty(true); }}
+              />
             </div>
             <div className="field">
-              <label htmlFor="meta-hero">URL do banner de fundo (HTTPS)</label>
-              <input id="meta-hero" value={heroUrl} onChange={(e) => setHeroUrl(e.target.value)} />
+              <label htmlFor="meta-hero">URL do banner de fundo (HTTPS){heroIsLocal ? " · foto do PC carregada" : ""}</label>
+              <input
+                id="meta-hero"
+                value={heroIsLocal ? "" : heroUrl}
+                onChange={(e) => { setHeroUrl(e.target.value); setManualDirty(true); }}
+              />
             </div>
             <div className="grid g2">
               <div className="field">
                 <label htmlFor="meta-dev">Estúdio</label>
-                <input id="meta-dev" value={developer} onChange={(e) => setDeveloper(e.target.value)} />
+                <input id="meta-dev" value={developer} onChange={(e) => { setDeveloper(e.target.value); setManualDirty(true); }} />
               </div>
               <div className="field">
                 <label htmlFor="meta-year">Ano</label>
-                <input id="meta-year" value={year} onChange={(e) => setYear(e.target.value)} />
+                <input id="meta-year" value={year} onChange={(e) => { setYear(e.target.value); setManualDirty(true); }} />
               </div>
             </div>
             <div className="field">
               <label htmlFor="meta-genres">Gêneros (separados por vírgula)</label>
-              <input id="meta-genres" value={genresText} onChange={(e) => setGenresText(e.target.value)} />
-            </div>
-            <div className="row" style={{ justifyContent: "flex-end" }}>
-              <button className="btn primary sm" disabled={saving} onClick={saveManual}>
-                {saving ? "Salvando…" : "Salvar metadados"}
-              </button>
+              <input id="meta-genres" value={genresText} onChange={(e) => { setGenresText(e.target.value); setManualDirty(true); }} />
             </div>
           </div>
         )}
@@ -2195,6 +2402,17 @@ function GameDetail({ game, setGames, sessions, diag, theme, cap, setCap, notify
     }
   };
 
+  const removeCustomGame = async () => {
+    if (!confirm(`Remover "${game.name}" da lista?`)) return;
+    try {
+      setGames(await api.removeCustomGame(game.id));
+      notify(`${game.name} removido`);
+      onBack();
+    } catch (e) {
+      notify(String(e), true);
+    }
+  };
+
   return (
     <>
       <div className="row between" style={{ marginBottom: 16 }}>
@@ -2215,6 +2433,11 @@ function GameDetail({ game, setGames, sessions, diag, theme, cap, setCap, notify
           <button className="btn ghost sm" onClick={() => api.openGameFolder(game.id).catch((e) => notify(String(e), true))}>
             Abrir pasta do jogo
           </button>
+          {game.custom && (
+            <button className="btn ghost sm" onClick={removeCustomGame} title="Remover jogo adicionado manualmente da biblioteca">
+              Remover
+            </button>
+          )}
         </div>
       </div>
 
@@ -2223,13 +2446,13 @@ function GameDetail({ game, setGames, sessions, diag, theme, cap, setCap, notify
         style={{
           ...stagger(0),
           backgroundImage: game.hero_url || game.cover_url
-            ? `linear-gradient(105deg, rgba(var(--bg-void-rgb), 0.95) 26%, rgba(var(--bg-carbon-rgb), 0.82) 65%, rgba(var(--bg-void-rgb), 0.92)), url(${game.hero_url || game.cover_url})`
+            ? `linear-gradient(105deg, rgba(var(--bg-void-rgb), 0.95) 26%, rgba(var(--bg-carbon-rgb), 0.82) 65%, rgba(var(--bg-void-rgb), 0.92)), ${cssBgUrl(game.hero_url || game.cover_url || "")}`
             : undefined,
         }}
       >
         <div
           className={`gdetail-cover ${game.cover_url ? "" : "fallback"}`}
-          style={game.cover_url ? { backgroundImage: `url(${game.cover_url})` } : undefined}
+          style={game.cover_url ? { backgroundImage: cssBgUrl(game.cover_url) } : undefined}
         >
           {!game.cover_url && <span>{game.name.slice(0, 2).toUpperCase()}</span>}
         </div>
@@ -3003,6 +3226,19 @@ function Ajustes({
 
         <label className="switch-row">
           <div>
+            <b>LaunchBox GamesDB</b>
+            <small>Catálogo completo de PC, consoles e emuladores (Nintendo, Wii U, Switch, PlayStation) com capas HD e banners fanart.</small>
+          </div>
+          <input
+            className="switch"
+            type="checkbox"
+            checked={metaSrc.launchbox}
+            onChange={(e) => updateMetaSources({ launchbox: e.target.checked })}
+          />
+        </label>
+
+        <label className="switch-row">
+          <div>
             <b>CheapShark (busca cruzada)</b>
             <small>Localiza correspondências entre lojas quando o nome do jogo varia.</small>
           </div>
@@ -3109,8 +3345,13 @@ function Ajustes({
 
       {showThemeGallery &&
         createPortal(
-          <div className="modal-bg" onClick={() => setShowThemeGallery(false)}>
-            <div className="modal theme-modal" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal-bg"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setShowThemeGallery(false);
+            }}
+          >
+            <div className="card modal theme-modal">
               <div className="row between" style={{ gap: 12 }}>
                 <div>
                   <div className="kicker" style={{ marginBottom: 3 }}>Identidade visual · {ALL_THEMES.length} combinações em conjunto</div>
@@ -3174,7 +3415,7 @@ function Ajustes({
               </div>
             </div>
           </div>,
-          document.body
+          document.querySelector(".window") ?? document.body,
         )}
     </>
   );

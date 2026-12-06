@@ -140,13 +140,14 @@ pub fn search_candidates(query: &str) -> Vec<MetadataCandidate> {
         let h_steam = cfg.steam.then(|| s.spawn(|| search_steam_candidates(&cleaned, 4)));
         let h_xbox = cfg.xbox.then(|| s.spawn(|| search_xbox_candidates(&cleaned, 4)));
         let h_gog = cfg.gog.then(|| s.spawn(|| search_gog_candidates(&cleaned, 3)));
+        let h_lb = cfg.launchbox.then(|| s.spawn(|| search_launchbox_candidates(&cleaned, 4)));
         let sgdb_key = cfg.steamgriddb_key.trim();
         let h_sgdb = (!sgdb_key.is_empty()).then(|| s.spawn(|| search_steamgriddb_candidates(&cleaned, sgdb_key, 3)));
         let rawg_key = cfg.rawg_key.trim();
         let h_rawg = (!rawg_key.is_empty()).then(|| s.spawn(|| search_rawg_candidates(&cleaned, rawg_key, 3)));
 
         let mut acc = Vec::new();
-        for h in [h_steam, h_xbox, h_gog, h_sgdb, h_rawg].into_iter().flatten() {
+        for h in [h_steam, h_xbox, h_gog, h_lb, h_sgdb, h_rawg].into_iter().flatten() {
             if let Ok(items) = h.join() {
                 acc.extend(items);
             }
@@ -280,6 +281,13 @@ fn fetch_for_game(g: &Game, cfg: &MetadataSourcesConfig) -> Option<GameMetadata>
 
     if cfg.gog && !g.id.starts_with("gog:") {
         absorb(&mut best, search_gog_best(&g.name));
+    }
+    if best.as_ref().is_some_and(has_complete_art) {
+        return best;
+    }
+
+    if cfg.launchbox && best.as_ref().is_none_or(|m| !has_complete_art(m)) {
+        absorb(&mut best, search_launchbox_best(&g.name));
     }
     if best.as_ref().is_some_and(has_complete_art) {
         return best;
@@ -563,14 +571,18 @@ fn translate_xbox_category(cat: &str) -> Option<String> {
         "adventure" => "Aventura",
         "shooter" => "Tiro",
         "racing & flying" => "Corrida",
-        "role playing" => "RPG",
-        "simulation" => "Simulação",
+        "role playing" | "role-playing" | "rpg" => "RPG",
+        "simulation" | "life simulation" | "vehicle simulation" => "Simulação",
         "strategy" => "Estratégia",
         "sports" => "Esportes",
         "fighting" => "Luta",
         "family & kids" => "Família",
-        "platformer" => "Plataforma",
-        "puzzle & trivia" => "Puzzle",
+        "platformer" | "platform" => "Plataforma",
+        "puzzle & trivia" | "puzzle" => "Puzzle",
+        "racing" => "Corrida",
+        "horror" => "Terror",
+        "stealth" => "Furtividade",
+        "sandbox" => "Mundo Aberto",
         "card & board" => "Cartas e Tabuleiro",
         "classics" => "Clássicos",
         "multiplayer online battle arena" => "MOBA",
@@ -929,6 +941,404 @@ fn search_gog_candidates(query: &str, limit: usize) -> Vec<MetadataCandidate> {
     out
 }
 
+// ---------- LaunchBox Games Database (sem chave, ideal para PC, consoles e emuladores) ----------
+
+#[derive(Debug, Clone)]
+struct LaunchBoxCard {
+    detail_path: String,
+    title: String,
+    platform: String,
+    cover_url: Option<String>,
+    hero_url: Option<String>,
+    release_year: Option<String>,
+}
+
+fn decode_html_entities(s: &str) -> String {
+    s.replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&#x27;", "'")
+        .replace("&#x2F;", "/")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&nbsp;", " ")
+        .trim()
+        .to_string()
+}
+
+fn norm_launchbox_img(raw: &str) -> Option<String> {
+    let cleaned = raw
+        .trim()
+        .trim_end_matches("&quot;")
+        .trim_end_matches(");")
+        .trim_end_matches('"')
+        .trim_end_matches('\'')
+        .replace("launchbox-app.com//", "launchbox-app.com/");
+    if cleaned.starts_with("https://")
+        && cleaned.contains("launchbox-app.com/")
+        && (cleaned.ends_with(".jpg")
+            || cleaned.ends_with(".jpeg")
+            || cleaned.ends_with(".png")
+            || cleaned.ends_with(".webp"))
+    {
+        Some(cleaned)
+    } else {
+        None
+    }
+}
+
+fn extract_attr<'a>(s: &'a str, needle: &str) -> Option<&'a str> {
+    let i = s.find(needle)?;
+    let rest = &s[i + needle.len()..];
+    let end = rest.find('"')?;
+    Some(&rest[..end])
+}
+
+fn extract_tag_text(s: &str, open_prefix: &str, close_tag: &str) -> Option<String> {
+    let i = s.find(open_prefix)?;
+    let rest = &s[i + open_prefix.len()..];
+    let gt = rest.find('>')?;
+    let after = &rest[gt + 1..];
+    let end = after.find(close_tag)?;
+    let text = decode_html_entities(&after[..end]);
+    (!text.is_empty()).then_some(text)
+}
+
+fn parse_launchbox_search_cards(html: &str) -> Vec<LaunchBoxCard> {
+    let mut out = Vec::new();
+    for chunk in html.split("class=\"games-grid-card").skip(1) {
+        let Some(detail_path) = extract_attr(chunk, "href=\"/games/details/")
+            .map(|p| format!("/games/details/{p}"))
+        else {
+            continue;
+        };
+
+        let img_part = chunk
+            .find("class=\"cardContent\"")
+            .map(|i| &chunk[..i])
+            .unwrap_or(chunk);
+        let (before_over, after_over) = match img_part.find("class=\"imgOver\"") {
+            Some(i) => (&img_part[..i], Some(&img_part[i..])),
+            None => (img_part, None),
+        };
+        let hero_url = extract_attr(before_over, "src=\"").and_then(norm_launchbox_img);
+        let cover_url = after_over
+            .and_then(|s| extract_attr(s, "src=\""))
+            .and_then(norm_launchbox_img)
+            .or_else(|| hero_url.clone());
+
+        let content = chunk
+            .find("class=\"cardTitle\"")
+            .map(|i| &chunk[i..])
+            .unwrap_or(chunk);
+        let Some(title) = extract_tag_text(content, "<h3", "</h3>") else {
+            continue;
+        };
+        let after_h3 = content
+            .find("</h3>")
+            .map(|i| &content[i + 5..])
+            .unwrap_or("");
+        let platform = extract_tag_text(after_h3, "<p", "</p>").unwrap_or_default();
+        let release_year = chunk
+            .find("Released")
+            .and_then(|i| extract_year(&chunk[i..(i + 260).min(chunk.len())]));
+
+        out.push(LaunchBoxCard {
+            detail_path,
+            title,
+            platform,
+            cover_url,
+            hero_url,
+            release_year,
+        });
+    }
+    out
+}
+
+fn parse_dimensions(s: &str) -> Option<(u32, u32)> {
+    let bytes = s.as_bytes();
+    let mut i = 0;
+    while i + 5 < bytes.len() {
+        if bytes[i].is_ascii_digit() {
+            let start_w = i;
+            while i < bytes.len() && bytes[i].is_ascii_digit() {
+                i += 1;
+            }
+            let w_str = &s[start_w..i];
+            let mut j = i;
+            while j < bytes.len() && bytes[j] == b' ' {
+                j += 1;
+            }
+            if j < bytes.len() && (bytes[j] == b'x' || bytes[j] == b'X') {
+                j += 1;
+                while j < bytes.len() && bytes[j] == b' ' {
+                    j += 1;
+                }
+                let start_h = j;
+                while j < bytes.len() && bytes[j].is_ascii_digit() {
+                    j += 1;
+                }
+                if j > start_h {
+                    if let (Ok(w), Ok(h)) = (w_str.parse::<u32>(), s[start_h..j].parse::<u32>()) {
+                        if (50..=10000).contains(&w) && (50..=10000).contains(&h) {
+                            return Some((w, h));
+                        }
+                    }
+                }
+            }
+        } else {
+            i += 1;
+        }
+    }
+    None
+}
+
+fn pick_launchbox_section_image(html: &str, heading: &str, min_width: u32, prefer_landscape: bool) -> Option<String> {
+    let (idx, adv) = html
+        .find(&format!(">{heading}<"))
+        .map(|i| (i, heading.len() + 2))
+        .or_else(|| html.find(&format!("> {heading} <")).map(|i| (i, heading.len() + 4)))?;
+    let rest = &html[idx + adv..];
+    let end = rest
+        .find("<h3")
+        .or_else(|| rest.find("<h2"))
+        .unwrap_or(rest.len())
+        .min(35_000);
+    let section = &rest[..end];
+
+    let mut fallback: Option<String> = None;
+    let mut cursor = section;
+    while let Some(pos) = cursor.find("src=\"https://") {
+        let after = &cursor[pos + 5..];
+        let Some(q) = after.find('"') else { break };
+        let url_raw = &after[..q];
+        let tail_end = (q + 450).min(after.len());
+        let tail = &after[q..tail_end];
+        if let Some(url) = norm_launchbox_img(url_raw) {
+            if fallback.is_none() {
+                fallback = Some(url.clone());
+            }
+            if let Some((w, h)) = parse_dimensions(tail) {
+                let orient_ok = if prefer_landscape { w >= h } else { h >= w };
+                if w >= min_width && orient_ok {
+                    return Some(url);
+                }
+            }
+        }
+        cursor = &after[q + 1..];
+    }
+    fallback
+}
+
+fn extract_launchbox_dd_links(html: &str, label: &str) -> Vec<String> {
+    let Some(idx) = html
+        .find(&format!(" {label} </dt>"))
+        .or_else(|| html.find(&format!(">{label}</dt>")))
+    else {
+        return Vec::new();
+    };
+    let rest = &html[idx..];
+    let Some(dd_end) = rest.find("</dd>") else {
+        return Vec::new();
+    };
+    let dd = &rest[..dd_end];
+    let mut out = Vec::new();
+    let mut cur = dd;
+    while let Some(a_pos) = cur.find("<a ") {
+        let after_a = &cur[a_pos + 3..];
+        let Some(gt) = after_a.find('>') else { break };
+        let body = &after_a[gt + 1..];
+        let Some(close) = body.find("</a>") else { break };
+        let text = decode_html_entities(&body[..close]);
+        if !text.is_empty() && !out.contains(&text) {
+            out.push(text);
+        }
+        cur = &body[close + 4..];
+    }
+    out
+}
+
+fn parse_launchbox_detail(
+    html: &str,
+    fallback_cover: Option<String>,
+    fallback_hero: Option<String>,
+    fallback_year: Option<String>,
+) -> GameMetadata {
+    let cover_url = pick_launchbox_section_image(html, "Box - Front", 400, false)
+        .or_else(|| pick_launchbox_section_image(html, "Fanart - Box - Front", 400, false))
+        .or(fallback_cover);
+
+    let hero_bg = html.find("bg-hero-overlay").and_then(|i| {
+        let slice = &html[i..(i + 500).min(html.len())];
+        let u = slice.find("https://")?;
+        let rest = &slice[u..];
+        let end = rest.find(|c| matches!(c, '&' | '"' | '\'' | ')'))?;
+        norm_launchbox_img(&rest[..end])
+    });
+
+    let hero_url = pick_launchbox_section_image(html, "Fanart - Background", 1000, true)
+        .or(hero_bg)
+        .or(fallback_hero)
+        .or_else(|| cover_url.clone());
+
+    let developer = extract_launchbox_dd_links(html, "Developers")
+        .into_iter()
+        .next()
+        .or_else(|| extract_launchbox_dd_links(html, "Publishers").into_iter().next());
+
+    let release_year = html
+        .find("Release Date")
+        .and_then(|i| extract_year(&html[i..(i + 320).min(html.len())]))
+        .or(fallback_year);
+
+    let genres = extract_launchbox_dd_links(html, "Genre")
+        .into_iter()
+        .filter_map(|g| translate_xbox_category(&g))
+        .take(3)
+        .collect();
+
+    GameMetadata {
+        cover_url,
+        hero_url,
+        genres,
+        developer,
+        release_year,
+        source: Some("LaunchBox".into()),
+        schema_v: CACHE_SCHEMA,
+        manual: false,
+    }
+}
+
+fn launchbox_platform_bonus(platform: &str) -> f64 {
+    let p = platform.to_lowercase();
+    if p.contains("windows") || p.contains("pc") {
+        0.04
+    } else if p.contains("switch") || p.contains("wii u") || p.contains("playstation 5") || p.contains("xbox series") {
+        0.03
+    } else if p.contains("playstation") || p.contains("xbox") || p.contains("nintendo") {
+        0.02
+    } else {
+        0.0
+    }
+}
+
+fn fetch_launchbox_detail(card: &LaunchBoxCard) -> GameMetadata {
+    if let Some(html) = https_get("gamesdb.launchbox-app.com", &card.detail_path) {
+        return parse_launchbox_detail(
+            &html,
+            card.cover_url.clone(),
+            card.hero_url.clone(),
+            card.release_year.clone(),
+        );
+    }
+    GameMetadata {
+        cover_url: card.cover_url.clone(),
+        hero_url: card.hero_url.clone().or_else(|| card.cover_url.clone()),
+        genres: Vec::new(),
+        developer: None,
+        release_year: card.release_year.clone(),
+        source: Some("LaunchBox".into()),
+        schema_v: CACHE_SCHEMA,
+        manual: false,
+    }
+}
+
+fn search_launchbox_best(name: &str) -> Option<GameMetadata> {
+    let cleaned = clean_query(name);
+    if cleaned.len() < 2 {
+        return None;
+    }
+    let path = format!("/games/results/{}", url_encode(&cleaned));
+    let html = https_get("gamesdb.launchbox-app.com", &path)?;
+    let cards = parse_launchbox_search_cards(&html);
+    let q_tokens = tokenize(&cleaned);
+
+    let best = cards
+        .into_iter()
+        .filter_map(|c| {
+            let base = match_score(&q_tokens, &tokenize(&c.title));
+            if base < 0.65 {
+                return None;
+            }
+            let bonus = launchbox_platform_bonus(&c.platform)
+                + if c.cover_url.is_some() { 0.02 } else { 0.0 };
+            Some((base + bonus, c))
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0))?
+        .1;
+
+    Some(fetch_launchbox_detail(&best))
+}
+
+fn search_launchbox_candidates(query: &str, limit: usize) -> Vec<MetadataCandidate> {
+    let path = format!("/games/results/{}", url_encode(query));
+    let Some(html) = https_get("gamesdb.launchbox-app.com", &path) else {
+        return Vec::new();
+    };
+    let q_tokens = tokenize(query);
+    let mut ranked: Vec<(f64, LaunchBoxCard)> = parse_launchbox_search_cards(&html)
+        .into_iter()
+        .map(|c| {
+            let s = match_score(&q_tokens, &tokenize(&c.title))
+                + launchbox_platform_bonus(&c.platform)
+                + if c.cover_url.is_some() { 0.05 } else { 0.0 };
+            (s, c)
+        })
+        .collect();
+    ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
+
+    let mut seen_titles = HashSet::new();
+    let mut picked: Vec<LaunchBoxCard> = Vec::new();
+    for (_, card) in ranked {
+        if seen_titles.insert(card.title.to_lowercase()) {
+            picked.push(card);
+            if picked.len() >= limit {
+                break;
+            }
+        }
+    }
+
+    std::thread::scope(|s| {
+        let handles: Vec<_> = picked
+            .into_iter()
+            .enumerate()
+            .map(|(idx, card)| {
+                s.spawn(move || {
+                    let meta = if idx < 3 {
+                        fetch_launchbox_detail(&card)
+                    } else {
+                        GameMetadata {
+                            cover_url: card.cover_url.clone(),
+                            hero_url: card.hero_url.clone().or_else(|| card.cover_url.clone()),
+                            genres: Vec::new(),
+                            developer: None,
+                            release_year: card.release_year.clone(),
+                            source: Some("LaunchBox".into()),
+                            schema_v: CACHE_SCHEMA,
+                            manual: false,
+                        }
+                    };
+                    let title = if card.platform.is_empty() {
+                        card.title
+                    } else {
+                        format!("{} ({})", card.title, card.platform)
+                    };
+                    MetadataCandidate {
+                        source: "LaunchBox".into(),
+                        title,
+                        cover_url: meta.cover_url,
+                        hero_url: meta.hero_url,
+                        genres: meta.genres,
+                        developer: meta.developer,
+                        release_year: meta.release_year,
+                    }
+                })
+            })
+            .collect();
+        handles.into_iter().filter_map(|h| h.join().ok()).collect()
+    })
+}
+
 // ---------- CheapShark (ponte cross-store gratuita) ----------
 
 fn search_cheapshark_best(name: &str, allow_steam: bool) -> Option<GameMetadata> {
@@ -1177,7 +1587,11 @@ fn search_rawg_candidates(query: &str, api_key: &str, limit: usize) -> Vec<Metad
 // ---------- Normalização e similaridade ----------
 
 fn clean_query(name: &str) -> String {
-    let mut s = name
+    let trimmed = name.trim();
+    if trimmed.eq_ignore_ascii_case("zelda on pc") || trimmed.eq_ignore_ascii_case("zeldaonpc") {
+        return "The Legend of Zelda Breath of the Wild".to_string();
+    }
+    let mut s = trimmed
         .replace('™', "")
         .replace('®', "")
         .replace('©', "")
@@ -1469,6 +1883,57 @@ mod tests {
         assert_eq!(clean_xbox_title("Roblox - Xbox"), "Roblox");
         assert_eq!(clean_xbox_title("Minecraft for Windows"), "Minecraft");
         assert_eq!(translate_xbox_category("Action & adventure").as_deref(), Some("Ação e Aventura"));
+        assert_eq!(translate_xbox_category("Role-Playing").as_deref(), Some("RPG"));
         assert_eq!(translate_xbox_category("Other"), None);
+    }
+
+    #[test]
+    fn parses_launchbox_search_and_detail_html() {
+        assert_eq!(clean_query("Zelda on PC"), "The Legend of Zelda Breath of the Wild");
+
+        let search_html = r#"
+            <div class="games-grid-card col-xl-3">
+              <a href="/games/details/73994-the-legend-of-zelda-breath-of-the-wild">
+                <div class="cardImgPart">
+                  <img src="https://images.launchbox-app.com/hero.jpg" />
+                  <div class="imgOver">
+                    <img src="https://images.launchbox-app.com/box.jpg" />
+                  </div>
+                </div>
+                <div class="cardContent">
+                  <div class="cardTitle">
+                    <h3>The Legend of Zelda: Breath of the Wild</h3>
+                    <p>Nintendo Wii U</p>
+                  </div>
+                  <div>Released March 3, 2017</div>
+                </div>
+              </a>
+            </div>
+        "#;
+        let cards = parse_launchbox_search_cards(search_html);
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].title, "The Legend of Zelda: Breath of the Wild");
+        assert_eq!(cards[0].platform, "Nintendo Wii U");
+        assert_eq!(cards[0].cover_url.as_deref(), Some("https://images.launchbox-app.com/box.jpg"));
+        assert_eq!(cards[0].hero_url.as_deref(), Some("https://images.launchbox-app.com/hero.jpg"));
+        assert_eq!(cards[0].release_year.as_deref(), Some("2017"));
+
+        let detail_html = r#"
+            <dt> Developers </dt><dd><span><a href="/dev/3">Nintendo</a></span></dd>
+            <dt> Release Date </dt><dd><time datetime="March 03, 2017">March 03, 2017</time></dd>
+            <dt> Genre </dt><dd><a href="/g/1">Action</a><a href="/g/2">Adventure</a></dd>
+            <h3>Box - Front</h3>
+            <div><img src="https://images.launchbox-app.com//small.jpg"><span>199 x 281</span></div>
+            <div><img src="https://images.launchbox-app.com//hdbox.jpg"><span>1532 x 2156</span></div>
+            <h3>Fanart - Background</h3>
+            <div><img src="https://images.launchbox-app.com//bg4k.jpg"><span>3840 x 2160</span></div>
+        "#;
+        let meta = parse_launchbox_detail(detail_html, None, None, None);
+        assert_eq!(meta.source.as_deref(), Some("LaunchBox"));
+        assert_eq!(meta.developer.as_deref(), Some("Nintendo"));
+        assert_eq!(meta.release_year.as_deref(), Some("2017"));
+        assert_eq!(meta.genres, vec!["Ação", "Aventura"]);
+        assert_eq!(meta.cover_url.as_deref(), Some("https://images.launchbox-app.com/hdbox.jpg"));
+        assert_eq!(meta.hero_url.as_deref(), Some("https://images.launchbox-app.com/bg4k.jpg"));
     }
 }
