@@ -735,7 +735,6 @@ export default function App() {
                 cfg={cfg}
                 setCfg={setCfg}
                 save={saveConfig}
-                games={games}
                 setGames={setGames}
                 notify={notify}
                 upd={upd}
@@ -2876,7 +2875,6 @@ function Ajustes({
   cfg,
   setCfg,
   save,
-  games,
   setGames,
   notify,
   upd,
@@ -2886,7 +2884,6 @@ function Ajustes({
   cfg: Config;
   setCfg: (c: Config) => void;
   save: (c: Config) => Promise<void>;
-  games: Game[];
   setGames: (g: Game[]) => void;
   notify: (m: string, e?: boolean) => void;
   upd: UpdateStatus | null;
@@ -2896,13 +2893,9 @@ function Ajustes({
   const [autostart, setAutostart] = useState(false);
   const [autoBusy, setAutoBusy] = useState(false);
   const [showSupport, setShowSupport] = useState(false);
-  const [metaBusy, setMetaBusy] = useState<null | "missing" | "all">(null);
+  const [metaBusy, setMetaBusy] = useState(false);
   const ov: OverlayConfig = { ...DEFAULT_OVERLAY, ...cfg.overlay };
   const metaSrc: MetadataSourcesConfig = { ...DEFAULT_METADATA_SOURCES, ...cfg.metadata_sources };
-  const missingMetaCount = useMemo(
-    () => games.filter((g) => !g.cover_url || !g.developer).length,
-    [games],
-  );
 
   const updateMetaSources = (patch: Partial<MetadataSourcesConfig>, persist = true) => {
     const next: Config = { ...cfg, metadata_sources: { ...metaSrc, ...patch } };
@@ -2913,22 +2906,22 @@ function Ajustes({
     }
   };
 
-  const runMetadataRefresh = async (force: boolean) => {
-    setMetaBusy(force ? "all" : "missing");
+  const runMetadataRefresh = async () => {
+    setMetaBusy(true);
     try {
-      const res = await api.refreshMetadata(force);
+      const res = await api.refreshMetadata(false);
       setGames(res.games);
       notify(
         res.updated > 0
-          ? `${res.updated} jogo(s) atualizado(s) com novos metadados${res.missing > 0 ? ` · ${res.missing} ainda sem capa` : ""}`
+          ? `${res.updated} ${res.updated === 1 ? "jogo atualizado" : "jogos atualizados"} com novos dados${res.missing > 0 ? ` · ${res.missing} ainda sem capa` : ""}`
           : res.missing > 0
-            ? `Nenhuma nova capa encontrada automaticamente (${res.missing} sem capa — você pode buscar direto na tela do jogo)`
-            : "Todos os jogos já estão com metadados completos",
+            ? `Nenhuma capa nova encontrada automaticamente (${res.missing} sem capa — você pode editar direto na tela do jogo)`
+            : "Todos os jogos já estão com capa, banner e informações completas",
       );
     } catch (e) {
       notify(String(e), true);
     } finally {
-      setMetaBusy(null);
+      setMetaBusy(false);
     }
   };
 
@@ -3240,28 +3233,18 @@ function Ajustes({
             <div className="kicker" style={{ marginBottom: 4 }}>Biblioteca · Capas, banners, estúdio e gêneros</div>
             <h2 className="ov-sec-title">Fontes de metadados</h2>
           </div>
-          <div className="row" style={{ gap: 8 }}>
-            <button
-              className="btn ghost sm"
-              disabled={!!metaBusy}
-              onClick={() => runMetadataRefresh(true)}
-              title="Rebaixa capas e informações de toda a biblioteca (mantém edições manuais)"
-            >
-              {metaBusy === "all" ? "Baixando…" : "Rebaixar tudo"}
-            </button>
-            <button
-              className="btn primary sm"
-              style={{ height: 32 }}
-              disabled={!!metaBusy}
-              onClick={() => runMetadataRefresh(false)}
-            >
-              {metaBusy === "missing"
-                ? "Baixando…"
-                : missingMetaCount > 0
-                  ? `Baixar faltantes (${missingMetaCount})`
-                  : "Baixar faltantes"}
-            </button>
-          </div>
+          <button
+            className="btn primary sm"
+            style={{ height: 32 }}
+            disabled={metaBusy}
+            onClick={runMetadataRefresh}
+            title="Busca capa, banner, estúdio e gêneros apenas para os jogos que ainda não têm"
+          >
+            <svg className={metaBusy ? "spin" : ""} width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M16.5 10a6.5 6.5 0 11-1.9-4.6L16.5 7.3M16.5 3.5v3.8h-3.8" />
+            </svg>
+            {metaBusy ? "Atualizando…" : "Atualizar"}
+          </button>
         </div>
 
         <label className="switch-row">

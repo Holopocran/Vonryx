@@ -66,8 +66,8 @@ pub fn enrich_missing<F: Fn(&[Game])>(games: &mut [Game], on_step: F) -> bool {
     enrich_with_options(games, false, on_step).updated > 0
 }
 
-/// Busca online metadados faltantes (ou de toda a biblioteca se `force = true`),
-/// respeitando entradas escolhidas manualmente pelo usuário (`manual = true`).
+/// Busca online apenas o que estiver faltando (capa, banner, estúdio, gêneros, ano),
+/// pulando quem já está completo e preservando tudo que o jogo já possui (e qualquer edição manual).
 pub fn enrich_with_options<F: Fn(&[Game])>(games: &mut [Game], force: bool, on_step: F) -> RefreshSummary {
     let cfg = store::load_config().metadata_sources;
     let mut cache = store::load_metadata_cache();
@@ -75,24 +75,40 @@ pub fn enrich_with_options<F: Fn(&[Game])>(games: &mut [Game], force: bool, on_s
 
     for i in 0..games.len() {
         let id = games[i].id.clone();
-        if let Some(m) = cache.get(&id) {
+        let existing = cache.get(&id).cloned();
+        if let Some(ref m) = existing {
             if m.manual {
                 merge(&mut games[i], m);
                 continue;
             }
-            if !force && m.schema_v >= CACHE_SCHEMA && m.cover_url.as_deref().is_some_and(|c| !c.is_empty()) {
+            if !force && m.schema_v >= CACHE_SCHEMA && has_complete_art(m) {
                 merge(&mut games[i], m);
                 continue;
             }
         }
-        if let Some(mut meta) = fetch_for_game(&games[i], &cfg) {
+        if let Some(fetched) = fetch_for_game(&games[i], &cfg) {
+            let mut meta = match (&existing, force) {
+                (Some(prev), false) => fill_missing_fields(prev.clone(), fetched),
+                _ => fetched,
+            };
             meta.schema_v = CACHE_SCHEMA;
             meta.manual = false;
+            let changed = existing.as_ref().is_none_or(|prev| {
+                prev.cover_url != meta.cover_url
+                    || prev.hero_url != meta.hero_url
+                    || prev.developer != meta.developer
+                    || prev.release_year != meta.release_year
+                    || prev.genres != meta.genres
+            });
             merge(&mut games[i], &meta);
             cache.insert(id, meta);
-            updated += 1;
+            if changed {
+                updated += 1;
+            }
             let _ = store::save_metadata_cache(&cache);
             on_step(games);
+        } else if let Some(ref m) = existing {
+            merge(&mut games[i], m);
         }
     }
 

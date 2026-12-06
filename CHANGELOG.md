@@ -31,6 +31,7 @@ Todas as mudanças relevantes de cada versão do **VONRYX**.
 - **Atalho garantido no Menu Iniciar do Windows:** o instalador agora garante a criação do atalho `VONRYX` no Menu Iniciar tanto em instalações novas quanto após atualizações automáticas silenciosas.
 
 ### Melhorias
+- **Botão único "Atualizar" em Fontes de metadados:** substituídos os botões "Rebaixar tudo" e "Baixar faltantes" por um único botão **Atualizar**, que pula os jogos já completos e preenche apenas capa, banner, estúdio, gêneros e ano que ainda estiverem faltando (sem sobrescrever o que já existe).
 - **Página Personalizada mais limpa e direta:** removida a lista excessiva de botões de sessões (e rótulos técnicos repetidos) nos cards de jogos do resumo, exibindo diretamente os indicadores e o gráfico da medição mais recente.
 - **Histórico de sessões mais limpo:** removida a caixa de edição de rótulo repetida nos cards do histórico de sessões, mantendo a lista direta e organizada.
 - **Otimização completa para monitores de alta taxa de atualização (144 / 200 / 240 / 360+ Hz):** rolagem inercial calibrada ao intervalo real de quadros da tela, compositing GPU nos cards da biblioteca, telemetria do overlay a 4 Hz, janela de 2000 frames para 1% e 0,1% Low precisos em 200+ FPS, buffer circular ampliado (32768) e gráfico de frametime / faixas de cor de FPS calibrados ao `Hz` real do monitor.
