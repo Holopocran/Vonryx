@@ -2,7 +2,7 @@ import { CSSProperties, ReactNode, RefObject, useCallback, useEffect, useMemo, u
 import { createPortal, flushSync } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { api, fmt, formatVersionBuild, CaptureStatus, Check, CompanionStatus, Config, Diagnosis, Game, GameMetadataInput, GameOptimizationPlan, MetadataCandidate, MetadataSourcesConfig, Metrics, normalizeTheme, OverlayConfig, OverlayPosition, OverlayStyle, Session, ThemeId, TweakBackup, UpdateStatus } from "./api";
+import { ALL_THEMES, api, fmt, formatVersionBuild, CaptureStatus, Check, CompanionStatus, Config, Diagnosis, Game, GameMetadataInput, GameOptimizationPlan, MetadataCandidate, MetadataSourcesConfig, Metrics, normalizeTheme, OverlayConfig, OverlayPosition, OverlayStyle, Session, THEME_META, ThemeId, TweakBackup, UpdateStatus } from "./api";
 import { MonolithLoader, MonolithMark, SplashScreen, ThemeContext } from "./MonolithMark";
 import { exportFpsShareCard } from "./shareCard";
 import "./App.css";
@@ -256,31 +256,6 @@ const OVERLAY_POSITIONS: { id: OverlayPosition; label: string }[] = [
   { id: "top-right", label: "↗ Topo Dir" },
   { id: "bottom-left", label: "↙ Base Esq" },
   { id: "bottom-right", label: "↘ Base Dir" },
-];
-
-const APP_THEMES: {
-  id: ThemeId;
-  name: string;
-  badge: string;
-  official?: boolean;
-  desc: string;
-  swatches: [string, string, string];
-}[] = [
-  {
-    id: "purple-orange",
-    name: "Roxo & Laranja",
-    badge: "★ Oficial",
-    official: true,
-    desc: "Violeta-obsidiana com núcleo ultravioleta (#A855F7) e reflexo laranja solar (#FF7A18).",
-    swatches: ["#07050c", "#a855f7", "#ff7a18"],
-  },
-  {
-    id: "crimson-cyan",
-    name: "Vermelho & Ciano",
-    badge: "Clássico",
-    desc: "Carbono profundo com núcleo laser carmesim (#FF2D55) e reflexo ciano elétrico (#22D3EE).",
-    swatches: ["#06070c", "#ff2d55", "#22d3ee"],
-  },
 ];
 
 export default function App() {
@@ -2649,11 +2624,25 @@ function Ajustes({
     }
   };
   const curTheme: ThemeId = normalizeTheme(cfg.theme);
+  const activeThemeMeta = THEME_META[curTheme];
+  const [showThemeGallery, setShowThemeGallery] = useState(false);
 
   const selectTheme = (nextTheme: ThemeId) => {
     if (nextTheme === curTheme) return;
     save({ ...cfg, theme: nextTheme });
   };
+
+  useEffect(() => {
+    if (!showThemeGallery) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setShowThemeGallery(false);
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [showThemeGallery]);
 
   return (
     <>
@@ -2666,44 +2655,52 @@ function Ajustes({
       </div>
 
       <div className="card form theme-settings stagger" style={stagger(0)}>
-        <div>
-          <div className="kicker" style={{ marginBottom: 4 }}>Identidade visual · App, Overlay &amp; Showcase</div>
-          <h2 className="ov-sec-title">Tema do aplicativo</h2>
+        <div className="row between" style={{ gap: 12 }}>
+          <div>
+            <div className="kicker" style={{ marginBottom: 4 }}>Identidade visual · App, Overlay &amp; Showcase</div>
+            <h2 className="ov-sec-title">Tema do aplicativo</h2>
+          </div>
+          <button
+            type="button"
+            className="btn ghost sm"
+            style={{ height: 32 }}
+            onClick={() => setShowThemeGallery(true)}
+          >
+            Galeria ({ALL_THEMES.length})
+          </button>
         </div>
 
-        <div className="theme-grid" role="radiogroup" aria-label="Tema do aplicativo">
-          {APP_THEMES.map((t) => {
-            const active = curTheme === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                className={`theme-card hover-trigger ${active ? "on" : ""}`}
-                onClick={() => selectTheme(t.id)}
-              >
-                <div className="theme-mark-box">
-                  <MonolithMark size={52} mode={active ? "pulse" : "hover"} withBadge theme={t.id} />
-                </div>
-                <div className="theme-body">
-                  <div className="theme-top">
-                    <b>{t.name}</b>
-                    <span className={`theme-badge ${t.official ? "official" : ""}`}>{t.badge}</span>
-                  </div>
-                  <small>{t.desc}</small>
-                  <div className="theme-foot">
-                    <span className="theme-swatches" aria-hidden="true">
-                      {t.swatches.map((hex) => (
-                        <i key={hex} className="theme-swatch" style={{ background: hex }} />
-                      ))}
-                    </span>
-                    <span className="theme-state">{active ? "✓ Em uso" : "Selecionar"}</span>
-                  </div>
-                </div>
-              </button>
-            );
-          })}
+        <div className="theme-compact-bar">
+          <div className="theme-active-info">
+            <MonolithMark size={38} mode="pulse" withBadge theme={curTheme} />
+            <div className="theme-active-text">
+              <div className="row" style={{ gap: 7 }}>
+                <b>{activeThemeMeta.name}</b>
+                <span className={`theme-badge ${activeThemeMeta.official ? "official" : ""}`}>{activeThemeMeta.badge}</span>
+              </div>
+              <small title={activeThemeMeta.desc}>{activeThemeMeta.desc}</small>
+            </div>
+          </div>
+
+          <div className="theme-quick-strip" role="radiogroup" aria-label="Troca rápida de tema">
+            {ALL_THEMES.map((t) => {
+              const active = curTheme === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  aria-label={t.name}
+                  title={`${t.name} (${t.badge})`}
+                  className={`theme-orb ${active ? "on" : ""}`}
+                  onClick={() => selectTheme(t.id)}
+                >
+                  <i style={{ background: `linear-gradient(135deg, ${t.pri} 50%, ${t.sec} 50%)` }} />
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -3109,6 +3106,76 @@ function Ajustes({
           </div>
         )}
       </div>
+
+      {showThemeGallery &&
+        createPortal(
+          <div className="modal-bg" onClick={() => setShowThemeGallery(false)}>
+            <div className="modal theme-modal" onClick={(e) => e.stopPropagation()}>
+              <div className="row between" style={{ gap: 12 }}>
+                <div>
+                  <div className="kicker" style={{ marginBottom: 3 }}>Identidade visual · {ALL_THEMES.length} combinações em conjunto</div>
+                  <h2 style={{ fontFamily: "var(--font-display)", fontSize: 19, margin: 0 }}>Galeria de Temas</h2>
+                </div>
+                <button type="button" className="btn ghost icon-btn" title="Fechar (ESC)" onClick={() => setShowThemeGallery(false)}>✕</button>
+              </div>
+
+              <div className="theme-modal-preview">
+                <div className="row" style={{ gap: 12, minWidth: 0 }}>
+                  <MonolithMark size={42} mode="pulse" withBadge theme={curTheme} />
+                  <div style={{ minWidth: 0 }}>
+                    <div className="row" style={{ gap: 7 }}>
+                      <b style={{ fontFamily: "var(--font-display)", fontSize: 15 }}>{activeThemeMeta.name}</b>
+                      <span className={`theme-badge ${activeThemeMeta.official ? "official" : ""}`}>{activeThemeMeta.badge}</span>
+                    </div>
+                    <div className="mut sm" style={{ fontSize: 11.5, marginTop: 2 }}>{activeThemeMeta.desc}</div>
+                  </div>
+                </div>
+                <div className="theme-modal-mini-hud" aria-hidden="true">
+                  <strong>198</strong>
+                  <em>FPS</em>
+                  <span>GPU 64°C</span>
+                  <em>172W</em>
+                </div>
+              </div>
+
+              <div className="theme-gallery-grid" role="radiogroup" aria-label="Galeria de temas do aplicativo">
+                {ALL_THEMES.map((t) => {
+                  const active = curTheme === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      className={`theme-gcard hover-trigger ${active ? "on" : ""}`}
+                      onClick={() => selectTheme(t.id)}
+                    >
+                      <div className="theme-gcard-head">
+                        <MonolithMark size={36} mode={active ? "pulse" : "hover"} withBadge theme={t.id} />
+                        <div style={{ minWidth: 0 }}>
+                          <b>{t.name}</b>
+                          <span className={`theme-badge ${t.official ? "official" : ""}`} style={{ marginTop: 3, display: "inline-block" }}>
+                            {t.badge}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="theme-gcard-desc">{t.desc}</div>
+                      <div className="theme-gcard-foot">
+                        <span className="theme-swatches" aria-hidden="true">
+                          <i className="theme-swatch" style={{ background: t.bg }} />
+                          <i className="theme-swatch" style={{ background: t.pri }} />
+                          <i className="theme-swatch" style={{ background: t.sec }} />
+                        </span>
+                        <span className="theme-state">{active ? "✓ Em uso" : "Aplicar"}</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </>
   );
 }

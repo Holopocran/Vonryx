@@ -630,6 +630,35 @@ fn find_best_exe(install_dir: &str, game_name: &str, prefer_launcher: bool) -> O
     best.map(|(_, p)| p)
 }
 
+/// Resolve o executável real do jogo para aplicar otimizações do Windows (Preferência de GPU,
+/// otimizações de apresentação em janela e escala DPI) — evita redirecionadores/launchers.
+pub fn find_game_exe_for_boost(game: &Game) -> Option<PathBuf> {
+    if let Some(exe) = &game.exe_path {
+        let p = PathBuf::from(exe);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    if game.id.starts_with("xbox:") && !game.install_dir.is_empty() {
+        let root = Path::new(&game.install_dir);
+        let content = root.join("Content");
+        if let Some(exe) = xbox_config_exe(&content).or_else(|| xbox_config_exe(root)) {
+            return Some(exe);
+        }
+    }
+    if let Some(gog_id) = game.id.strip_prefix("gog:") {
+        if let Some(exe) = reg_gog_exe(gog_id) {
+            return Some(exe);
+        }
+    }
+    if !game.install_dir.is_empty() {
+        if let Some(exe) = find_best_exe(&game.install_dir, &game.name, false) {
+            return Some(exe);
+        }
+    }
+    None
+}
+
 /// Resolve a melhor forma de abrir o jogo (protocolo nativo do launcher ou executável `.exe`).
 pub fn resolve_launch_target(game: &Game) -> Result<LaunchTarget, String> {
     if let Some(exe) = &game.exe_path {

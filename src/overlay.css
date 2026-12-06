@@ -60,6 +60,126 @@ html.is-overlay #root {
   --ov-badge-fg: #06070c;
 }
 
+.ov-root[data-theme="emerald-gold"] {
+  --ov-pri: #10b981;
+  --ov-pri-rgb: 16, 185, 129;
+  --ov-sec: #f59e0b;
+  --ov-sec-rgb: 245, 158, 11;
+  --ov-txt: #edfbf4;
+  --ov-txt-rgb: 237, 251, 244;
+  --ov-mut: #88a89a;
+  --ov-tint: #a7f3d0;
+  --ov-tint-2: #6ee7b7;
+  --ov-bg-toast: rgba(7, 17, 13, 0.9);
+  --ov-bg-pill: rgba(4, 10, 7, 0.86);
+  --ov-bg-strip: rgba(6, 14, 10, 0.88);
+  --ov-bg-card: rgba(5, 12, 9, 0.9);
+  --ov-bg-dock: rgba(4, 10, 7, 0.8);
+  --ov-bg-alert: rgba(28, 20, 8, 0.94);
+  --ov-line-rgb: 29, 56, 43;
+  --ov-badge-fg: #040a07;
+}
+
+.ov-root[data-theme="cobalt-magenta"] {
+  --ov-pri: #3b82f6;
+  --ov-pri-rgb: 59, 130, 246;
+  --ov-sec: #ec4899;
+  --ov-sec-rgb: 236, 72, 153;
+  --ov-txt: #eff4ff;
+  --ov-txt-rgb: 239, 244, 255;
+  --ov-mut: #8e9cc4;
+  --ov-tint: #bfdbfe;
+  --ov-tint-2: #93c5fd;
+  --ov-bg-toast: rgba(10, 14, 30, 0.9);
+  --ov-bg-pill: rgba(5, 7, 18, 0.86);
+  --ov-bg-strip: rgba(8, 12, 26, 0.88);
+  --ov-bg-card: rgba(6, 9, 22, 0.9);
+  --ov-bg-dock: rgba(5, 7, 18, 0.8);
+  --ov-bg-alert: rgba(30, 11, 26, 0.94);
+  --ov-line-rgb: 34, 46, 89;
+  --ov-badge-fg: #050712;
+}
+
+.ov-root[data-theme="amber-ice"] {
+  --ov-pri: #f59e0b;
+  --ov-pri-rgb: 245, 158, 11;
+  --ov-sec: #38bdf8;
+  --ov-sec-rgb: 56, 189, 248;
+  --ov-txt: #fbf7f0;
+  --ov-txt-rgb: 251, 247, 240;
+  --ov-mut: #b0a08b;
+  --ov-tint: #fde68a;
+  --ov-tint-2: #fcd34d;
+  --ov-bg-toast: rgba(18, 14, 9, 0.9);
+  --ov-bg-pill: rgba(10, 8, 5, 0.86);
+  --ov-bg-strip: rgba(15, 11, 7, 0.88);
+  --ov-bg-card: rgba(12, 9, 6, 0.9);
+  --ov-bg-dock: rgba(10, 8, 5, 0.8);
+  --ov-bg-alert: rgba(30, 18, 7, 0.94);
+  --ov-line-rgb: 60, 46, 28;
+  --ov-badge-fg: #090704;
+}
+
+.ov-root[data-theme="lime-violet"] {
+  --ov-pri: #84cc16;
+  --ov-pri-rgb: 132, 204, 22;
+  --ov-sec: #8b5cf6;
+  --ov-sec-rgb: 139, 92, 246;
+  --ov-txt: #f3faee;
+  --ov-txt-rgb: 243, 250, 238;
+  --ov-mut: #95a88d;
+  --ov-tint: #d9f99d;
+  --ov-tint-2: #bef264;
+  --ov-bg-toast: rgba(12, 18, 10, 0.9);
+  --ov-bg-pill: rgba(6, 9, 5, 0.86);
+  --ov-bg-strip: rgba(10, 15, 8, 0.88);
+  --ov-bg-card: rgba(8, 12, 7, 0.9);
+  --ov-bg-dock: rgba(6, 9, 5, 0.8);
+  --ov-bg-alert: rgba(22, 14, 34, 0.94);
+  --ov-line-rgb: 42, 59, 34;
+  --ov-badge-fg: #060905;
+}
+
+.ov-root[data-theme="teal-coral"] {
+  --ov-pri: #14b8a6;
+  --ov-pri-rgb: 20, 184, 166;
+  --ov-sec: #fb7185;
+  --ov-sec-rgb: 251, 113, 133;
+  --ov-txt: #edf9fb;
+  --ov-txt-rgb: 237, 249, 251;
+  --ov-mut: #86a4ad;
+  --ov-tint: #99f6e4;
+  --ov-tint-2: #5eead4;
+  --ov-bg-toast: rgba(7, 16, 19, 0.9);
+  --ov-bg-pill: rgba(4, 9, 11, 0.86);
+  --ov-bg-strip: rgba(6, 14, 17, 0.88);
+  --ov-bg-card: rgba(5, 11, 14, 0.9);
+  --ov-bg-dock: rgba(4, 9, 11, 0.8);
+  --ov-bg-alert: rgba(30, 12, 17, 0.94);
+  --ov-line-rgb: 28, 54, 64;
+  --ov-badge-fg: #04090b;
+}
+
+.ov-root[data-theme="titanium-ember"] {
+  --ov-pri: #e2e8f0;
+  --ov-pri-rgb: 226, 232, 240;
+  --ov-sec: #f43f5e;
+  --ov-sec-rgb: 244, 63, 94;
+  --ov-txt: #f5f6fa;
+  --ov-txt-rgb: 245, 246, 250;
+  --ov-mut: #9898a6;
+  --ov-tint: #ffffff;
+  --ov-tint-2: #cbd5e1;
+  --ov-bg-toast: rgba(15, 15, 19, 0.9);
+  --ov-bg-pill: rgba(8, 8, 11, 0.86);
+  --ov-bg-strip: rgba(12, 12, 16, 0.88);
+  --ov-bg-card: rgba(10, 10, 14, 0.9);
+  --ov-bg-dock: rgba(8, 8, 11, 0.8);
+  --ov-bg-alert: rgba(30, 10, 16, 0.94);
+  --ov-line-rgb: 44, 44, 54;
+  --ov-badge-fg: #070709;
+}
+
 .ov-root.pos-top-left     { align-items: flex-start; justify-content: flex-start; }
 .ov-root.pos-top-right    { align-items: flex-start; justify-content: flex-end; }
 .ov-root.pos-bottom-left  { align-items: flex-end;   justify-content: flex-start; }
@@ -79,11 +199,6 @@ html.is-overlay #root {
 .ov-pulse-v {
   flex: none;
   display: block;
-  animation: ovVBreath 2.2s ease-in-out infinite;
-}
-@keyframes ovVBreath {
-  0%, 100% { opacity: 0.76; }
-  50%      { opacity: 1; }
 }
 
 .ov-rec-dot {
@@ -91,17 +206,12 @@ html.is-overlay #root {
   height: 6px;
   border-radius: 50%;
   background: var(--ov-pri);
-  box-shadow: 0 0 8px var(--ov-pri);
-  animation: ovRecPulse 1.3s ease-in-out infinite;
+  box-shadow: 0 0 6px var(--ov-pri);
   flex: none;
 }
 .ov-rec-dot.preview {
   background: var(--ov-sec);
-  box-shadow: 0 0 8px var(--ov-sec);
-}
-@keyframes ovRecPulse {
-  0%, 100% { opacity: 1; }
-  50%      { opacity: 0.3; }
+  box-shadow: 0 0 6px var(--ov-sec);
 }
 
 /* Style switch micro-toast (Alt+Shift+P) */
@@ -132,9 +242,8 @@ html.is-overlay #root {
   padding: 0 13px 0 10px;
   border-radius: 99px;
   background: var(--ov-bg-pill);
-  border: 1px solid rgba(var(--ov-pri-rgb), 0.38);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(12px);
+  border: 1px solid rgba(var(--ov-pri-rgb), 0.42);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   font-family: var(--ov-mono);
   white-space: nowrap;
 }
@@ -177,9 +286,8 @@ html.is-overlay #root {
   width: 318px;
   border-radius: 12px;
   background: var(--ov-bg-strip);
-  border: 1px solid rgba(var(--ov-line-rgb), 0.78);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.58);
-  backdrop-filter: blur(14px);
+  border: 1px solid rgba(var(--ov-line-rgb), 0.82);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.52);
   overflow: hidden;
 }
 .ov-02 .top-line {
@@ -265,9 +373,8 @@ html.is-overlay #root {
   width: 216px;
   border-radius: 12px;
   background: var(--ov-bg-card);
-  border: 1px solid rgba(var(--ov-line-rgb), 0.8);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.62);
-  backdrop-filter: blur(14px);
+  border: 1px solid rgba(var(--ov-line-rgb), 0.84);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.54);
   overflow: hidden;
 }
 .ov-03 .top-line { height: 2px; background: linear-gradient(90deg, var(--ov-pri), var(--ov-sec)); }
@@ -337,7 +444,6 @@ html.is-overlay #root {
   height: 100%;
   border-radius: 99px;
   background: linear-gradient(90deg, var(--ov-pri), var(--ov-sec));
-  transition: width 0.35s ease;
 }
 
 /* ================= 04 · STEALTH FLOATING ================= */
@@ -396,16 +502,14 @@ html.is-overlay #root {
   padding: 0 12px 0 9px;
   border-radius: 10px;
   background: var(--ov-bg-dock);
-  border: 1px solid rgba(var(--ov-line-rgb), 0.7);
-  backdrop-filter: blur(12px);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48);
+  border: 1px solid rgba(var(--ov-line-rgb), 0.75);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
   font-family: var(--ov-mono);
-  transition: border-color 0.25s, box-shadow 0.25s, background 0.25s;
 }
 .ov-05.alert .dock-main {
   background: var(--ov-bg-alert);
   border-color: var(--ov-sec);
-  box-shadow: 0 0 22px rgba(var(--ov-sec-rgb), 0.45), 0 8px 24px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 0 12px rgba(var(--ov-sec-rgb), 0.4), 0 4px 14px rgba(0, 0, 0, 0.52);
 }
 .ov-05 .fps {
   font: 700 16px/1 var(--ov-display);
@@ -428,13 +532,11 @@ html.is-overlay #root {
   gap: 8px;
   padding: 6px 10px;
   border-radius: 9px;
-  background: linear-gradient(90deg, rgba(var(--ov-pri-rgb), 0.28), rgba(var(--ov-sec-rgb), 0.26));
-  border: 1px solid rgba(var(--ov-sec-rgb), 0.62);
-  backdrop-filter: blur(12px);
+  background: linear-gradient(90deg, rgba(var(--ov-pri-rgb), 0.32), rgba(var(--ov-sec-rgb), 0.3));
+  border: 1px solid rgba(var(--ov-sec-rgb), 0.65);
   font: 700 10.5px/1.2 var(--ov-mono);
   color: #fff;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.58);
-  animation: ovToastIn 0.22s ease both;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.52);
 }
 .ov-05 .alert-badge {
   padding: 2px 6px;
@@ -449,10 +551,9 @@ html.is-overlay #root {
 .ov-06 {
   width: 282px;
   border-radius: 10px;
-  background: rgba(8, 6, 14, 0.9);
-  border: 1px solid rgba(var(--ov-line-rgb), 0.85);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(14px);
+  background: var(--ov-bg-card);
+  border: 1px solid rgba(var(--ov-line-rgb), 0.88);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.54);
   overflow: hidden;
   font-family: var(--ov-mono);
   font-variant-numeric: tabular-nums;

@@ -6,6 +6,7 @@ use crate::diagnostics::{Diagnosis, Hardware};
 use crate::games::Game;
 use crate::store::{self, Session};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
@@ -84,6 +85,14 @@ pub struct GameBackupMeta {
     pub applied_at: String,
     pub files: Vec<FileBackupEntry>,
     pub reg_entries: Vec<RegBackupEntry>,
+    /// Entradas de texto no Registro HKCU (Preferência de GPU do Windows / Compatibilidade DPI).
+    #[serde(default)]
+    pub reg_str_entries: Vec<RegStrBackupEntry>,
+    /// Indica se o boost de runtime (prioridade CPU / timer 1ms / energia) foi alterado.
+    #[serde(default)]
+    pub had_runtime_boost: bool,
+    #[serde(default)]
+    pub prev_runtime_boost: Option<GameRuntimeBoost>,
     /// Rótulo automático para a próxima sessão medida após otimizar (ex.: "Depois · Recomendado").
     #[serde(default)]
     pub pending_after_label: Option<String>,
@@ -101,6 +110,23 @@ pub struct RegBackupEntry {
     pub path: String,
     pub name: String,
     pub previous: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegStrBackupEntry {
+    pub path: String,
+    pub name: String,
+    pub previous: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GameRuntimeBoost {
+    #[serde(default)]
+    pub cpu_priority: String,
+    #[serde(default)]
+    pub timer_resolution: String,
+    #[serde(default)]
+    pub power_boost: String,
 }
 
 #[derive(Debug, Clone)]
@@ -197,6 +223,7 @@ enum TargetFormat {
     JsonCyberpunk,
     LuaTableCfg,
     RegistryHkcu(String),
+    WindowsGameBoost { exe_path: Option<String> },
 }
 
 #[derive(Debug, Clone)]
@@ -238,6 +265,13 @@ enum DisplayKind {
     CdUpscaleScale,
     CdPreset,
     AcMirageUpscale,
+    ZeldaAa,
+    ZeldaFg,
+    GpuPref,
+    FsoMode,
+    CpuPriority,
+    TimerRes,
+    PowerBoost,
 }
 
 fn format_raw(raw: Option<&str>, kind: DisplayKind) -> String {
@@ -402,6 +436,39 @@ fn format_raw(raw: Option<&str>, kind: DisplayKind) -> String {
             "2" => "FSR 2".into(),
             "3" => "XeSS".into(),
             _ => v.to_string(),
+        },
+        DisplayKind::ZeldaAa => match v {
+            "0" => "Desligado".into(),
+            "1" => "FXAA".into(),
+            "2" => "Alto".into(),
+            _ => v.to_string(),
+        },
+        DisplayKind::ZeldaFg => match v {
+            "0" => "Desligado".into(),
+            "1" => "AMD FSR 3".into(),
+            _ => v.to_string(),
+        },
+        DisplayKind::GpuPref => match v {
+            "1" => "Economia de energia".into(),
+            "2" => "Alto desempenho".into(),
+            _ => "Automático".into(),
+        },
+        DisplayKind::FsoMode => match v {
+            "1" => "Tela cheia direta".into(),
+            _ => "Padrão do Windows".into(),
+        },
+        DisplayKind::CpuPriority => match v {
+            "high" => "Alta".into(),
+            "above_normal" => "Acima do normal".into(),
+            _ => "Normal".into(),
+        },
+        DisplayKind::TimerRes => match v {
+            "1ms" => "1 ms (Baixa latência)".into(),
+            _ => "Padrão".into(),
+        },
+        DisplayKind::PowerBoost => match v {
+            "high_perf" => "Alto desempenho".into(),
+            _ => "Padrão".into(),
         },
     }
 }
@@ -812,6 +879,123 @@ fn write_hkcu_dword(path: &str, name: &str, val: Option<u32>) -> Result<(), Stri
             Ok(())
         }
     }
+}
+
+const DX_GPU_PREF_PATH: &str = "Software\\Microsoft\\DirectX\\UserGpuPreferences";
+const APPCOMPAT_LAYERS_PATH: &str = "Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers";
+
+fn read_hkcu_str(path: &str, name: &str) -> Option<String> {
+    RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(path)
+        .ok()?
+        .get_value::<String, _>(name)
+        .ok()
+}
+
+fn write_hkcu_str(path: &str, name: &str, val: Option<&str>) -> Result<(), String> {
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    match val.filter(|s| !s.trim().is_empty()) {
+        Some(v) => {
+            let (k, _) = hkcu.create_subkey(path).map_err(|e| format!("Falha ao abrir {path}: {e}"))?;
+            k.set_value(name, &v).map_err(|e| format!("Falha ao gravar {name}: {e}"))
+        }
+        None => {
+            if let Ok(k) = hkcu.open_subkey_with_flags(path, KEY_SET_VALUE) {
+                let _ = k.delete_value(name);
+            }
+            Ok(())
+        }
+    }
+}
+
+fn read_dx_pref_token(raw: &str, key: &str) -> Option<String> {
+    for part in raw.split(';') {
+        if let Some((k, v)) = part.trim().split_once('=') {
+            if k.trim().eq_ignore_ascii_case(key) {
+                return Some(v.trim().to_string());
+            }
+        }
+    }
+    None
+}
+
+fn patch_dx_pref_token(raw: &str, key: &str, value: &str) -> String {
+    let mut pairs: Vec<String> = Vec::new();
+    let mut replaced = false;
+    for part in raw.split(';') {
+        let p = part.trim();
+        if p.is_empty() {
+            continue;
+        }
+        if let Some((k, _)) = p.split_once('=') {
+            if k.trim().eq_ignore_ascii_case(key) {
+                if !replaced {
+                    pairs.push(format!("{key}={value}"));
+                    replaced = true;
+                }
+                continue;
+            }
+        }
+        pairs.push(p.to_string());
+    }
+    if !replaced {
+        pairs.push(format!("{key}={value}"));
+    }
+    format!("{};", pairs.join(";"))
+}
+
+fn read_appcompat_flag(raw: &str, flag: &str) -> String {
+    let present = raw
+        .split_whitespace()
+        .any(|tok| tok.eq_ignore_ascii_case(flag));
+    if present { "1".into() } else { "0".into() }
+}
+
+fn patch_appcompat_flag(raw: &str, flag: &str, enable: bool) -> String {
+    let mut tokens: Vec<String> = raw
+        .split_whitespace()
+        .filter(|t| *t != "~")
+        .filter(|t| !t.eq_ignore_ascii_case(flag))
+        .map(String::from)
+        .collect();
+    if enable {
+        tokens.push(flag.to_string());
+    }
+    if tokens.is_empty() {
+        String::new()
+    } else {
+        format!("~ {}", tokens.join(" "))
+    }
+}
+
+fn runtime_boosts_path() -> PathBuf {
+    store::root().join("game_boosts.json")
+}
+
+fn load_all_runtime_boosts() -> BTreeMap<String, GameRuntimeBoost> {
+    let p = runtime_boosts_path();
+    fs::read_to_string(p)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+pub fn load_runtime_boost(game_id: &str) -> Option<GameRuntimeBoost> {
+    load_all_runtime_boosts().remove(game_id)
+}
+
+fn save_runtime_boost(game_id: &str, boost: Option<GameRuntimeBoost>) -> Result<(), String> {
+    let mut map = load_all_runtime_boosts();
+    match boost {
+        Some(b) => {
+            map.insert(game_id.to_string(), b);
+        }
+        None => {
+            map.remove(game_id);
+        }
+    }
+    let json = serde_json::to_string_pretty(&map).map_err(|e| e.to_string())?;
+    write_atomic(&runtime_boosts_path(), &json)
 }
 
 // ---------- Definição dos perfis por jogo ----------
@@ -1757,7 +1941,56 @@ fn build_spec(game: &Game, preset: Preset, hw: &HwProfile) -> Option<GameSpec> {
         });
     }
 
-    // 23. Fallback genérico para qualquer jogo Unreal Engine (GameUserSettings.ini)
+    // 23. The Legend of Zelda: Breath of the Wild — Zelda on PC (settings.ini)
+    if n.contains("zelda") && !game.install_dir.trim().is_empty() {
+        let ini = PathBuf::from(game.install_dir.trim()).join("settings.ini");
+        if ini.exists() {
+            let low_gpu = hw.is_integrated_or_low_end();
+            let fps_target = if low_gpu {
+                "60"
+            } else {
+                match preset {
+                    Preset::Fps => {
+                        if hz >= 180 { "240" } else if hz >= 120 { "144" } else { "120" }
+                    }
+                    Preset::Quality => {
+                        if hz >= 120 { "120" } else { "60" }
+                    }
+                    Preset::Recommended => {
+                        if hz >= 144 { "144" } else if hz >= 120 { "120" } else { "60" }
+                    }
+                }
+            };
+            let (shadows, aa, fg) = if low_gpu {
+                ("0", "0", "0")
+            } else {
+                match preset {
+                    Preset::Fps => ("0", "1", if hw.supports_frame_gen() { "1" } else { "0" }),
+                    Preset::Quality => ("2", "2", "0"),
+                    Preset::Recommended => ("1", "2", if hw.supports_frame_gen() && hz >= 144 { "1" } else { "0" }),
+                }
+            };
+            return Some(GameSpec {
+                primary_path: Some(ini),
+                secondary_path: None,
+                format: TargetFormat::IniSection,
+                summary: format!(
+                    "Preset Zelda on PC para {} ({} Hz): ativa fixação de threads da CPU, desliga V-Sync e ajusta FPS++, Sombras e FSR 3 Frame Generation.",
+                    hw.gpu_name, hz
+                ),
+                rules: vec![
+                    rule("Graphics", "FPSLimit", "Limite de FPS", fps_target, DisplayKind::Raw, "Aproveita a taxa real do seu monitor via FPS++"),
+                    rule("Graphics", "VSync", "V-Sync", "0", DisplayKind::OnOff01, "Reduz atraso de resposta nos comandos"),
+                    rule("Graphics", "PinThreads", "Fixação de Threads da CPU", "1", DisplayKind::OnOff01, "Dedica núcleos fixos para reduzir engasgos e elevar o 1% Low"),
+                    rule("Graphics", "Shadows", "Sombras", shadows, DisplayKind::Tier03, "Equilibra fidelidade e carga em GPU"),
+                    rule("Graphics", "AntiAliasing", "Anti-Aliasing", aa, DisplayKind::ZeldaAa, "Suaviza serrilhados preservando nitidez"),
+                    rule("Graphics", "FrameGeneration", "Geração de Quadros (FSR 3)", fg, DisplayKind::ZeldaFg, "Multiplica fluidez em monitores de alta taxa de atualização"),
+                ],
+            });
+        }
+    }
+
+    // 24. Fallback genérico para qualquer jogo Unreal Engine (GameUserSettings.ini)
     if let Some(ue_ini) = find_unreal_config(game, &local) {
         let low_gpu = hw.is_integrated_or_low_end();
         let (sg_shadow, sg_effects, sg_foliage, sg_pp) = if low_gpu {
@@ -1799,6 +2032,117 @@ fn build_spec(game: &Game, preset: Preset, hw: &HwProfile) -> Option<GameSpec> {
     }
 
     None
+}
+
+/// Perfil universal do Windows + Runtime para qualquer jogo sem arquivo de configuração dedicado
+/// (ou cujo arquivo ainda não foi criado): aplica preferências oficiais de GPU/DirectX/DPI no HKCU
+/// e boost automático de prioridade de CPU, timer de 1 ms e energia enquanto o jogo estiver rodando.
+fn build_windows_boost_spec(game: &Game, preset: Preset, hw: &HwProfile) -> GameSpec {
+    let exe = crate::games::find_game_exe_for_boost(game)
+        .map(|p| p.to_string_lossy().to_string());
+    let (auto_hdr, fso_disable, cpu_prio, timer_res, power_boost) = match preset {
+        Preset::Fps => ("0", "1", "high", "1ms", "high_perf"),
+        Preset::Quality => ("1", "0", "above_normal", "default", "high_perf"),
+        Preset::Recommended => ("0", "0", "above_normal", "1ms", "high_perf"),
+    };
+
+    let mut rules: Vec<Rule> = Vec::new();
+    if exe.is_some() {
+        rules.push(rule(
+            "gpu_pref",
+            "GpuPreference",
+            "GPU de Alto Desempenho",
+            "2",
+            DisplayKind::GpuPref,
+            "Força o Windows a renderizar este jogo diretamente na sua placa de vídeo principal",
+        ));
+        rules.push(rule(
+            "gpu_pref",
+            "SwapEffectUpgradeEnable",
+            "Otimizações de Janela (Flip Model)",
+            "1",
+            DisplayKind::OnOff01,
+            "Reduz latência e ativa taxa variável (VRR) em modo janela sem bordas",
+        ));
+        rules.push(rule(
+            "gpu_pref",
+            "AutoHDREnable",
+            "Auto-HDR do Windows",
+            auto_hdr,
+            DisplayKind::OnOff01,
+            "Evita pós-processamento extra quando o foco é latência mínima",
+        ));
+        rules.push(rule(
+            "appcompat",
+            "HIGHDPIAWARE",
+            "Escala DPI Nativa (1:1)",
+            "1",
+            DisplayKind::OnOff01,
+            "Evita borramento ou escala incorreta de resolução pelo Windows",
+        ));
+        rules.push(rule(
+            "appcompat",
+            "DISABLEDXMAXIMIZEDWINDOWEDMODE",
+            "Otimizações de Tela Cheia",
+            fso_disable,
+            DisplayKind::FsoMode,
+            "Modo Tela Cheia Direta reduz sobrecarga do compositor em perfil competitivo",
+        ));
+    }
+    rules.push(rule(
+        "runtime",
+        "cpu_priority",
+        "Prioridade de CPU em Jogo",
+        cpu_prio,
+        DisplayKind::CpuPriority,
+        "Dá prioridade ao processo do jogo automaticamente quando ele estiver aberto",
+    ));
+    rules.push(rule(
+        "runtime",
+        "timer_resolution",
+        "Precisão do Timer em Jogo",
+        timer_res,
+        DisplayKind::TimerRes,
+        "Mantém resposta de 1 ms durante a partida e restaura ao fechar o jogo",
+    ));
+    rules.push(rule(
+        "runtime",
+        "power_boost",
+        "Energia Turbo em Jogo",
+        power_boost,
+        DisplayKind::PowerBoost,
+        "Garante plano Alto Desempenho enquanto o jogo roda, restaurando ao sair",
+    ));
+
+    GameSpec {
+        primary_path: exe.as_ref().map(PathBuf::from),
+        secondary_path: None,
+        format: TargetFormat::WindowsGameBoost { exe_path: exe },
+        summary: format!(
+            "Otimização dedicada de sistema para {} ({} · {} Hz): configura GPU de Alto Desempenho, Flip Model/DPI nativo no Windows e boost automático de CPU/timer durante a partida.",
+            game.name, hw.gpu_name, hw.refresh_hz
+        ),
+        rules,
+    }
+}
+
+fn spec_config_exists(spec: &GameSpec) -> bool {
+    match &spec.format {
+        TargetFormat::RegistryHkcu(reg_path) => {
+            RegKey::predef(HKEY_CURRENT_USER).open_subkey(reg_path).is_ok()
+        }
+        TargetFormat::WindowsGameBoost { .. } => true,
+        _ => spec.primary_path.as_ref().is_some_and(|p| p.exists()),
+    }
+}
+
+fn resolve_effective_spec(game: &Game, preset: Preset, hw: &HwProfile) -> GameSpec {
+    if let Some(spec) = build_spec(game, preset, hw) {
+        if spec_config_exists(&spec) {
+            return spec;
+        }
+    }
+    build_windows_boost_spec(game, preset, hw)
 }
 
 fn find_delta_force_config(game: &Game, local: &Path) -> Option<PathBuf> {
@@ -2072,6 +2416,12 @@ fn evaluate_spec(game: &Game, spec: &GameSpec, preset: Preset, hw: &HwProfile, s
             let exists = RegKey::predef(HKEY_CURRENT_USER).open_subkey(reg_path).is_ok();
             (exists, Some(format!("HKCU\\{reg_path}")), String::new(), String::new())
         }
+        TargetFormat::WindowsGameBoost { exe_path } => {
+            let label = exe_path
+                .clone()
+                .unwrap_or_else(|| format!("Boost Windows · {}", game.name));
+            (true, Some(label), String::new(), String::new())
+        }
         _ => {
             let found = spec.primary_path.as_ref().is_some_and(|p| p.exists());
             let p_txt = spec
@@ -2093,6 +2443,12 @@ fn evaluate_spec(game: &Game, spec: &GameSpec, preset: Preset, hw: &HwProfile, s
         }
     };
 
+    let rt_boost = if matches!(spec.format, TargetFormat::WindowsGameBoost { .. }) {
+        load_runtime_boost(&game.id)
+    } else {
+        None
+    };
+
     let mut changes = Vec::new();
     for r in &spec.rules {
         let cur_raw = if r.secondary_file {
@@ -2111,6 +2467,29 @@ fn evaluate_spec(game: &Game, spec: &GameSpec, preset: Preset, hw: &HwProfile, s
                 TargetFormat::JsonCyberpunk => read_cyberpunk_json(&primary_text, r.key),
                 TargetFormat::LuaTableCfg => read_lua_cfg(&primary_text, r.key),
                 TargetFormat::RegistryHkcu(reg_path) => read_hkcu_dword(reg_path, r.key),
+                TargetFormat::WindowsGameBoost { exe_path } => match r.section {
+                    "gpu_pref" => exe_path
+                        .as_deref()
+                        .and_then(|exe| read_hkcu_str(DX_GPU_PREF_PATH, exe))
+                        .and_then(|raw| read_dx_pref_token(&raw, r.key)),
+                    "appcompat" => Some(
+                        exe_path
+                            .as_deref()
+                            .and_then(|exe| read_hkcu_str(APPCOMPAT_LAYERS_PATH, exe))
+                            .map(|raw| read_appcompat_flag(&raw, r.key))
+                            .unwrap_or_else(|| "0".into()),
+                    ),
+                    "runtime" => rt_boost.as_ref().and_then(|b| {
+                        let v = match r.key {
+                            "cpu_priority" => b.cpu_priority.as_str(),
+                            "timer_resolution" => b.timer_resolution.as_str(),
+                            "power_boost" => b.power_boost.as_str(),
+                            _ => "",
+                        };
+                        (!v.is_empty()).then(|| v.to_string())
+                    }),
+                    _ => None,
+                },
             }
         };
         let changed = !values_equal(cur_raw.as_deref(), &r.target_raw);
@@ -2146,27 +2525,8 @@ pub fn get_plan(game: &Game, preset_str: &str, sessions: &[Session]) -> GameOpti
     let preset = Preset::parse(preset_str);
     let diag = store::load_diagnosis();
     let hw = HwProfile::from_diag(diag.as_ref());
-
-    if let Some(spec) = build_spec(game, preset, &hw) {
-        return evaluate_spec(game, &spec, preset, &hw, sessions);
-    }
-
-    let backup = load_backup_meta(&game.id);
-    GameOptimizationPlan {
-        game_id: game.id.clone(),
-        preset: preset.as_str().into(),
-        supported: false,
-        config_found: false,
-        config_path: None,
-        profile_name: format!("Recomendações por telemetria · {}", hw.gpu_name),
-        summary: "Este jogo ainda não possui arquivo de perfil mapeado para edição direta — use as dicas geradas a partir da sua telemetria real.".into(),
-        changes: Vec::new(),
-        pending_changes: 0,
-        has_backup: backup.is_some(),
-        applied_preset: backup.as_ref().map(|b| b.applied_preset.clone()),
-        applied_at: backup.as_ref().map(|b| b.applied_at.clone()),
-        telemetry_tips: build_telemetry_tips(sessions, &hw),
-    }
+    let spec = resolve_effective_spec(game, preset, &hw);
+    evaluate_spec(game, &spec, preset, &hw, sessions)
 }
 
 fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
@@ -2190,16 +2550,71 @@ pub fn apply_optimization(game: &Game, preset_str: &str, sessions: &[Session]) -
     let preset = Preset::parse(preset_str);
     let diag = store::load_diagnosis();
     let hw = HwProfile::from_diag(diag.as_ref());
-    let spec = build_spec(game, preset, &hw)
-        .ok_or("Perfil dedicado em preparação para este jogo")?;
+    let spec = resolve_effective_spec(game, preset, &hw);
 
     let bdir = backup_dir_for(&game.id);
     fs::create_dir_all(&bdir).map_err(|e| e.to_string())?;
     let existing_backup = load_backup_meta(&game.id);
     let mut new_files: Vec<FileBackupEntry> = Vec::new();
     let mut new_regs: Vec<RegBackupEntry> = Vec::new();
+    let mut new_reg_strs: Vec<RegStrBackupEntry> = Vec::new();
+    let mut had_runtime_boost = false;
+    let mut prev_runtime_boost: Option<GameRuntimeBoost> = None;
 
     match &spec.format {
+        TargetFormat::WindowsGameBoost { exe_path } => {
+            if let Some(exe) = exe_path {
+                let dx_rules: Vec<&Rule> = spec.rules.iter().filter(|r| r.section == "gpu_pref").collect();
+                if !dx_rules.is_empty() {
+                    let prev = read_hkcu_str(DX_GPU_PREF_PATH, exe);
+                    if existing_backup.is_none() {
+                        new_reg_strs.push(RegStrBackupEntry {
+                            path: DX_GPU_PREF_PATH.into(),
+                            name: exe.clone(),
+                            previous: prev.clone(),
+                        });
+                    }
+                    let mut val = prev.unwrap_or_default();
+                    for r in dx_rules {
+                        val = patch_dx_pref_token(&val, r.key, &r.target_raw);
+                    }
+                    write_hkcu_str(DX_GPU_PREF_PATH, exe, Some(&val))?;
+                }
+                let compat_rules: Vec<&Rule> = spec.rules.iter().filter(|r| r.section == "appcompat").collect();
+                if !compat_rules.is_empty() {
+                    let prev = read_hkcu_str(APPCOMPAT_LAYERS_PATH, exe);
+                    if existing_backup.is_none() {
+                        new_reg_strs.push(RegStrBackupEntry {
+                            path: APPCOMPAT_LAYERS_PATH.into(),
+                            name: exe.clone(),
+                            previous: prev.clone(),
+                        });
+                    }
+                    let mut val = prev.unwrap_or_default();
+                    for r in compat_rules {
+                        val = patch_appcompat_flag(&val, r.key, r.target_raw == "1");
+                    }
+                    write_hkcu_str(APPCOMPAT_LAYERS_PATH, exe, (!val.is_empty()).then_some(val.as_str()))?;
+                }
+            }
+            let rt_rules: Vec<&Rule> = spec.rules.iter().filter(|r| r.section == "runtime").collect();
+            if !rt_rules.is_empty() {
+                if existing_backup.is_none() {
+                    had_runtime_boost = true;
+                    prev_runtime_boost = load_runtime_boost(&game.id);
+                }
+                let mut boost = load_runtime_boost(&game.id).unwrap_or_default();
+                for r in rt_rules {
+                    match r.key {
+                        "cpu_priority" => boost.cpu_priority = r.target_raw.clone(),
+                        "timer_resolution" => boost.timer_resolution = r.target_raw.clone(),
+                        "power_boost" => boost.power_boost = r.target_raw.clone(),
+                        _ => {}
+                    }
+                }
+                save_runtime_boost(&game.id, Some(boost))?;
+            }
+        }
         TargetFormat::RegistryHkcu(reg_path) => {
             if RegKey::predef(HKEY_CURRENT_USER).open_subkey(reg_path).is_err() {
                 return Err("Abra o jogo ao menos uma vez para ele criar as configurações iniciais antes de otimizar.".into());
@@ -2259,7 +2674,7 @@ pub fn apply_optimization(game: &Game, preset_str: &str, sessions: &[Session]) -
                     TargetFormat::ValveKv => patch_valve_kv(&primary_text, r.key, &r.target_raw),
                     TargetFormat::JsonCyberpunk => patch_cyberpunk_json(&primary_text, r.key, &r.target_raw),
                     TargetFormat::LuaTableCfg => patch_lua_cfg(&primary_text, r.key, &r.target_raw),
-                    TargetFormat::RegistryHkcu(_) => primary_text,
+                    TargetFormat::RegistryHkcu(_) | TargetFormat::WindowsGameBoost { .. } => primary_text,
                 };
             }
             write_atomic(primary, &primary_text)?;
@@ -2317,6 +2732,9 @@ pub fn apply_optimization(game: &Game, preset_str: &str, sessions: &[Session]) -
             applied_at: now,
             files: new_files,
             reg_entries: new_regs,
+            reg_str_entries: new_reg_strs,
+            had_runtime_boost,
+            prev_runtime_boost,
             pending_after_label: after_lbl,
         },
     };
@@ -2356,6 +2774,12 @@ pub fn revert_optimization(game: &Game, preset_str: &str, sessions: &[Session]) 
     }
     for r in &meta.reg_entries {
         write_hkcu_dword(&r.path, &r.name, r.previous)?;
+    }
+    for r in &meta.reg_str_entries {
+        write_hkcu_str(&r.path, &r.name, r.previous.as_deref())?;
+    }
+    if meta.had_runtime_boost {
+        save_runtime_boost(&game.id, meta.prev_runtime_boost.clone())?;
     }
 
     let _ = fs::remove_dir_all(&bdir);
@@ -2416,18 +2840,60 @@ mod tests {
         for g in &games {
             let gs: Vec<Session> = sessions.iter().filter(|s| s.game_id == g.id).cloned().collect();
             let plan = get_plan(g, "recommended", &gs);
-            if plan.supported && plan.config_found {
-                supported_found += 1;
-                println!(
-                    "[OK] {} -> {} ({}/{} ajustes pendentes)",
-                    g.name,
-                    plan.config_path.as_deref().unwrap_or(""),
-                    plan.pending_changes,
-                    plan.changes.len()
-                );
-            }
+            assert!(
+                plan.supported && plan.config_found && !plan.changes.is_empty(),
+                "Todo jogo deve ter perfil de otimização ativo: {} (supported={}, found={}, changes={})",
+                g.name,
+                plan.supported,
+                plan.config_found,
+                plan.changes.len()
+            );
+            supported_found += 1;
+            println!(
+                "[OK] {} -> {} ({}/{} ajustes pendentes)",
+                g.name,
+                plan.config_path.as_deref().unwrap_or(""),
+                plan.pending_changes,
+                plan.changes.len()
+            );
         }
-        assert!(supported_found >= 1, "Deve detectar ao menos 1 jogo com perfil real instalado");
+        assert_eq!(supported_found, games.len());
+    }
+
+    #[test]
+    fn windows_boost_tokens_and_appcompat_patch_preserve_existing_values() {
+        let raw = "AppStatus=4;GpuPreference=1;";
+        let p1 = patch_dx_pref_token(raw, "GpuPreference", "2");
+        let p2 = patch_dx_pref_token(&p1, "SwapEffectUpgradeEnable", "1");
+        assert_eq!(read_dx_pref_token(&p2, "AppStatus").as_deref(), Some("4"));
+        assert_eq!(read_dx_pref_token(&p2, "GpuPreference").as_deref(), Some("2"));
+        assert_eq!(read_dx_pref_token(&p2, "SwapEffectUpgradeEnable").as_deref(), Some("1"));
+
+        let c1 = patch_appcompat_flag("~ RUNASADMIN", "HIGHDPIAWARE", true);
+        assert_eq!(read_appcompat_flag(&c1, "RUNASADMIN"), "1");
+        assert_eq!(read_appcompat_flag(&c1, "HIGHDPIAWARE"), "1");
+        let c2 = patch_appcompat_flag(&c1, "HIGHDPIAWARE", false);
+        assert_eq!(c2, "~ RUNASADMIN");
+        assert_eq!(patch_appcompat_flag("~ HIGHDPIAWARE", "HIGHDPIAWARE", false), "");
+
+        // Qualquer jogo desconhecido deve receber perfil universal Windows + Runtime
+        let unknown = Game {
+            id: "custom:unknown_999".into(),
+            name: "Jogo Desconhecido 3000".into(),
+            launcher: "Manual".into(),
+            install_dir: String::new(),
+            cover_url: None,
+            hero_url: None,
+            exe_path: None,
+            custom: true,
+            genres: Vec::new(),
+            developer: None,
+            release_year: None,
+        };
+        let plan = get_plan(&unknown, "fps", &[]);
+        assert!(plan.supported && plan.config_found);
+        assert!(plan.changes.iter().any(|c| c.key == "cpu_priority" && c.target == "Alta"));
+        assert!(plan.changes.iter().any(|c| c.key == "timer_resolution"));
     }
 
     #[test]

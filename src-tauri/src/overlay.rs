@@ -28,9 +28,22 @@ use tauri::{
     WebviewWindowBuilder,
 };
 
-const OVERLAY_W: f64 = 500.0;
-const OVERLAY_H: f64 = 340.0;
 const MARGIN: f64 = 14.0;
+
+/// Dimensões enxutas por estilo de overlay (evita superfície transparente gigante sobre jogos DX12/Vulkan).
+fn style_window_size(style: &str, user_scale_pct: u8) -> (f64, f64) {
+    let s = (user_scale_pct.clamp(80, 130) as f64) / 100.0;
+    let (w, h) = match style {
+        "01" => (430.0, 82.0),
+        "02" => (356.0, 142.0),
+        "03" => (256.0, 256.0),
+        "04" => (410.0, 88.0),
+        "05" => (410.0, 120.0),
+        "06" => (316.0, 272.0),
+        _ => (380.0, 180.0),
+    };
+    ((w * s).ceil(), (h * s).ceil())
+}
 
 const GWL_EXSTYLE: i32 = -20;
 const WS_EX_TRANSPARENT: isize = 0x0000_0020;
@@ -352,7 +365,9 @@ fn build_telemetry_payload(
     rtss_history: Option<&[f64]>,
     runtime_override: Option<String>,
 ) -> LiveTelemetry {
-    let gpu_pct = pm_gpu.or_else(|| s.sys.and_then(|x| x.gpu_pct).map(round1));
+    // Prioriza sempre o sensor nativo de hardware (AMD ADL2 / NVIDIA NVML / PDH) para uso real da GPU;
+    // pm_gpu (GPUBusy / FrameTime) só entra como fallback se o sensor de hardware não responder.
+    let gpu_pct = s.sys.and_then(|x| x.gpu_pct).map(round1).or(pm_gpu);
     let gpu_temp_c = s.sys.and_then(|x| x.gpu_temp_c).map(round1);
     let gpu_clock_mhz = s.sys.and_then(|x| x.gpu_clock_mhz);
     let gpu_power_w = s.sys.and_then(|x| x.gpu_power_w).map(round1);
@@ -366,27 +381,26 @@ fn build_telemetry_payload(
     let ram_total_gb = s.sys.and_then(|x| x.ram_total_gb).map(round1);
 
     let mut fps_source = if fps > 0.0 { "PresentMon" } else { "Fallback" };
-    // Se o PresentMon ainda não entregou frames (ex.: anti-cheat ou jogo aberto antes do VONRYX),
-    // aproveita automaticamente os dados oficiais do RTSSSharedMemoryV2 se o RTSS estiver rodando.
-    if fps <= 0.0 {
-        if let Some(r) = rtss {
-            if r.fps > 0.0 {
-                fps = r.fps;
-                ft = r.frametime_ms;
-                if let Some(l1) = r.low1_fps {
-                    low1 = l1;
-                }
-                if let Some(l01) = r.low01_fps {
-                    low01 = l01;
-                }
-                total_frames = total_frames.max(1);
-                if history_ms.is_empty() {
-                    if let Some(rh) = rtss_history {
-                        history_ms = rh.to_vec();
-                    }
-                }
-                fps_source = "RTSS";
+    // Se o PresentMon ainda não entregou frames (ex.: anti-cheat ou jogo aberto antes do VONRYX)
+    // ou reportar anomalia severa frente ao hook real do RTSS, usa automaticamente o RTSSSharedMemoryV2.
+    if let Some(r) = rtss {
+        let pm_anomalous = fps > 0.0 && r.fps >= 30.0 && fps < r.fps * 0.45;
+        if r.fps > 0.0 && (fps <= 0.0 || pm_anomalous) {
+            fps = r.fps;
+            ft = r.frametime_ms;
+            if let Some(l1) = r.low1_fps {
+                low1 = l1;
             }
+            if let Some(l01) = r.low01_fps {
+                low01 = l01;
+            }
+            total_frames = total_frames.max(1);
+            if history_ms.is_empty() || pm_anomalous {
+                if let Some(rh) = rtss_history {
+                    history_ms = rh.to_vec();
+                }
+            }
+            fps_source = "RTSS";
         }
     }
 
@@ -445,10 +459,15 @@ fn build_telemetry_payload(
 
 /// Formata o texto colorido (padrão RTSS `<C0=...>` / `<C1=...>`) quando o espelhamento RTSS opcional está ligado.
 fn format_rtss_osd_text(t: &LiveTelemetry, cfg: &OverlayConfig, theme: &str) -> String {
-    let (c_pri, c_sec) = if theme == "crimson-cyan" {
-        ("FF2D55", "22D3EE")
-    } else {
-        ("A855F7", "FF7A18")
+    let (c_pri, c_sec) = match theme {
+        "crimson-cyan" => ("FF2D55", "22D3EE"),
+        "emerald-gold" => ("10B981", "F59E0B"),
+        "cobalt-magenta" => ("3B82F6", "EC4899"),
+        "amber-ice" => ("F59E0B", "38BDF8"),
+        "lime-violet" => ("84CC16", "8B5CF6"),
+        "teal-coral" => ("14B8A6", "FB7185"),
+        "titanium-ember" => ("E2E8F0", "F43F5E"),
+        _ => ("A855F7", "FF7A18"),
     };
     let mut out = format!("<C0={c_pri}><C1={c_sec}><C2=FFFFFF><C3=B8B2CC>");
 
@@ -810,15 +829,15 @@ impl OverlayManager {
         };
 
         if should_show {
-            let Some(win) = get_or_create_window(app, &cfg.position, in_game_focus) else {
+            let Some(win) = get_or_create_window(app, &cfg, in_game_focus) else {
                 return;
             };
             let actually_visible = is_hwnd_visible(&win);
             if !was_visible || !actually_visible {
                 apply_win32_overlay_styles(&win);
             }
-            // Sempre confere o GetWindowRect real — se o canto ou monitor divergir, reposiciona na hora
-            position_window(app, &win, &cfg.position, in_game_focus);
+            // Sempre confere o GetWindowRect real — se o canto, estilo ou monitor divergir, reposiciona na hora
+            position_window(app, &win, &cfg, in_game_focus);
             if !was_visible || !actually_visible {
                 show_no_activate(&win);
             }
@@ -840,14 +859,18 @@ pub fn init(app: &AppHandle, mgr: OverlayManager, cap: capture::Shared, games: A
     spawn_telemetry_loop(app.clone(), mgr, cap);
 }
 
-fn get_or_create_window(app: &AppHandle, pos: &str, in_game: bool) -> Option<WebviewWindow> {
+fn get_or_create_window(app: &AppHandle, cfg: &OverlayConfig, in_game: bool) -> Option<WebviewWindow> {
     if let Some(w) = app.get_webview_window("overlay") {
         return Some(w);
     }
-    logger::info("OVERLAY", format!("criando janela overlay lazy (pos={pos}, in_game={in_game})"));
+    let (base_w, base_h) = style_window_size(&cfg.style, cfg.scale);
+    logger::info(
+        "OVERLAY",
+        format!("criando janela overlay lazy (pos={}, style={}, {base_w}x{base_h}, in_game={in_game})", cfg.position, cfg.style),
+    );
     let w = match WebviewWindowBuilder::new(app, "overlay", WebviewUrl::App("index.html#overlay".into()))
         .title("VONRYX Overlay")
-        .inner_size(OVERLAY_W, OVERLAY_H)
+        .inner_size(base_w, base_h)
         .decorations(false)
         .transparent(true)
         .shadow(false)
@@ -865,7 +888,7 @@ fn get_or_create_window(app: &AppHandle, pos: &str, in_game: bool) -> Option<Web
         }
     };
     apply_win32_overlay_styles(&w);
-    position_window(app, &w, pos, in_game);
+    position_window(app, &w, cfg, in_game);
     Some(w)
 }
 
@@ -960,7 +983,7 @@ fn monitor_rect_for_overlay(app: &AppHandle, ov_hwnd: isize, in_game: bool) -> O
     Some((rc, scale))
 }
 
-fn position_window(app: &AppHandle, win: &WebviewWindow, pos: &str, in_game: bool) {
+fn position_window(app: &AppHandle, win: &WebviewWindow, cfg: &OverlayConfig, in_game: bool) {
     let Ok(hwnd) = win.hwnd() else {
         return;
     };
@@ -969,9 +992,11 @@ fn position_window(app: &AppHandle, win: &WebviewWindow, pos: &str, in_game: boo
         return;
     };
 
-    let ww = (OVERLAY_W * scale).round() as i32;
-    let wh = (OVERLAY_H * scale).round() as i32;
+    let (base_w, base_h) = style_window_size(&cfg.style, cfg.scale);
+    let ww = (base_w * scale).round() as i32;
+    let wh = (base_h * scale).round() as i32;
     let pad = (MARGIN * scale).round() as i32;
+    let pos = cfg.position.as_str();
 
     let (x, y) = match pos {
         "top-right" => (rc.right - ww - pad, rc.top + pad),
@@ -1184,8 +1209,8 @@ fn spawn_telemetry_loop(app: AppHandle, mgr: OverlayManager, cap: capture::Share
         let mut rtss_osd_active = false;
 
         loop {
-            // 250ms (4 Hz): resposta fluida em telas 144/200/240+ Hz com custo de CPU desprezível
-            std::thread::sleep(Duration::from_millis(250));
+            // 500ms (2 Hz, padrão Afterburner/RTSS): minimiza commits DWM/WebView2 sobre jogos DX12/Vulkan Independent Flip
+            std::thread::sleep(Duration::from_millis(500));
             let snap = cap.lock().unwrap().live_snapshot();
             let cur_pid = snap.as_ref().map(|s| s.pid);
 

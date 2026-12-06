@@ -666,10 +666,117 @@ struct Active {
     daemon_attached: bool,
     live_tracker: Option<Arc<Mutex<LiveTracker>>>,
     sampler: Option<SysSampler>,
+    _boost: Option<ActiveGameBoost>,
     fallback_active: bool,
     save_session: bool,
     started: Instant,
     started_at: String,
+}
+
+/// Boost em tempo real aplicado ao processo do jogo quando o usuário ativou a otimização para ele.
+/// Restaura automaticamente a resolução de timer (1 ms) e o plano de energia ao fechar o jogo.
+struct ActiveGameBoost {
+    timer_1ms: bool,
+    prev_power_guid: Option<String>,
+}
+
+const PROCESS_SET_INFORMATION: u32 = 0x0200;
+const PROCESS_SYNCHRONIZE: u32 = 0x0010_0000;
+const WAIT_TIMEOUT: u32 = 0x0000_0102;
+const ABOVE_NORMAL_PRIORITY_CLASS: u32 = 0x0000_8000;
+const HIGH_PRIORITY_CLASS: u32 = 0x0000_0080;
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn OpenProcess(desired_access: u32, inherit_handle: i32, process_id: u32) -> *mut std::ffi::c_void;
+    fn SetPriorityClass(process: *mut std::ffi::c_void, priority_class: u32) -> i32;
+    fn WaitForSingleObject(handle: *mut std::ffi::c_void, milliseconds: u32) -> u32;
+    fn CloseHandle(handle: *mut std::ffi::c_void) -> i32;
+}
+
+fn is_pid_alive_fast(pid: u32) -> bool {
+    unsafe {
+        let h = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+        if h.is_null() {
+            // Se um anti-cheat negar SYNCHRONIZE, assume vivo para não encerrar cedo
+            return std::io::Error::last_os_error().raw_os_error() == Some(5);
+        }
+        let alive = WaitForSingleObject(h, 0) == WAIT_TIMEOUT;
+        CloseHandle(h);
+        alive
+    }
+}
+
+#[link(name = "winmm")]
+unsafe extern "system" {
+    fn timeBeginPeriod(period: u32) -> u32;
+    fn timeEndPeriod(period: u32) -> u32;
+}
+
+impl ActiveGameBoost {
+    fn acquire(game_id: &str, pid: u32) -> Option<Self> {
+        let cfg = crate::game_optimizer::load_runtime_boost(game_id)?;
+        let mut applied_any = false;
+
+        let prio_class = match cfg.cpu_priority.as_str() {
+            "high" => Some(HIGH_PRIORITY_CLASS),
+            "above_normal" => Some(ABOVE_NORMAL_PRIORITY_CLASS),
+            _ => None,
+        };
+        if let Some(cls) = prio_class {
+            unsafe {
+                let h = OpenProcess(PROCESS_SET_INFORMATION, 0, pid);
+                if !h.is_null() {
+                    if SetPriorityClass(h, cls) != 0 {
+                        applied_any = true;
+                        logger::info("BOOST", format!("prioridade aplicada pid={pid} nivel={}", cfg.cpu_priority));
+                    }
+                    CloseHandle(h);
+                }
+            }
+        }
+
+        let timer_1ms = if cfg.timer_resolution == "1ms" {
+            let ok = unsafe { timeBeginPeriod(1) } == 0;
+            if ok {
+                applied_any = true;
+                logger::info("BOOST", format!("timer 1ms ativado para {game_id}"));
+            }
+            ok
+        } else {
+            false
+        };
+
+        let prev_power_guid = if cfg.power_boost == "high_perf" {
+            let prev = crate::tweaks::enter_game_power_boost();
+            if prev.is_some() {
+                applied_any = true;
+                logger::info("BOOST", format!("plano de energia elevado para {game_id}"));
+            }
+            prev
+        } else {
+            None
+        };
+
+        if applied_any || timer_1ms || prev_power_guid.is_some() {
+            Some(Self { timer_1ms, prev_power_guid })
+        } else {
+            None
+        }
+    }
+}
+
+impl Drop for ActiveGameBoost {
+    fn drop(&mut self) {
+        if self.timer_1ms {
+            unsafe {
+                timeEndPeriod(1);
+            }
+        }
+        if let Some(ref guid) = self.prev_power_guid {
+            crate::tweaks::restore_power_scheme(guid);
+        }
+    }
 }
 
 const RELAY_FLAG: &str = "--capture-relay";
@@ -811,20 +918,9 @@ fn run_relay_worker(cfg: RelayArgs) {
     let pm_w = pm.clone();
     let target_pid = cfg.pid;
     let watcher = std::thread::spawn(move || {
-        let mut sys = System::new().ok();
-        let p_id = Pid::from_u32(target_pid);
-        let kind = ProcessRefreshKind::nothing();
         while !finished_w.load(Ordering::Acquire) {
-            std::thread::sleep(Duration::from_millis(250));
-            let mut should_stop = stop_w.exists();
-            if !should_stop {
-                if let Some(s) = sys.as_mut() {
-                    s.refresh_processes_specifics(ProcessesToUpdate::Some(&[p_id]), true, kind);
-                    if s.process(p_id).is_none() {
-                        should_stop = true;
-                    }
-                }
-            }
+            std::thread::sleep(Duration::from_millis(400));
+            let should_stop = stop_w.exists() || !is_pid_alive_fast(target_pid);
             if should_stop {
                 let _ = Command::new(&pm_w)
                     .args(["--terminate_existing_session", "--session_name", SESSION_NAME])
@@ -1131,6 +1227,7 @@ impl Capture {
         } else {
             self.last_error.clear();
         }
+        let boost = ActiveGameBoost::acquire(&game.id, pid);
         self.active = Some(Active {
             game,
             exe,
@@ -1141,6 +1238,7 @@ impl Capture {
             daemon_attached,
             live_tracker,
             sampler: Some(SysSampler::start()),
+            _boost: boost,
             fallback_active: uac_declined,
             save_session,
             started: Instant::now(),

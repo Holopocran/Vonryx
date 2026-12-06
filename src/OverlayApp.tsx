@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { api, Config, LiveTelemetry, normalizeTheme, OverlayConfig, OverlayRuntime, ThemeId } from "./api";
+import { api, Config, LiveTelemetry, normalizeTheme, OverlayConfig, OverlayRuntime, THEME_META, ThemeId } from "./api";
 import "./overlay.css";
 
 const STYLE_LABELS: Record<string, string> = {
@@ -31,34 +31,19 @@ function fmtTime(s: number) {
 }
 
 function MiniMonolith({ size = 18, theme = "purple-orange" }: { size?: number; theme?: ThemeId }) {
-  if (theme === "crimson-cyan") {
-    return (
-      <svg className="ov-pulse-v" width={size} height={size} viewBox="0 0 120 120" fill="none" aria-hidden="true">
-        <polygon points="18,24 31,32 56,92 53,99" fill="#343e4c" />
-        <polygon points="18,24 41,24 36,32 31,32" fill="#707e90" />
-        <polygon points="41,24 60,65 60,83 36,32" fill="#211218" />
-        <polygon points="102,24 89,32 64,92 67,99" fill="#2a3946" />
-        <polygon points="79,24 102,24 89,32 84,32" fill="#3ec4de" />
-        <polygon points="79,24 84,32 60,83 60,65" fill="#211218" />
-        <polygon points="53,99 67,99 64,92 60,83 56,92" fill="#161b24" />
-        <path d="M79 24 L102 24 L84 64" stroke="#67e8f9" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
-        <path d="M60 83 L36 32 M60 83 L84 32" stroke="#ff2d55" strokeWidth="6.5" strokeLinecap="round" opacity="0.76" />
-        <path d="M60 83 L36 32 M60 83 L84 32" stroke="#ffe4e8" strokeWidth="2.6" strokeLinecap="round" />
-      </svg>
-    );
-  }
+  const t = THEME_META[theme] ?? THEME_META["purple-orange"];
   return (
     <svg className="ov-pulse-v" width={size} height={size} viewBox="0 0 120 120" fill="none" aria-hidden="true">
-      <polygon points="18,24 31,32 56,92 53,99" fill="#3a3152" />
-      <polygon points="18,24 41,24 36,32 31,32" fill="#776b96" />
-      <polygon points="41,24 60,65 60,83 36,32" fill="#1d1430" />
-      <polygon points="102,24 89,32 64,92 67,99" fill="#3e2d3b" />
-      <polygon points="79,24 102,24 89,32 84,32" fill="#df8947" />
-      <polygon points="79,24 84,32 60,83 60,65" fill="#1d1430" />
-      <polygon points="53,99 67,99 64,92 60,83 56,92" fill="#1c152e" />
-      <path d="M79 24 L102 24 L84 64" stroke="#ff9842" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
-      <path d="M60 83 L36 32 M60 83 L84 32" stroke="#a855f7" strokeWidth="6.5" strokeLinecap="round" opacity="0.72" />
-      <path d="M60 83 L36 32 M60 83 L84 32" stroke="#e9d5ff" strokeWidth="2.6" strokeLinecap="round" />
+      <polygon points="18,24 31,32 56,92 53,99" fill={t.wingL} />
+      <polygon points="18,24 41,24 36,32 31,32" fill={t.wingLTop} />
+      <polygon points="41,24 60,65 60,83 36,32" fill={t.inner} />
+      <polygon points="102,24 89,32 64,92 67,99" fill={t.wingR} />
+      <polygon points="79,24 102,24 89,32 84,32" fill={t.wingRTop} />
+      <polygon points="79,24 84,32 60,83 60,65" fill={t.inner} />
+      <polygon points="53,99 67,99 64,92 60,83 56,92" fill={t.bg} />
+      <path d="M79 24 L102 24 L84 64" stroke={t.sec} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
+      <path d="M60 83 L36 32 M60 83 L84 32" stroke={t.pri} strokeWidth="6.5" strokeLinecap="round" opacity="0.76" />
+      <path d="M60 83 L36 32 M60 83 L84 32" stroke={t.priTint} strokeWidth="2.6" strokeLinecap="round" />
     </svg>
   );
 }
@@ -89,14 +74,15 @@ function Spark({
   const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x},${y}`).join("");
   const area = `${line} L${w},${h} L0,${h} Z`;
   const hasSpike = ptsSrc.some((v) => v > spikeThreshold);
+  const tMeta = THEME_META[theme] ?? THEME_META["purple-orange"];
   const stroke =
     theme === "crimson-cyan"
       ? hasSpike
-        ? "#ff2d55"
-        : "#22d3ee"
+        ? tMeta.pri
+        : tMeta.sec
       : hasSpike
-        ? "#ff7a18"
-        : "#a855f7";
+        ? tMeta.sec
+        : tMeta.pri;
 
   return (
     <svg className="spark-svg" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">
@@ -276,7 +262,7 @@ export default function OverlayApp() {
   }, [rt.preview, rt.refresh_hz, live?.active]);
 
   const theme: ThemeId = normalizeTheme(rt.theme);
-  const isCrimson = theme === "crimson-cyan";
+  const tMeta = THEME_META[theme] ?? THEME_META["purple-orange"];
   // Nunca renderiza a prévia falsa (144 FPS / PRÉVIA) quando o overlay está em modo real de jogo
   const data = live?.active ? live : rt.preview ? sim : null;
   if (!data) {
@@ -315,22 +301,16 @@ export default function OverlayApp() {
       : Math.round(data.fps);
   const mainUnit = isFallback ? "% GPU" : "FPS";
   const fpsColor = isWarming
-    ? isCrimson
-      ? "#8e9cb2"
-      : "#9a91b3"
+    ? tMeta.mut
     : isFallback
-      ? isCrimson
-        ? "#22d3ee"
-        : "#ff7a18"
+      ? tMeta.sec
       : data.fps >= fpsHigh
         ? "#ffffff"
         : data.fps >= fpsMid
-          ? isCrimson
-            ? "#cffafe"
-            : "#ffd7b5"
-          : isCrimson
-            ? "#ff2d55"
-            : "#ff7a18";
+          ? tMeta.secTint
+          : theme === "crimson-cyan"
+            ? tMeta.pri
+            : tMeta.sec;
   const gpuVal = data.gpu_pct != null ? `${Math.round(data.gpu_pct)}%` : "—";
   const gpuTemp = data.gpu_temp_c != null ? `${Math.round(data.gpu_temp_c)}°C` : null;
   const gpuClk = data.gpu_clock_mhz != null ? `${Math.round(data.gpu_clock_mhz)} MHz` : null;

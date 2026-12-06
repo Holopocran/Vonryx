@@ -313,6 +313,36 @@ fn set_power_scheme(guid: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Ativa Alto Desempenho temporariamente enquanto um jogo otimizado está rodando,
+/// retornando o GUID anterior caso tenha sido alterado (para restauração automática ao sair).
+pub fn enter_game_power_boost() -> Option<String> {
+    let (prev_guid, prev_name) = active_power_scheme();
+    if prev_guid.is_empty() {
+        return None;
+    }
+    let name_low = prev_name.to_lowercase();
+    let already_high = prev_guid.eq_ignore_ascii_case(HIGH_PERF_GUID)
+        || prev_guid.eq_ignore_ascii_case("e9a42b02-d5df-448d-aa00-03f14749eb61")
+        || name_low.contains("alto desempenho")
+        || name_low.contains("high performance")
+        || name_low.contains("desempenho máximo")
+        || name_low.contains("ultimate");
+    if already_high {
+        return None;
+    }
+    if set_power_scheme(HIGH_PERF_GUID) {
+        Some(prev_guid)
+    } else {
+        None
+    }
+}
+
+pub fn restore_power_scheme(guid: &str) {
+    if !guid.is_empty() {
+        let _ = set_power_scheme(guid);
+    }
+}
+
 // ---------- Aplicar 1 ajuste ----------
 
 fn apply_one_raw(id: &str, backups: &mut BackupStore) -> Result<(String, bool), String> {

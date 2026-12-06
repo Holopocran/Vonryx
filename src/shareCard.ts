@@ -1,4 +1,4 @@
-import { api, Diagnosis, fmt, Game, Metrics, Session, ThemeId } from "./api";
+import { api, Diagnosis, fmt, Game, Metrics, Session, THEME_META, ThemeId, ThemeMeta } from "./api";
 
 type CardStats = {
   avg: number;
@@ -24,7 +24,7 @@ function roundRect(
   ctx.closePath();
 }
 
-function drawMonolith(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, crimson: boolean) {
+function drawMonolith(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, t: ThemeMeta) {
   const s = size / 120;
   ctx.save();
   ctx.translate(x, y);
@@ -36,13 +36,13 @@ function drawMonolith(ctx: CanvasRenderingContext2D, x: number, y: number, size:
     ctx.fillStyle = fill;
     ctx.fill();
   };
-  poly([[18, 24], [31, 32], [56, 92], [53, 99]], crimson ? "#343e4c" : "#3a3152");
-  poly([[18, 24], [41, 24], [36, 32], [31, 32]], crimson ? "#707e90" : "#776b96");
-  poly([[41, 24], [60, 65], [60, 83], [36, 32]], crimson ? "#211218" : "#1d1430");
-  poly([[102, 24], [89, 32], [64, 92], [67, 99]], crimson ? "#2a3946" : "#3e2d3b");
-  poly([[79, 24], [102, 24], [89, 32], [84, 32]], crimson ? "#3ec4de" : "#df8947");
-  poly([[79, 24], [84, 32], [60, 83], [60, 65]], crimson ? "#211218" : "#1d1430");
-  poly([[53, 99], [67, 99], [64, 92], [60, 83], [56, 92]], crimson ? "#161b24" : "#1c152e");
+  poly([[18, 24], [31, 32], [56, 92], [53, 99]], t.wingL);
+  poly([[18, 24], [41, 24], [36, 32], [31, 32]], t.wingLTop);
+  poly([[41, 24], [60, 65], [60, 83], [36, 32]], t.inner);
+  poly([[102, 24], [89, 32], [64, 92], [67, 99]], t.wingR);
+  poly([[79, 24], [102, 24], [89, 32], [84, 32]], t.wingRTop);
+  poly([[79, 24], [84, 32], [60, 83], [60, 65]], t.inner);
+  poly([[53, 99], [67, 99], [64, 92], [60, 83], [56, 92]], t.bg);
 
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
@@ -50,18 +50,18 @@ function drawMonolith(ctx: CanvasRenderingContext2D, x: number, y: number, size:
   ctx.moveTo(79, 24);
   ctx.lineTo(102, 24);
   ctx.lineTo(84, 64);
-  ctx.strokeStyle = crimson ? "#67e8f9" : "#ff9842";
+  ctx.strokeStyle = t.sec;
   ctx.lineWidth = 2.6;
   ctx.stroke();
 
   ctx.save();
-  ctx.shadowColor = crimson ? "#ff2d55" : "#a855f7";
+  ctx.shadowColor = t.pri;
   ctx.shadowBlur = 14;
   ctx.beginPath();
   ctx.moveTo(36, 32);
   ctx.lineTo(60, 83);
   ctx.lineTo(84, 32);
-  ctx.strokeStyle = crimson ? "#ff2d55" : "#a855f7";
+  ctx.strokeStyle = t.pri;
   ctx.lineWidth = 6.5;
   ctx.stroke();
   ctx.restore();
@@ -70,7 +70,7 @@ function drawMonolith(ctx: CanvasRenderingContext2D, x: number, y: number, size:
   ctx.moveTo(36, 32);
   ctx.lineTo(60, 83);
   ctx.lineTo(84, 32);
-  ctx.strokeStyle = crimson ? "#ffe4e8" : "#e9d5ff";
+  ctx.strokeStyle = t.priTint;
   ctx.lineWidth = 2.6;
   ctx.stroke();
   ctx.restore();
@@ -123,7 +123,7 @@ export async function exportFpsShareCard(params: {
   theme: ThemeId;
 }): Promise<{ copied: boolean; savedPath: string }> {
   const { game, session, compare, diag, theme } = params;
-  const crimson = theme === "crimson-cyan";
+  const t = THEME_META[theme] ?? THEME_META["purple-orange"];
   const W = 1200;
   const H = 675;
   const canvas = document.createElement("canvas");
@@ -132,13 +132,13 @@ export async function exportFpsShareCard(params: {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Falha ao inicializar canvas");
 
-  const cBg = crimson ? "#06070c" : "#07050c";
-  const cPanel = crimson ? "#0f1420" : "#141022";
-  const cLine = crimson ? "#222e46" : "#2a2142";
-  const cPri = crimson ? "#ff2d55" : "#a855f7";
-  const cSec = crimson ? "#22d3ee" : "#ff7a18";
-  const cTxt = crimson ? "#f1f5f9" : "#f2effa";
-  const cMut = crimson ? "#8e9cb2" : "#9a91b3";
+  const cBg = t.bg;
+  const cPanel = t.panel;
+  const cLine = t.line;
+  const cPri = t.pri;
+  const cSec = t.sec;
+  const cTxt = t.txt;
+  const cMut = t.mut;
   const cGrn = "#22c55e";
 
   // Background + ambient radial glows
@@ -146,13 +146,13 @@ export async function exportFpsShareCard(params: {
   ctx.fillRect(0, 0, W, H);
 
   const g1 = ctx.createRadialGradient(180, 90, 20, 180, 90, 520);
-  g1.addColorStop(0, crimson ? "rgba(255,45,85,0.22)" : "rgba(168,85,247,0.24)");
+  g1.addColorStop(0, `rgba(${t.priRgb},0.23)`);
   g1.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = g1;
   ctx.fillRect(0, 0, W, H);
 
   const g2 = ctx.createRadialGradient(1040, 560, 20, 1040, 560, 480);
-  g2.addColorStop(0, crimson ? "rgba(34,211,238,0.18)" : "rgba(255,122,24,0.18)");
+  g2.addColorStop(0, `rgba(${t.secRgb},0.18)`);
   g2.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = g2;
   ctx.fillRect(0, 0, W, H);
@@ -181,7 +181,7 @@ export async function exportFpsShareCard(params: {
   ctx.fillRect(0, 0, W, 5);
 
   // Brand header
-  drawMonolith(ctx, 48, 34, 48, crimson);
+  drawMonolith(ctx, 48, 34, 48, t);
   ctx.font = '700 28px "Chakra Petch", "Segoe UI", sans-serif';
   ctx.fillStyle = cTxt;
   ctx.fillText("VON", 108, 68);
@@ -200,7 +200,7 @@ export async function exportFpsShareCard(params: {
   ctx.font = '700 13px "JetBrains Mono", Consolas, monospace';
   const pw = ctx.measureText(pillText).width + 30;
   roundRect(ctx, W - 48 - pw, 42, pw, 34, 17);
-  ctx.fillStyle = crimson ? "rgba(255,45,85,0.14)" : "rgba(168,85,247,0.16)";
+  ctx.fillStyle = `rgba(${t.priRgb},0.16)`;
   ctx.fill();
   ctx.strokeStyle = cPri;
   ctx.lineWidth = 1.2;
@@ -326,7 +326,7 @@ export async function exportFpsShareCard(params: {
 
     // Gradient fill under line
     const areaGrad = ctx.createLinearGradient(0, chartY + padT, 0, chartY + chartH - padB);
-    areaGrad.addColorStop(0, crimson ? "rgba(255,45,85,0.34)" : "rgba(168,85,247,0.34)");
+    areaGrad.addColorStop(0, `rgba(${t.priRgb},0.34)`);
     areaGrad.addColorStop(1, "rgba(0,0,0,0)");
     ctx.beginPath();
     ctx.moveTo(coords[0].x, chartY + chartH - padB);
