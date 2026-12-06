@@ -2,7 +2,7 @@ import { CSSProperties, ReactNode, RefObject, useCallback, useEffect, useMemo, u
 import { createPortal, flushSync } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ALL_THEMES, api, fmt, formatVersionBuild, CaptureStatus, Check, CompanionStatus, Config, Diagnosis, Game, GameMetadataInput, GameOptimizationPlan, MetadataCandidate, MetadataSourcesConfig, Metrics, normalizeTheme, OverlayConfig, OverlayPosition, OverlayStyle, Session, THEME_META, ThemeId, TweakBackup, UpdateStatus } from "./api";
+import { ALL_THEMES, api, fmt, formatVersionBuild, CaptureStatus, Check, Config, Diagnosis, Game, GameMetadataInput, GameOptimizationPlan, MetadataCandidate, MetadataSourcesConfig, Metrics, normalizeTheme, OverlayConfig, OverlayPosition, OverlayStyle, Session, THEME_META, ThemeId, TweakBackup, UpdateStatus } from "./api";
 import { MonolithLoader, MonolithMark, SplashScreen, ThemeContext } from "./MonolithMark";
 import { exportFpsShareCard } from "./shareCard";
 import "./App.css";
@@ -2768,8 +2768,6 @@ function Ajustes({
 }) {
   const [autostart, setAutostart] = useState(false);
   const [autoBusy, setAutoBusy] = useState(false);
-  const [ovPreview, setOvPreview] = useState(false);
-  const [companion, setCompanion] = useState<CompanionStatus>({ afterburner_running: false, rtss_running: false });
   const [showSupport, setShowSupport] = useState(false);
   const [metaBusy, setMetaBusy] = useState<null | "missing" | "all">(null);
   const ov: OverlayConfig = { ...DEFAULT_OVERLAY, ...cfg.overlay };
@@ -2809,30 +2807,11 @@ function Ajustes({
 
   useEffect(() => {
     api.getAutostart().then(setAutostart);
-    api.overlayRuntime().then((r) => setOvPreview(r.preview));
-    api.getCompanionStatus().then(setCompanion).catch(() => {});
-    const poll = setInterval(() => {
-      if (!document.hidden) api.getCompanionStatus().then(setCompanion).catch(() => {});
-    }, 5000);
-    const un = listen<{ preview: boolean }>("overlay-config", (e) => setOvPreview(e.payload.preview));
-    return () => {
-      clearInterval(poll);
-      un.then((f) => f());
-    };
   }, []);
 
   const updateOverlay = (patch: Partial<OverlayConfig>) => {
     const next: Config = { ...cfg, overlay: { ...ov, ...patch } };
     save(next);
-  };
-
-  const togglePreview = async () => {
-    try {
-      const r = await api.setOverlayPreview(!ovPreview);
-      setOvPreview(r.preview);
-    } catch (e) {
-      notify(String(e), true);
-    }
   };
 
   const toggleAutostart = async (enabled: boolean) => {
@@ -2933,23 +2912,21 @@ function Ajustes({
             <div className="kicker" style={{ marginBottom: 4 }}>Overlay em jogo · 100% anti-cheat safe</div>
             <h2 className="ov-sec-title">Telemetria na tela</h2>
           </div>
-          <div className="row">
-            {ovPreview && (
-              <button className="btn accent sm" onClick={() => api.triggerOverlayStutter()}>
-                ⚡ Simular Stutter
-              </button>
-            )}
-            <button className={`btn sm ${ovPreview ? "danger" : "primary"}`} style={{ height: 32 }} onClick={togglePreview}>
-              {ovPreview ? "Fechar prévia" : "Testar na tela"}
-            </button>
-          </div>
+          <button
+            type="button"
+            className={`btn sm ${ov.enabled ? "accent" : "ghost"}`}
+            style={{ height: 32 }}
+            onClick={() => updateOverlay({ enabled: !ov.enabled })}
+          >
+            {ov.enabled ? "● Overlay ativo" : "Overlay desativado"}
+          </button>
         </div>
 
         <label className="switch-row">
           <div>
-            <b>Mostrar overlay automaticamente ao medir jogos</b>
+            <b>Ativar overlay em jogo</b>
             <small>
-              Atalhos globais em jogo: <kbd>Alt+Shift+O</kbd> esconder/mostrar · <kbd>Alt+Shift+P</kbd> trocar estilo.
+              Você controla quando ligar ou desligar — aqui ou direto no jogo com <kbd>Alt+Shift+O</kbd> (<kbd>Alt+Shift+P</kbd> troca o estilo). Só aparece sobre o jogo em primeiro plano.
             </small>
           </div>
           <input
@@ -3051,31 +3028,6 @@ function Ajustes({
             })}
           </div>
         </div>
-
-        <div className="sep" />
-
-        <label className="switch-row">
-          <div>
-            <b>Integração RTSS (Tela Cheia Exclusiva)</b>
-            <small>
-              Espelha a telemetria do VONRYX no OSD do RivaTuner quando aberto — também aproveita automaticamente sensores do Afterburner e FPS do RTSS.
-            </small>
-            <div className="ov-companion-row">
-              <span className={`ov-comp-pill ${companion.rtss_running ? "on" : ""}`}>
-                <i /> RTSS {companion.rtss_running ? "ativo" : "fechado"}
-              </span>
-              <span className={`ov-comp-pill ${companion.afterburner_running ? "on" : ""}`}>
-                <i /> MSI Afterburner {companion.afterburner_running ? "ativo" : "fechado"}
-              </span>
-            </div>
-          </div>
-          <input
-            className="switch"
-            type="checkbox"
-            checked={ov.rtss_bridge ?? false}
-            onChange={(e) => updateOverlay({ rtss_bridge: e.target.checked })}
-          />
-        </label>
       </div>
 
       <div className="card form stagger" style={{ ...stagger(1), marginTop: 16 }}>

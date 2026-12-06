@@ -322,6 +322,7 @@ export type OverlayRuntime = {
 export type CompanionStatus = {
   afterburner_running: boolean;
   rtss_running: boolean;
+  rtss_other_osd_active?: boolean;
 };
 export type LiveTelemetry = {
   active: boolean;

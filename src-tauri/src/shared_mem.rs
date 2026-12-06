@@ -467,6 +467,7 @@ pub fn read_rtss_app(target_pid: u32) -> Option<RtssAppSample> {
 
 /// Escreve texto formatado do VONRYX no slot próprio `"VONRYX"` do `RTSSSharedMemoryV2`.
 /// Não interfere no slot do MSI Afterburner nem de outros clientes.
+#[allow(dead_code)]
 pub fn write_rtss_osd(text: &str) -> bool {
     let Some(reg) = MappedRegion::open("RTSSSharedMemoryV2", FILE_MAP_ALL_ACCESS) else {
         return false;
@@ -594,6 +595,7 @@ pub fn clear_rtss_osd() {
 pub struct CompanionStatus {
     pub afterburner_running: bool,
     pub rtss_running: bool,
+    pub rtss_other_osd_active: bool,
 }
 
 pub fn companion_status() -> CompanionStatus {
@@ -603,16 +605,44 @@ pub fn companion_status() -> CompanionStatus {
                 && unsafe { std::ptr::read_unaligned(r.ptr as *const u32) } == MAHM_SIG
         })
         .unwrap_or(false);
-    let rtss_running = MappedRegion::open("RTSSSharedMemoryV2", FILE_MAP_READ)
-        .map(|r| {
-            r.size >= 8
-                && unsafe { std::ptr::read_unaligned(r.ptr as *const u32) } == RTSS_SIG
-        })
-        .unwrap_or(false);
+    let (rtss_running, rtss_other_osd_active) =
+        match MappedRegion::open("RTSSSharedMemoryV2", FILE_MAP_READ) {
+            Some(r) if r.size >= std::mem::size_of::<RtssHeader>() => {
+                let hdr = unsafe { std::ptr::read_unaligned(r.ptr as *const RtssHeader) };
+                if hdr.dw_signature != RTSS_SIG || hdr.dw_version < 0x0002_0000 {
+                    (false, false)
+                } else {
+                    let arr_off = hdr.dw_osd_arr_offset as usize;
+                    let entry_sz = hdr.dw_osd_entry_size as usize;
+                    let arr_cnt = (hdr.dw_osd_arr_size as usize).min(16);
+                    let mut other = false;
+                    if entry_sz >= 512 {
+                        for i in 0..arr_cnt {
+                            let Some(off) = arr_off.checked_add(i * entry_sz) else {
+                                break;
+                            };
+                            if off + 512 > r.size {
+                                break;
+                            }
+                            let owner_slice =
+                                unsafe { std::slice::from_raw_parts(r.ptr.add(off + 256), 256) };
+                            let owner = cstr_prefix(owner_slice);
+                            if !owner.is_empty() && owner != "VONRYX" {
+                                other = true;
+                                break;
+                            }
+                        }
+                    }
+                    (true, other)
+                }
+            }
+            _ => (false, false),
+        };
     let _ = PAGE_READONLY;
     CompanionStatus {
         afterburner_running,
         rtss_running,
+        rtss_other_osd_active,
     }
 }
 

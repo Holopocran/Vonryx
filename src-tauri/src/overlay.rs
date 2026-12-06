@@ -326,13 +326,11 @@ pub struct OverlayRuntime {
 
 #[derive(Default)]
 struct Inner {
-    preview: bool,
-    hidden_by_hotkey: bool,
-    forced_by_hotkey: bool,
     visible: bool,
+    /// Verdadeiro quando o overlay está ativo para o jogo em foco (seja janela VONRYX ou modo OSD do RTSS)
+    overlay_active: bool,
     last_position: String,
     last_pid: Option<u32>,
-    last_enabled: Option<bool>,
 }
 
 #[derive(Clone, Default)]
@@ -457,93 +455,6 @@ fn build_telemetry_payload(
     }
 }
 
-/// Formata o texto colorido (padrão RTSS `<C0=...>` / `<C1=...>`) quando o espelhamento RTSS opcional está ligado.
-fn format_rtss_osd_text(t: &LiveTelemetry, cfg: &OverlayConfig, theme: &str) -> String {
-    let (c_pri, c_sec) = match theme {
-        "crimson-cyan" => ("FF2D55", "22D3EE"),
-        "emerald-gold" => ("10B981", "F59E0B"),
-        "cobalt-magenta" => ("3B82F6", "EC4899"),
-        "amber-ice" => ("F59E0B", "38BDF8"),
-        "lime-violet" => ("84CC16", "8B5CF6"),
-        "teal-coral" => ("14B8A6", "FB7185"),
-        "titanium-ember" => ("E2E8F0", "F43F5E"),
-        _ => ("A855F7", "FF7A18"),
-    };
-    let mut out = format!("<C0={c_pri}><C1={c_sec}><C2=FFFFFF><C3=B8B2CC>");
-
-    // Linha GPU
-    let mut gpu_parts = Vec::new();
-    if cfg.show_gpu_details {
-        if let Some(temp) = t.gpu_temp_c {
-            gpu_parts.push(format!("{:.0} C", temp));
-        }
-    }
-    if let Some(load) = t.gpu_pct {
-        gpu_parts.push(format!("{:.0}%", load));
-    }
-    if cfg.show_gpu_details {
-        if let Some(clk) = t.gpu_clock_mhz {
-            gpu_parts.push(format!("{clk} MHz"));
-        }
-        if let Some(w) = t.gpu_power_w {
-            gpu_parts.push(format!("{:.0}W", w));
-        }
-    }
-    if !gpu_parts.is_empty() {
-        out.push_str(&format!("<C0>GPU  <C2>{}\n", gpu_parts.join("  ")));
-    }
-
-    // Linha MEM (VRAM)
-    if cfg.show_ram {
-        if let Some(vram) = t.vram_gb {
-            out.push_str(&format!("<C0>MEM  <C2>{:.1} GB\n", vram));
-        }
-    }
-
-    // Linha CPU
-    let mut cpu_parts = Vec::new();
-    if cfg.show_cpu_details {
-        if let Some(temp) = t.cpu_temp_c {
-            cpu_parts.push(format!("{:.0} C", temp));
-        }
-    }
-    if let Some(load) = t.cpu_pct {
-        cpu_parts.push(format!("{:.0}%", load));
-    }
-    if cfg.show_cpu_details {
-        if let Some(clk) = t.cpu_clock_mhz {
-            cpu_parts.push(format!("{clk} MHz"));
-        }
-    }
-    if !cpu_parts.is_empty() {
-        out.push_str(&format!("<C1>CPU  <C2>{}\n", cpu_parts.join("  ")));
-    }
-
-    // Linha RAM
-    if cfg.show_ram {
-        if let Some(ram) = t.ram_used_gb {
-            out.push_str(&format!("<C1>RAM  <C2>{:.1} GB\n", ram));
-        }
-    }
-
-    // Linha FPS / API
-    let api_lbl = if cfg.show_api {
-        t.graphics_api.as_deref().unwrap_or("FPS")
-    } else {
-        "FPS"
-    };
-    if t.fps > 0.0 {
-        let mut line = format!("<C0>{api_lbl:<5}<C2>{:.0} FPS  <C3>{:.1} ms", t.fps, t.frametime_ms);
-        if t.low1_fps > 0.0 {
-            line.push_str(&format!("  <C1>1% {:.0}", t.low1_fps));
-        }
-        out.push_str(&line);
-    } else {
-        out.push_str(&format!("<C0>VONRYX <C3>Gargalo {}", t.bottleneck));
-    }
-    out
-}
-
 impl OverlayManager {
     pub fn new() -> Self {
         Self::default()
@@ -556,7 +467,7 @@ impl OverlayManager {
             config: full.overlay,
             theme: full.theme,
             refresh_hz: crate::tweaks::current_refresh_hz(),
-            preview: g.preview,
+            preview: false,
             visible: g.visible,
         }
     }
@@ -599,14 +510,8 @@ impl OverlayManager {
         }
     }
 
-    pub fn set_preview(&self, app: &AppHandle, on: bool) -> OverlayRuntime {
-        {
-            let mut g = self.inner.lock().unwrap();
-            g.preview = on;
-            if on {
-                g.hidden_by_hotkey = false;
-            }
-        }
+    pub fn set_preview(&self, app: &AppHandle, _on: bool) -> OverlayRuntime {
+        // Modo prévia removido: o usuário controla o overlay diretamente (ON/OFF) apenas em jogo.
         self.sync_window(app, None);
         let rt = self.runtime();
         let _ = app.emit("overlay-config", &rt);
@@ -614,32 +519,18 @@ impl OverlayManager {
     }
 
     pub fn clear_preview(&self, app: &AppHandle, game_pid: Option<u32>) {
-        let changed = {
-            let mut g = self.inner.lock().unwrap();
-            let was = g.preview;
-            g.preview = false;
-            was
-        };
         self.sync_window(app, game_pid);
-        if changed {
-            let rt = self.runtime();
-            let _ = app.emit("overlay-config", &rt);
-        }
     }
 
     pub fn apply_config(&self, app: &AppHandle, game_pid: Option<u32>) {
         let cfg = store::load_config().overlay;
+        if !cfg.enabled || !cfg.rtss_bridge {
+            shared_mem::clear_rtss_osd();
+        }
         {
             let mut g = self.inner.lock().unwrap();
-            let turned_off = g.last_enabled == Some(true) && !cfg.enabled;
-            g.last_enabled = Some(cfg.enabled);
-            if turned_off {
-                g.forced_by_hotkey = false;
-                g.hidden_by_hotkey = false;
-            }
             if game_pid.is_some() && g.last_pid != game_pid {
                 g.last_pid = game_pid;
-                g.preview = false;
             }
         }
         self.sync_window(app, game_pid);
@@ -647,39 +538,22 @@ impl OverlayManager {
         let _ = app.emit("overlay-config", &rt);
     }
 
-    /// Alterna o overlay a partir da bandeja (sempre fora da UI thread).
+    /// Alterna o overlay (ligar/desligar) a partir da bandeja, sincronizando o estado real salvo.
     pub fn toggle_visibility(&self, app: &AppHandle, game_pid: Option<u32>) {
-        let hwnd_vis = app
-            .get_webview_window("overlay")
-            .is_some_and(|w| is_hwnd_visible(&w));
-        {
-            let mut g = self.inner.lock().unwrap();
-            if g.visible || hwnd_vis {
-                g.preview = false;
-                g.forced_by_hotkey = false;
-                g.last_pid = game_pid;
-                if game_pid.is_some() {
-                    g.hidden_by_hotkey = true;
-                }
-            } else {
-                g.hidden_by_hotkey = false;
-                g.last_pid = game_pid;
-                if game_pid.is_some() {
-                    g.preview = false;
-                    g.forced_by_hotkey = true;
-                } else {
-                    g.preview = true;
-                }
-            }
+        let mut cfg = store::load_config();
+        cfg.overlay.enabled = !cfg.overlay.enabled;
+        let _ = store::save_config(&cfg);
+        if !cfg.overlay.enabled || !cfg.overlay.rtss_bridge {
+            shared_mem::clear_rtss_osd();
         }
         self.sync_window(app, game_pid);
         let rt = self.runtime();
         let _ = app.emit("overlay-config", &rt);
+        let _ = app.emit("config-updated", &cfg);
     }
 
     /// Alterna o overlay pelo atalho global (`Alt+Shift+O`).
-    /// Se não houver captura ativa mas um jogo/app real estiver em foco, inicia captura real
-    /// no processo em primeiro plano em vez de mostrar a prévia simulada (144 FPS).
+    /// O usuário liga/desliga o overlay de forma direta e persistente (nunca abre prévia fantasma na área de trabalho).
     pub fn toggle_from_hotkey(
         &self,
         app: &AppHandle,
@@ -690,66 +564,57 @@ impl OverlayManager {
         let hwnd_vis = app
             .get_webview_window("overlay")
             .is_some_and(|w| is_hwnd_visible(&w));
-        let currently_visible = self.inner.lock().unwrap().visible || hwnd_vis;
+        let currently_active = {
+            let g = self.inner.lock().unwrap();
+            g.overlay_active || g.visible || hwnd_vis
+        };
 
-        if currently_visible {
+        let mut cfg = store::load_config();
+        let has_fg_game = fg
+            .as_ref()
+            .is_some_and(|t| !is_ignorable_shell_or_self(t.pid, &t.exe_name));
+
+        // 1) Se o overlay está visível no jogo OU está armado sem jogo em foco -> DESLIGA
+        if currently_active || (!has_fg_game && cfg.overlay.enabled) {
+            cfg.overlay.enabled = false;
+            let _ = store::save_config(&cfg);
+            shared_mem::clear_rtss_osd();
+
             if let Some(stopped_st) = capture::stop_if_ad_hoc(cap) {
                 let _ = app.emit("capture-status", &stopped_st);
-                {
-                    let mut g = self.inner.lock().unwrap();
-                    g.preview = false;
-                    g.forced_by_hotkey = false;
-                    g.hidden_by_hotkey = false;
-                    g.last_pid = None;
-                }
-                self.sync_window(app, None);
-                let rt = self.runtime();
-                let _ = app.emit("overlay-config", &rt);
-                logger::info("OVERLAY", "Alt+Shift+O -> escondeu overlay e encerrou captura avulsa");
-                return;
-            }
-
-            let st = cap.lock().unwrap().status();
-            let game_pid = st.active.then_some(st.pid);
-            {
                 let mut g = self.inner.lock().unwrap();
-                g.preview = false;
-                g.forced_by_hotkey = false;
-                g.last_pid = game_pid;
-                if game_pid.is_some() {
-                    g.hidden_by_hotkey = true;
-                }
+                g.last_pid = None;
             }
-            self.sync_window(app, game_pid);
+            let st = cap.lock().unwrap().status();
+            self.sync_window(app, st.active.then_some(st.pid));
             let rt = self.runtime();
             let _ = app.emit("overlay-config", &rt);
-            logger::info("OVERLAY", format!("Alt+Shift+O -> escondeu overlay (game_pid={game_pid:?})"));
+            let _ = app.emit("config-updated", &cfg);
+            logger::info("OVERLAY", "Alt+Shift+O -> desativou overlay");
             return;
         }
 
-        // Overlay está escondido -> ativar
+        // 2) Overlay está desligado ou jogo em foco ainda não está sendo medido -> LIGA
+        cfg.overlay.enabled = true;
+        let _ = store::save_config(&cfg);
+        let _ = app.emit("config-updated", &cfg);
+
         let st = cap.lock().unwrap().status();
         if st.active {
             let game_pid = Some(st.pid);
-            {
-                let mut g = self.inner.lock().unwrap();
-                g.preview = false;
-                g.hidden_by_hotkey = false;
-                g.forced_by_hotkey = true;
-                g.last_pid = game_pid;
-            }
+            self.inner.lock().unwrap().last_pid = game_pid;
             self.sync_window(app, game_pid);
             let rt = self.runtime();
             let _ = app.emit("overlay-config", &rt);
             self.emit_telemetry_now(app, cap);
             logger::info(
                 "OVERLAY",
-                format!("Alt+Shift+O -> exibiu overlay em captura ativa game={} pid={}", st.game_name, st.pid),
+                format!("Alt+Shift+O -> ativou overlay em captura ativa game={} pid={}", st.game_name, st.pid),
             );
             return;
         }
 
-        // Sem captura ativa: se houver um jogo/app real em primeiro plano, inicia captura real nele
+        // Sem captura ativa: se houver um jogo real em primeiro plano, inicia captura real nele
         if let Some(target) = fg {
             if !is_ignorable_shell_or_self(target.pid, &target.exe_name) {
                 logger::info(
@@ -764,13 +629,7 @@ impl OverlayManager {
                     Ok(new_st) => {
                         let _ = app.emit("capture-status", &new_st);
                         let pid = new_st.active.then_some(new_st.pid);
-                        {
-                            let mut g = self.inner.lock().unwrap();
-                            g.preview = false;
-                            g.hidden_by_hotkey = false;
-                            g.forced_by_hotkey = true;
-                            g.last_pid = pid;
-                        }
+                        self.inner.lock().unwrap().last_pid = pid;
                         self.sync_window(app, pid);
                         let rt = self.runtime();
                         let _ = app.emit("overlay-config", &rt);
@@ -787,18 +646,11 @@ impl OverlayManager {
             }
         }
 
-        // Em foco está o próprio VONRYX ou a área de trabalho -> exibe prévia visual
-        {
-            let mut g = self.inner.lock().unwrap();
-            g.preview = true;
-            g.hidden_by_hotkey = false;
-            g.forced_by_hotkey = false;
-            g.last_pid = None;
-        }
+        // Nenhum jogo em foco: apenas arma o overlay (aparecerá quando o usuário entrar em um jogo)
         self.sync_window(app, None);
         let rt = self.runtime();
         let _ = app.emit("overlay-config", &rt);
-        logger::info("OVERLAY", "Alt+Shift+O -> ativou previa (nenhum jogo em foco)");
+        logger::info("OVERLAY", "Alt+Shift+O -> overlay armado (aguardando jogo em foco)");
     }
 
     pub fn cycle_style(&self, app: &AppHandle, game_pid: Option<u32>) {
@@ -816,20 +668,19 @@ impl OverlayManager {
         let _wg = self.win_lock.lock().unwrap();
         let cfg = store::load_config().overlay;
         let in_game_focus = game_pid.is_some_and(|pid| pid != 0 && foreground_pid_for_check(Some(pid)) == pid);
+        let should_show = in_game_focus && cfg.enabled;
 
-        let (should_show, was_visible) = {
+        let was_visible = {
             let mut g = self.inner.lock().unwrap();
             let prev = g.visible;
-            let want = g.preview
-                || (in_game_focus && g.forced_by_hotkey)
-                || (in_game_focus && cfg.enabled && !g.hidden_by_hotkey);
-            g.visible = want;
+            g.overlay_active = should_show;
+            g.visible = should_show;
             g.last_position = cfg.position.clone();
-            (want, prev)
+            prev
         };
 
         if should_show {
-            let Some(win) = get_or_create_window(app, &cfg, in_game_focus) else {
+            let Some(win) = get_or_create_window(app, &cfg, true) else {
                 return;
             };
             let actually_visible = is_hwnd_visible(&win);
@@ -837,7 +688,7 @@ impl OverlayManager {
                 apply_win32_overlay_styles(&win);
             }
             // Sempre confere o GetWindowRect real — se o canto, estilo ou monitor divergir, reposiciona na hora
-            position_window(app, &win, &cfg, in_game_focus);
+            position_window(app, &win, &cfg, true);
             if !was_visible || !actually_visible {
                 show_no_activate(&win);
             }
@@ -854,6 +705,8 @@ impl OverlayManager {
 }
 
 pub fn init(app: &AppHandle, mgr: OverlayManager, cap: capture::Shared, games: Arc<Mutex<Vec<Game>>>) {
+    // Limpa na inicialização qualquer slot "VONRYX" que tenha ficado preso no RTSS após atualização/crash
+    shared_mem::clear_rtss_osd();
     // Criação lazy: não abre janela nem aloca WebView2 do overlay até que seja realmente necessário
     spawn_hotkeys(app.clone(), mgr.clone(), cap.clone(), games);
     spawn_telemetry_loop(app.clone(), mgr, cap);
@@ -1206,7 +1059,6 @@ fn spawn_telemetry_loop(app: AppHandle, mgr: OverlayManager, cap: capture::Share
         let mut csv_tail: Option<SharedCsvTail> = None;
         let mut rtss_history: VecDeque<f64> = VecDeque::with_capacity(64);
         let mut rtss_history_pid: Option<u32> = None;
-        let mut rtss_osd_active = false;
 
         loop {
             // 500ms (2 Hz, padrão Afterburner/RTSS): minimiza commits DWM/WebView2 sobre jogos DX12/Vulkan Independent Flip
@@ -1218,11 +1070,6 @@ fn spawn_telemetry_loop(app: AppHandle, mgr: OverlayManager, cap: capture::Share
                 let mut g = mgr.inner.lock().unwrap();
                 if cur_pid != g.last_pid {
                     g.last_pid = cur_pid;
-                    g.hidden_by_hotkey = false;
-                    g.forced_by_hotkey = false;
-                    if cur_pid.is_some() {
-                        g.preview = false;
-                    }
                 }
             }
 
@@ -1233,19 +1080,11 @@ fn spawn_telemetry_loop(app: AppHandle, mgr: OverlayManager, cap: capture::Share
                 csv_tail = None;
                 rtss_history.clear();
                 rtss_history_pid = None;
-                if rtss_osd_active {
-                    shared_mem::clear_rtss_osd();
-                    rtss_osd_active = false;
-                }
                 continue;
             };
 
             let visible = mgr.inner.lock().unwrap().visible;
             if !visible {
-                if rtss_osd_active {
-                    shared_mem::clear_rtss_osd();
-                    rtss_osd_active = false;
-                }
                 continue;
             }
 
@@ -1305,15 +1144,6 @@ fn spawn_telemetry_loop(app: AppHandle, mgr: OverlayManager, cap: capture::Share
                 (!rtss_hist_vec.is_empty()).then_some(rtss_hist_vec.as_slice()),
                 tail_runtime,
             );
-
-            let full_cfg = store::load_config();
-            if full_cfg.overlay.rtss_bridge {
-                let text = format_rtss_osd_text(&payload, &full_cfg.overlay, &full_cfg.theme);
-                rtss_osd_active = shared_mem::write_rtss_osd(&text);
-            } else if rtss_osd_active {
-                shared_mem::clear_rtss_osd();
-                rtss_osd_active = false;
-            }
 
             let _ = app.emit_to("overlay", "overlay-telemetry", payload);
         }
