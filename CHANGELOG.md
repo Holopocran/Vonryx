@@ -2,12 +2,14 @@
 
 Todas as mudanças relevantes de cada versão do **VONRYX**.
 
-## [0.3.2] - 2026-12-03
+## [0.3.2] - 2026-12-06
 
 ### Novidades
 - **Nova Página Personalizada (Showcase VONRYX):** redesenhada do zero com a identidade visual oficial do aplicativo — troca ao vivo entre **★ Roxo & Laranja** e **Vermelho & Ciano** com onda neon, partículas animadas, Score Ring, ficha de setup, saúde do sistema, gráficos interativos atualizados ao alternar sessões e placar filtrável.
 
 ### Correções
+- **Overlay pelo atalho (`Alt+Shift+O`) captando FPS real em qualquer jogo:** ativar o overlay pelo atalho agora inicia automaticamente a medição real no jogo em primeiro plano (inclusive jogos fora da biblioteca, jogos UWP/Xbox e após troca de tela/Alt+Tab), sem cair na prévia simulada.
+- **Adicionar jogos manualmente corrigido:** corrigido o erro em que a tela escurecia sem exibir a janela de seleção ao clicar em **+ Adicionar**, além de melhorar a abertura do seletor de arquivos `.exe` do Windows.
 - **Atalho garantido no Menu Iniciar do Windows:** o instalador agora garante a criação do atalho `VONRYX` no Menu Iniciar tanto em instalações novas quanto após atualizações automáticas silenciosas.
 
 ### Melhorias

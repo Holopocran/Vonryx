@@ -252,56 +252,91 @@ struct OpenFileNameW {
     flags_ex: u32,
 }
 
+struct ComStaGuard(bool);
+impl Drop for ComStaGuard {
+    fn drop(&mut self) {
+        if self.0 {
+            #[link(name = "ole32")]
+            unsafe extern "system" {
+                fn CoUninitialize();
+            }
+            unsafe { CoUninitialize() };
+        }
+    }
+}
+
+fn pick_game_exe_sta(hwnd: isize) -> Result<Option<String>, String> {
+    #[link(name = "ole32")]
+    unsafe extern "system" {
+        fn CoInitializeEx(pv_reserved: *mut std::ffi::c_void, dw_coinit: u32) -> i32;
+    }
+    #[link(name = "comdlg32")]
+    unsafe extern "system" {
+        fn GetOpenFileNameW(lpofn: *mut OpenFileNameW) -> i32;
+        fn CommDlgExtendedError() -> u32;
+    }
+    const COINIT_APARTMENTTHREADED: u32 = 0x2;
+    const COINIT_DISABLE_OLE1DDE: u32 = 0x4;
+    const OFN_FILEMUSTEXIST: u32 = 0x0000_1000;
+    const OFN_PATHMUSTEXIST: u32 = 0x0000_0800;
+    const OFN_NOCHANGEDIR: u32 = 0x0000_0008;
+    const OFN_EXPLORER: u32 = 0x0008_0000;
+
+    let hr = unsafe { CoInitializeEx(std::ptr::null_mut(), COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
+    let _com = ComStaGuard(hr >= 0);
+
+    let filter: Vec<u16> = "Executáveis de jogos (*.exe)\0*.exe\0Todos os arquivos (*.*)\0*.*\0\0"
+        .encode_utf16()
+        .collect();
+    let title: Vec<u16> = "Selecionar executável do jogo\0".encode_utf16().collect();
+    let mut buf = vec![0u16; 4096];
+
+    let mut ofn = OpenFileNameW {
+        l_struct_size: std::mem::size_of::<OpenFileNameW>() as u32,
+        hwnd_owner: hwnd,
+        h_instance: 0,
+        lpstr_filter: filter.as_ptr(),
+        lpstr_custom_filter: std::ptr::null_mut(),
+        n_max_cust_filter: 0,
+        n_filter_index: 1,
+        lpstr_file: buf.as_mut_ptr(),
+        n_max_file: buf.len() as u32,
+        lpstr_file_title: std::ptr::null_mut(),
+        n_max_file_title: 0,
+        lpstr_initial_dir: std::ptr::null(),
+        lpstr_title: title.as_ptr(),
+        flags: OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR,
+        n_file_offset: 0,
+        n_file_extension: 0,
+        lpstr_def_ext: std::ptr::null(),
+        l_cust_data: 0,
+        lpfn_hook: 0,
+        lp_template_name: std::ptr::null(),
+        pv_reserved: std::ptr::null_mut(),
+        dw_reserved: 0,
+        flags_ex: 0,
+    };
+    let ok = unsafe { GetOpenFileNameW(&mut ofn) };
+    if ok == 0 {
+        let err = unsafe { CommDlgExtendedError() };
+        if err != 0 {
+            logger::error("DIALOG", format!("GetOpenFileNameW falhou: CommDlgExtendedError=0x{err:04X}"));
+            return Err(format!("Não foi possível abrir o seletor de arquivos (erro 0x{err:04X})"));
+        }
+        return Ok(None);
+    }
+    let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    Ok(Some(String::from_utf16_lossy(&buf[..end])))
+}
+
 #[tauri::command]
 async fn pick_game_exe(window: tauri::WebviewWindow) -> Result<Option<String>, String> {
     let hwnd = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
     blocking(move || {
-        #[link(name = "comdlg32")]
-        unsafe extern "system" {
-            fn GetOpenFileNameW(lpofn: *mut OpenFileNameW) -> i32;
-        }
-        const OFN_FILEMUSTEXIST: u32 = 0x0000_1000;
-        const OFN_PATHMUSTEXIST: u32 = 0x0000_0800;
-        const OFN_NOCHANGEDIR: u32 = 0x0000_0008;
-        const OFN_EXPLORER: u32 = 0x0008_0000;
-
-        let filter: Vec<u16> = "Executáveis de jogos (*.exe)\0*.exe\0Todos os arquivos (*.*)\0*.*\0\0"
-            .encode_utf16()
-            .collect();
-        let title: Vec<u16> = "Selecionar executável do jogo\0".encode_utf16().collect();
-        let mut buf = vec![0u16; 4096];
-
-        let mut ofn = OpenFileNameW {
-            l_struct_size: std::mem::size_of::<OpenFileNameW>() as u32,
-            hwnd_owner: hwnd,
-            h_instance: 0,
-            lpstr_filter: filter.as_ptr(),
-            lpstr_custom_filter: std::ptr::null_mut(),
-            n_max_cust_filter: 0,
-            n_filter_index: 1,
-            lpstr_file: buf.as_mut_ptr(),
-            n_max_file: buf.len() as u32,
-            lpstr_file_title: std::ptr::null_mut(),
-            n_max_file_title: 0,
-            lpstr_initial_dir: std::ptr::null(),
-            lpstr_title: title.as_ptr(),
-            flags: OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR,
-            n_file_offset: 0,
-            n_file_extension: 0,
-            lpstr_def_ext: std::ptr::null(),
-            l_cust_data: 0,
-            lpfn_hook: 0,
-            lp_template_name: std::ptr::null(),
-            pv_reserved: std::ptr::null_mut(),
-            dw_reserved: 0,
-            flags_ex: 0,
-        };
-        let ok = unsafe { GetOpenFileNameW(&mut ofn) };
-        if ok == 0 {
-            return Ok(None);
-        }
-        let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
-        Ok(Some(String::from_utf16_lossy(&buf[..end])))
+        // Usa thread dedicada com COM STA limpa para nunca colidir com threads MTA do WMI no pool do Tokio
+        std::thread::spawn(move || pick_game_exe_sta(hwnd))
+            .join()
+            .map_err(|_| "Falha ao abrir seletor de arquivos".to_string())?
     })
     .await
 }
@@ -412,6 +447,11 @@ async fn set_config(app: AppHandle, state: State<'_, AppState>, config: store::C
 #[tauri::command]
 fn overlay_runtime(state: State<'_, AppState>) -> overlay::OverlayRuntime {
     state.overlay.runtime()
+}
+
+#[tauri::command]
+fn overlay_telemetry(state: State<'_, AppState>) -> Option<overlay::LiveTelemetry> {
+    state.overlay.current_telemetry(&state.capture)
 }
 
 #[tauri::command]
@@ -687,7 +727,8 @@ pub fn run() {
         overlay: overlay::OverlayManager::new(),
         updater: updater::UpdaterManager::new(),
     };
-    let (games_bg, cap_bg, cap_quit, cap_ov, cap_tray, cap_upd, ov_setup, ov_tray, upd_setup) = (
+    let (games_bg, games_ov, cap_bg, cap_quit, cap_ov, cap_tray, cap_upd, ov_setup, ov_tray, upd_setup) = (
+        state.games.clone(),
         state.games.clone(),
         state.capture.clone(),
         state.capture.clone(),
@@ -740,8 +781,14 @@ pub fn run() {
                 .on_menu_event(move |app, e| match e.id.as_ref() {
                     "open" => show_main(app),
                     "toggle_overlay" => {
-                        let st = cap_tray.lock().unwrap().status();
-                        ov_tray.toggle_visibility(app, st.active.then_some(st.pid));
+                        let app_c = app.clone();
+                        let cap_c = cap_tray.clone();
+                        let ov_c = ov_tray.clone();
+                        // Executa fora da UI thread para evitar deadlock do WebView2 ao criar/mostrar o overlay
+                        std::thread::spawn(move || {
+                            let st = cap_c.lock().unwrap().status();
+                            ov_c.toggle_visibility(&app_c, st.active.then_some(st.pid));
+                        });
                     }
                     "quit" => {
                         capture::shutdown(&cap_exit);
@@ -756,7 +803,7 @@ pub fn run() {
                 })
                 .build(app)?;
 
-            overlay::init(app.handle(), ov_setup, cap_ov);
+            overlay::init(app.handle(), ov_setup, cap_ov, games_ov);
             let upd_post_game = upd_setup.clone();
             let cap_post_game = cap_upd.clone();
             upd_setup.spawn_startup_check(app.handle().clone(), cap_upd);
@@ -845,6 +892,7 @@ pub fn run() {
             get_config,
             set_config,
             overlay_runtime,
+            overlay_telemetry,
             set_overlay_preview,
             trigger_overlay_stutter,
             generate_report,

@@ -77,7 +77,7 @@ export type Metrics = {
   gpu_busy_pct: number | null; cpu_avg_pct?: number | null; vram_max_gb?: number | null; timeline: number[];
 };
 export type Session = { id: string; game_id: string; game_name: string; exe: string; started_at: string; ended_at: string; label: string; metrics: Metrics };
-export type CaptureStatus = { active: boolean; game_name: string; exe: string; pid: number; elapsed_s: number; elevated: boolean; last_error: string; fallback_active?: boolean };
+export type CaptureStatus = { active: boolean; game_name: string; exe: string; pid: number; elapsed_s: number; elevated: boolean; last_error: string; fallback_active?: boolean; ad_hoc?: boolean };
 export type ThemeId = "purple-orange" | "crimson-cyan";
 export const normalizeTheme = (t?: string | null): ThemeId =>
   t === "crimson-cyan" ? "crimson-cyan" : "purple-orange";
@@ -169,6 +169,7 @@ export const api = {
   getConfig: () => invoke<Config>("get_config"),
   setConfig: (config: Config) => invoke<void>("set_config", { config }),
   overlayRuntime: () => invoke<OverlayRuntime>("overlay_runtime"),
+  overlayTelemetry: () => invoke<LiveTelemetry | null>("overlay_telemetry"),
   setOverlayPreview: (enabled: boolean) => invoke<OverlayRuntime>("set_overlay_preview", { enabled }),
   triggerOverlayStutter: () => invoke<void>("trigger_overlay_stutter"),
   generateReport: (open = true) => invoke<string>("generate_report", { open }),

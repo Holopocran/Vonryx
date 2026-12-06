@@ -6,10 +6,11 @@
 //! - Recebe frames em tempo real do pipe `--output_stdout` do PresentMon (via `capture::live_snapshot`),
 //!   com fallback automático para PDH GPU/CPU/VRAM quando anti-cheat bloqueia frames.
 //! - Atalhos globais nativos via Win32 `RegisterHotKey`:
-//!   - `Alt + Shift + O` → Mostrar / esconder overlay
+//!   - `Alt + Shift + O` → Mostrar / esconder overlay (iniciando captura real no jogo em foco se ainda não estiver medindo)
 //!   - `Alt + Shift + P` → Alternar entre os 5 estilos (01..05)
 
-use crate::capture::{self, LiveTracker};
+use crate::capture::{self, LiveSnapshot, LiveTracker};
+use crate::games::Game;
 use crate::logger;
 use crate::store::{self, OverlayConfig};
 use serde::Serialize;
@@ -17,9 +18,13 @@ use std::fs::OpenOptions;
 use std::io::{Read, Seek, SeekFrom};
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
+};
 
 const OVERLAY_W: f64 = 480.0;
 const OVERLAY_H: f64 = 290.0;
@@ -41,6 +46,7 @@ const SWP_SHOWWINDOW: u32 = 0x0040;
 const SWP_FRAMECHANGED: u32 = 0x0020;
 const SWP_ASYNCWINDOWPOS: u32 = 0x4000;
 const MONITOR_DEFAULTTONEAREST: u32 = 2;
+const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
 
 const MOD_ALT: u32 = 0x0001;
 const MOD_SHIFT: u32 = 0x0004;
@@ -53,6 +59,23 @@ const HK_CYCLE: i32 = 2;
 
 const FILE_SHARE_ALL: u32 = 0x1 | 0x2 | 0x4;
 const STYLES: [&str; 5] = ["01", "02", "03", "04", "05"];
+
+const SHELL_EXES: &[&str] = &[
+    "explorer.exe",
+    "shellexperiencehost.exe",
+    "searchhost.exe",
+    "searchapp.exe",
+    "startmenuexperiencehost.exe",
+    "lockapp.exe",
+    "applicationframehost.exe",
+    "textinputhost.exe",
+    "dwm.exe",
+    "csrss.exe",
+    "taskmgr.exe",
+    "screenclippinghost.exe",
+    "snippingtool.exe",
+    "vonryx.exe",
+];
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -87,6 +110,12 @@ struct Msg {
     pt: Point,
 }
 
+#[repr(C)]
+struct ChildPidSearch {
+    host_pid: u32,
+    found_pid: u32,
+}
+
 #[link(name = "user32")]
 unsafe extern "system" {
     fn GetWindowLongPtrW(hwnd: isize, index: i32) -> isize;
@@ -100,11 +129,82 @@ unsafe extern "system" {
     fn IsWindowVisible(hwnd: isize) -> i32;
     fn GetForegroundWindow() -> isize;
     fn GetWindowThreadProcessId(hwnd: isize, pid: *mut u32) -> u32;
+    fn GetWindowTextW(hwnd: isize, lp_string: *mut u16, max_count: i32) -> i32;
+    fn EnumChildWindows(
+        hwnd_parent: isize,
+        lp_enum_func: unsafe extern "system" fn(isize, isize) -> i32,
+        lparam: isize,
+    ) -> i32;
     fn RegisterHotKey(hwnd: isize, id: i32, modifiers: u32, vk: u32) -> i32;
     fn GetMessageW(msg: *mut Msg, hwnd: isize, min: u32, max: u32) -> i32;
 }
 
-fn foreground_pid() -> u32 {
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn OpenProcess(desired_access: u32, inherit_handle: i32, process_id: u32) -> *mut std::ffi::c_void;
+    fn QueryFullProcessImageNameW(
+        process: *mut std::ffi::c_void,
+        flags: u32,
+        exe_name: *mut u16,
+        size: *mut u32,
+    ) -> i32;
+    fn CloseHandle(h_object: *mut std::ffi::c_void) -> i32;
+}
+
+unsafe extern "system" fn enum_uwp_child_proc(hwnd: isize, lparam: isize) -> i32 {
+    let ctx = unsafe { &mut *(lparam as *mut ChildPidSearch) };
+    let mut pid: u32 = 0;
+    unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+    if pid != 0 && pid != ctx.host_pid {
+        ctx.found_pid = pid;
+        return 0; // Encontrou o processo real do app UWP/Xbox
+    }
+    1
+}
+
+fn process_image_path(pid: u32) -> Option<String> {
+    if pid == 0 {
+        return None;
+    }
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let mut buf = vec![0u16; 1024];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut len);
+        let _ = CloseHandle(h);
+        if ok == 0 || len == 0 {
+            return None;
+        }
+        Some(String::from_utf16_lossy(&buf[..len as usize]))
+    }
+}
+
+fn exe_basename(path: &str) -> String {
+    path.rsplit(['\\', '/']).next().unwrap_or(path).to_string()
+}
+
+fn resolve_uwp_child_pid(parent_hwnd: isize, host_pid: u32) -> Option<u32> {
+    let mut ctx = ChildPidSearch { host_pid, found_pid: 0 };
+    unsafe {
+        EnumChildWindows(parent_hwnd, enum_uwp_child_proc, (&mut ctx as *mut ChildPidSearch) as isize);
+    }
+    (ctx.found_pid != 0).then_some(ctx.found_pid)
+}
+
+fn window_title(hwnd: isize) -> String {
+    let mut buf = vec![0u16; 256];
+    let n = unsafe { GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
+    if n <= 0 {
+        return String::new();
+    }
+    String::from_utf16_lossy(&buf[..n as usize]).trim().to_string()
+}
+
+/// Retorna o PID da janela em primeiro plano, resolvendo o processo filho real em apps UWP/Xbox (`ApplicationFrameHost.exe`).
+fn foreground_pid_for_check(expected_pid: Option<u32>) -> u32 {
     unsafe {
         let hwnd = GetForegroundWindow();
         if hwnd == 0 {
@@ -112,8 +212,58 @@ fn foreground_pid() -> u32 {
         }
         let mut pid: u32 = 0;
         GetWindowThreadProcessId(hwnd, &mut pid);
+        if pid == 0 || expected_pid == Some(pid) {
+            return pid;
+        }
+        if let Some(path) = process_image_path(pid) {
+            if exe_basename(&path).eq_ignore_ascii_case("applicationframehost.exe") {
+                if let Some(child_pid) = resolve_uwp_child_pid(hwnd, pid) {
+                    return child_pid;
+                }
+            }
+        }
         pid
     }
+}
+
+#[derive(Debug, Clone)]
+pub struct ForegroundTarget {
+    pub pid: u32,
+    pub exe_name: String,
+    pub title: String,
+}
+
+fn resolve_foreground_target() -> Option<ForegroundTarget> {
+    let hwnd = unsafe { GetForegroundWindow() };
+    if hwnd == 0 {
+        return None;
+    }
+    let mut pid: u32 = 0;
+    unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+    if pid == 0 {
+        return None;
+    }
+    let mut exe_name = process_image_path(pid)
+        .map(|p| exe_basename(&p))
+        .unwrap_or_default();
+    if exe_name.eq_ignore_ascii_case("applicationframehost.exe") {
+        if let Some(child_pid) = resolve_uwp_child_pid(hwnd, pid) {
+            pid = child_pid;
+            exe_name = process_image_path(pid)
+                .map(|p| exe_basename(&p))
+                .unwrap_or_default();
+        }
+    }
+    let title = window_title(hwnd);
+    Some(ForegroundTarget { pid, exe_name, title })
+}
+
+fn is_ignorable_shell_or_self(pid: u32, exe_name: &str) -> bool {
+    if pid == 0 || pid == std::process::id() {
+        return true;
+    }
+    let low = exe_name.to_lowercase();
+    SHELL_EXES.iter().any(|&s| s == low)
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -152,11 +302,71 @@ struct Inner {
     forced_by_hotkey: bool,
     visible: bool,
     last_position: String,
+    last_pid: Option<u32>,
+    last_enabled: Option<bool>,
 }
 
 #[derive(Clone, Default)]
 pub struct OverlayManager {
     inner: Arc<Mutex<Inner>>,
+    /// Serializa criação, posicionamento e show/hide do HWND para evitar corrida entre hotkey e loop de telemetria
+    win_lock: Arc<Mutex<()>>,
+    hotkey_busy: Arc<AtomicBool>,
+}
+
+struct BusyGuard(Arc<AtomicBool>);
+impl Drop for BusyGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+fn build_telemetry_payload(
+    s: LiveSnapshot,
+    total_frames: usize,
+    fps: f64,
+    low1: f64,
+    low01: f64,
+    ft: f64,
+    pm_gpu: Option<f64>,
+    stutters: usize,
+    stutter_ms: Option<f64>,
+    history_ms: Vec<f64>,
+) -> LiveTelemetry {
+    let gpu_pct = pm_gpu.or_else(|| s.sys.and_then(|x| x.gpu_pct).map(round1));
+    let cpu_pct = s.sys.map(|x| round1(x.cpu_pct));
+    let vram_gb = s.sys.and_then(|x| x.vram_gb).map(round2);
+    let warmup_s = if s.streamed { 6 } else { 12 };
+    let fallback_mode = s.fallback_active || (total_frames == 0 && s.elapsed_s >= warmup_s);
+
+    let bottleneck = match (gpu_pct, cpu_pct) {
+        (Some(g), _) if g >= 85.0 => "GPU",
+        (Some(g), Some(c)) if g < 65.0 && c >= 70.0 => "CPU",
+        (Some(_), _) if !fallback_mode => "CPU",
+        (Some(_), _) => "Equilibrado",
+        _ => "—",
+    }
+    .to_string();
+
+    LiveTelemetry {
+        active: true,
+        preview: false,
+        game_name: s.game_name,
+        elapsed_s: s.elapsed_s,
+        total_frames,
+        fps,
+        low1_fps: low1,
+        low01_fps: low01,
+        frametime_ms: ft,
+        gpu_pct,
+        cpu_pct,
+        vram_gb,
+        bottleneck,
+        stutters,
+        stutter_ms,
+        fallback_mode,
+        history_ms,
+    }
 }
 
 impl OverlayManager {
@@ -172,6 +382,40 @@ impl OverlayManager {
             theme: full.theme,
             preview: g.preview,
             visible: g.visible,
+        }
+    }
+
+    /// Snapshot não-destrutivo atual da telemetria ao vivo (para hidratação imediata ao abrir a janela overlay).
+    pub fn current_telemetry(&self, cap: &capture::Shared) -> Option<LiveTelemetry> {
+        let s = cap.lock().unwrap().peek_live_snapshot()?;
+        let (total_frames, fps, low1, low01, ft, pm_gpu, stutters, stutter_ms, history_ms) = (
+            s.total_frames,
+            s.fps,
+            s.low1_fps,
+            s.low01_fps,
+            s.frametime_ms,
+            s.pm_gpu_pct,
+            s.stutters,
+            s.stutter_ms,
+            s.history_ms.clone(),
+        );
+        Some(build_telemetry_payload(
+            s,
+            total_frames,
+            fps,
+            low1,
+            low01,
+            ft,
+            pm_gpu,
+            stutters,
+            stutter_ms,
+            history_ms,
+        ))
+    }
+
+    fn emit_telemetry_now(&self, app: &AppHandle, cap: &capture::Shared) {
+        if let Some(payload) = self.current_telemetry(cap) {
+            let _ = app.emit_to("overlay", "overlay-telemetry", payload);
         }
     }
 
@@ -205,17 +449,25 @@ impl OverlayManager {
 
     pub fn apply_config(&self, app: &AppHandle, game_pid: Option<u32>) {
         let cfg = store::load_config().overlay;
-        if !cfg.enabled {
+        {
             let mut g = self.inner.lock().unwrap();
-            g.preview = false;
-            g.forced_by_hotkey = false;
-            g.hidden_by_hotkey = false;
+            let turned_off = g.last_enabled == Some(true) && !cfg.enabled;
+            g.last_enabled = Some(cfg.enabled);
+            if turned_off {
+                g.forced_by_hotkey = false;
+                g.hidden_by_hotkey = false;
+            }
+            if game_pid.is_some() && g.last_pid != game_pid {
+                g.last_pid = game_pid;
+                g.preview = false;
+            }
         }
         self.sync_window(app, game_pid);
         let rt = self.runtime();
         let _ = app.emit("overlay-config", &rt);
     }
 
+    /// Alterna o overlay a partir da bandeja (sempre fora da UI thread).
     pub fn toggle_visibility(&self, app: &AppHandle, game_pid: Option<u32>) {
         let hwnd_vis = app
             .get_webview_window("overlay")
@@ -225,12 +477,15 @@ impl OverlayManager {
             if g.visible || hwnd_vis {
                 g.preview = false;
                 g.forced_by_hotkey = false;
+                g.last_pid = game_pid;
                 if game_pid.is_some() {
                     g.hidden_by_hotkey = true;
                 }
             } else {
                 g.hidden_by_hotkey = false;
+                g.last_pid = game_pid;
                 if game_pid.is_some() {
+                    g.preview = false;
                     g.forced_by_hotkey = true;
                 } else {
                     g.preview = true;
@@ -240,6 +495,130 @@ impl OverlayManager {
         self.sync_window(app, game_pid);
         let rt = self.runtime();
         let _ = app.emit("overlay-config", &rt);
+    }
+
+    /// Alterna o overlay pelo atalho global (`Alt+Shift+O`).
+    /// Se não houver captura ativa mas um jogo/app real estiver em foco, inicia captura real
+    /// no processo em primeiro plano em vez de mostrar a prévia simulada (144 FPS).
+    pub fn toggle_from_hotkey(
+        &self,
+        app: &AppHandle,
+        cap: &capture::Shared,
+        games: &Arc<Mutex<Vec<Game>>>,
+        fg: Option<ForegroundTarget>,
+    ) {
+        let hwnd_vis = app
+            .get_webview_window("overlay")
+            .is_some_and(|w| is_hwnd_visible(&w));
+        let currently_visible = self.inner.lock().unwrap().visible || hwnd_vis;
+
+        if currently_visible {
+            if let Some(stopped_st) = capture::stop_if_ad_hoc(cap) {
+                let _ = app.emit("capture-status", &stopped_st);
+                {
+                    let mut g = self.inner.lock().unwrap();
+                    g.preview = false;
+                    g.forced_by_hotkey = false;
+                    g.hidden_by_hotkey = false;
+                    g.last_pid = None;
+                }
+                self.sync_window(app, None);
+                let rt = self.runtime();
+                let _ = app.emit("overlay-config", &rt);
+                logger::info("OVERLAY", "Alt+Shift+O -> escondeu overlay e encerrou captura avulsa");
+                return;
+            }
+
+            let st = cap.lock().unwrap().status();
+            let game_pid = st.active.then_some(st.pid);
+            {
+                let mut g = self.inner.lock().unwrap();
+                g.preview = false;
+                g.forced_by_hotkey = false;
+                g.last_pid = game_pid;
+                if game_pid.is_some() {
+                    g.hidden_by_hotkey = true;
+                }
+            }
+            self.sync_window(app, game_pid);
+            let rt = self.runtime();
+            let _ = app.emit("overlay-config", &rt);
+            logger::info("OVERLAY", format!("Alt+Shift+O -> escondeu overlay (game_pid={game_pid:?})"));
+            return;
+        }
+
+        // Overlay está escondido -> ativar
+        let st = cap.lock().unwrap().status();
+        if st.active {
+            let game_pid = Some(st.pid);
+            {
+                let mut g = self.inner.lock().unwrap();
+                g.preview = false;
+                g.hidden_by_hotkey = false;
+                g.forced_by_hotkey = true;
+                g.last_pid = game_pid;
+            }
+            self.sync_window(app, game_pid);
+            let rt = self.runtime();
+            let _ = app.emit("overlay-config", &rt);
+            self.emit_telemetry_now(app, cap);
+            logger::info(
+                "OVERLAY",
+                format!("Alt+Shift+O -> exibiu overlay em captura ativa game={} pid={}", st.game_name, st.pid),
+            );
+            return;
+        }
+
+        // Sem captura ativa: se houver um jogo/app real em primeiro plano, inicia captura real nele
+        if let Some(target) = fg {
+            if !is_ignorable_shell_or_self(target.pid, &target.exe_name) {
+                logger::info(
+                    "OVERLAY",
+                    format!(
+                        "Alt+Shift+O -> iniciando captura no processo em foco pid={} exe={} title={}",
+                        target.pid, target.exe_name, target.title
+                    ),
+                );
+                let list = games.lock().unwrap().clone();
+                match capture::start_for_foreground(cap, &list, target.pid, Some(target.title)) {
+                    Ok(new_st) => {
+                        let _ = app.emit("capture-status", &new_st);
+                        let pid = new_st.active.then_some(new_st.pid);
+                        {
+                            let mut g = self.inner.lock().unwrap();
+                            g.preview = false;
+                            g.hidden_by_hotkey = false;
+                            g.forced_by_hotkey = true;
+                            g.last_pid = pid;
+                        }
+                        self.sync_window(app, pid);
+                        let rt = self.runtime();
+                        let _ = app.emit("overlay-config", &rt);
+                        self.emit_telemetry_now(app, cap);
+                    }
+                    Err(e) => {
+                        logger::error(
+                            "OVERLAY",
+                            format!("Alt+Shift+O -> falha ao capturar pid={}: {e}", target.pid),
+                        );
+                    }
+                }
+                return;
+            }
+        }
+
+        // Em foco está o próprio VONRYX ou a área de trabalho -> exibe prévia visual
+        {
+            let mut g = self.inner.lock().unwrap();
+            g.preview = true;
+            g.hidden_by_hotkey = false;
+            g.forced_by_hotkey = false;
+            g.last_pid = None;
+        }
+        self.sync_window(app, None);
+        let rt = self.runtime();
+        let _ = app.emit("overlay-config", &rt);
+        logger::info("OVERLAY", "Alt+Shift+O -> ativou previa (nenhum jogo em foco)");
     }
 
     pub fn cycle_style(&self, app: &AppHandle, game_pid: Option<u32>) {
@@ -254,8 +633,9 @@ impl OverlayManager {
     }
 
     fn sync_window(&self, app: &AppHandle, game_pid: Option<u32>) {
+        let _wg = self.win_lock.lock().unwrap();
         let cfg = store::load_config().overlay;
-        let in_game_focus = game_pid.is_some_and(|pid| pid != 0 && foreground_pid() == pid);
+        let in_game_focus = game_pid.is_some_and(|pid| pid != 0 && foreground_pid_for_check(Some(pid)) == pid);
 
         let (should_show, was_visible) = {
             let mut g = self.inner.lock().unwrap();
@@ -293,9 +673,9 @@ impl OverlayManager {
     }
 }
 
-pub fn init(app: &AppHandle, mgr: OverlayManager, cap: capture::Shared) {
+pub fn init(app: &AppHandle, mgr: OverlayManager, cap: capture::Shared, games: Arc<Mutex<Vec<Game>>>) {
     // Criação lazy: não abre janela nem aloca WebView2 do overlay até que seja realmente necessário
-    spawn_hotkeys(app.clone(), mgr.clone(), cap.clone());
+    spawn_hotkeys(app.clone(), mgr.clone(), cap.clone(), games);
     spawn_telemetry_loop(app.clone(), mgr, cap);
 }
 
@@ -444,7 +824,11 @@ fn position_window(app: &AppHandle, win: &WebviewWindow, pos: &str, in_game: boo
     if unsafe { GetWindowRect(h, &mut cur) } != 0 {
         let cur_w = cur.right - cur.left;
         let cur_h = cur.bottom - cur.top;
-        if (cur.left - x).abs() <= 2 && (cur.top - y).abs() <= 2 && (cur_w - ww).abs() <= 2 && (cur_h - wh).abs() <= 2 {
+        if (cur.left - x).abs() <= 2
+            && (cur.top - y).abs() <= 2
+            && (cur_w - ww).abs() <= 2
+            && (cur_h - wh).abs() <= 2
+        {
             return;
         }
     }
@@ -472,10 +856,21 @@ fn position_window(app: &AppHandle, win: &WebviewWindow, pos: &str, in_game: boo
     }
 }
 
-fn spawn_hotkeys(app: AppHandle, mgr: OverlayManager, cap: capture::Shared) {
+fn spawn_hotkeys(
+    app: AppHandle,
+    mgr: OverlayManager,
+    cap: capture::Shared,
+    games: Arc<Mutex<Vec<Game>>>,
+) {
     std::thread::spawn(move || unsafe {
         let r1 = RegisterHotKey(0, HK_TOGGLE, MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, VK_O);
         let r2 = RegisterHotKey(0, HK_CYCLE, MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, VK_P);
+        if r1 == 0 || r2 == 0 {
+            logger::error(
+                "OVERLAY",
+                format!("falha ao registrar atalhos globais (Alt+Shift+O={}, Alt+Shift+P={})", r1 != 0, r2 != 0),
+            );
+        }
         if r1 == 0 && r2 == 0 {
             return;
         }
@@ -489,11 +884,35 @@ fn spawn_hotkeys(app: AppHandle, mgr: OverlayManager, cap: capture::Shared) {
         };
         while GetMessageW(&mut msg, 0, 0, 0) > 0 {
             if msg.message == WM_HOTKEY {
-                let st = cap.lock().unwrap().status();
-                let pid = st.active.then_some(st.pid);
                 match msg.wparam as i32 {
-                    HK_TOGGLE => mgr.toggle_visibility(&app, pid),
-                    HK_CYCLE => mgr.cycle_style(&app, pid),
+                    HK_TOGGLE => {
+                        // Captura a janela em foco imediatamente no instante do pressionamento
+                        let fg = resolve_foreground_target();
+                        if mgr
+                            .hotkey_busy
+                            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                            .is_err()
+                        {
+                            continue;
+                        }
+                        let app_c = app.clone();
+                        let mgr_c = mgr.clone();
+                        let cap_c = cap.clone();
+                        let games_c = games.clone();
+                        std::thread::spawn(move || {
+                            let _guard = BusyGuard(mgr_c.hotkey_busy.clone());
+                            mgr_c.toggle_from_hotkey(&app_c, &cap_c, &games_c, fg);
+                        });
+                    }
+                    HK_CYCLE => {
+                        let st = cap.lock().unwrap().status();
+                        let pid = st.active.then_some(st.pid);
+                        let app_c = app.clone();
+                        let mgr_c = mgr.clone();
+                        std::thread::spawn(move || {
+                            mgr_c.cycle_style(&app_c, pid);
+                        });
+                    }
                     _ => {}
                 }
             }
@@ -501,30 +920,87 @@ fn spawn_hotkeys(app: AppHandle, mgr: OverlayManager, cap: capture::Shared) {
     });
 }
 
-/// Tail compartilhado (`FILE_SHARE_ALL`) usado apenas no modo não-elevado (UAC via PowerShell).
+/// Tail compartilhado (`FILE_SHARE_ALL`) usado no modo não-elevado (UAC via PowerShell).
+/// Se o overlay for ativado no meio da partida (backlog > 256 KB), pula direto para a cauda viva do CSV.
 struct SharedCsvTail {
     path: PathBuf,
     offset: u64,
+    header_parsed: bool,
     tracker: LiveTracker,
 }
 
 impl SharedCsvTail {
     fn new(path: PathBuf) -> Self {
-        Self { path, offset: 0, tracker: LiveTracker::default() }
+        Self {
+            path,
+            offset: 0,
+            header_parsed: false,
+            tracker: LiveTracker::default(),
+        }
     }
 
     fn poll(&mut self) {
+        const CATCHUP_THRESHOLD: u64 = 256 * 1024;
+        const TAIL_WINDOW: u64 = 128 * 1024;
+
         let Ok(mut f) = OpenOptions::new().read(true).share_mode(FILE_SHARE_ALL).open(&self.path) else {
             return;
         };
         let Ok(len) = f.metadata().map(|m| m.len()) else {
             return;
         };
-        if len <= self.offset || f.seek(SeekFrom::Start(self.offset)).is_err() {
+
+        if !self.header_parsed {
+            if len == 0 || f.seek(SeekFrom::Start(0)).is_err() {
+                return;
+            }
+            let mut hdr_buf = vec![0u8; (len as usize).min(4096)];
+            let Ok(n) = f.read(&mut hdr_buf) else {
+                return;
+            };
+            hdr_buf.truncate(n);
+            let Some(first_nl) = hdr_buf.iter().position(|&b| b == b'\n') else {
+                return;
+            };
+            self.tracker.push_line(&String::from_utf8_lossy(&hdr_buf[..first_nl]));
+            self.header_parsed = true;
+            self.offset = (first_nl + 1) as u64;
+        }
+
+        if len <= self.offset {
             return;
         }
-        let to_read = (len - self.offset).min(512 * 1024) as usize;
-        let mut buf = vec![0u8; to_read];
+        let remaining = len - self.offset;
+        if remaining > CATCHUP_THRESHOLD {
+            let jump = len.saturating_sub(TAIL_WINDOW);
+            if f.seek(SeekFrom::Start(jump)).is_err() {
+                return;
+            }
+            let mut buf = vec![0u8; (len - jump) as usize];
+            let Ok(n) = f.read(&mut buf) else {
+                return;
+            };
+            buf.truncate(n);
+            let Some(first_nl) = buf.iter().position(|&b| b == b'\n') else {
+                return;
+            };
+            let Some(last_nl) = buf.iter().rposition(|&b| b == b'\n') else {
+                return;
+            };
+            self.offset = jump + (last_nl + 1) as u64;
+            if last_nl > first_nl {
+                self.tracker.reset_window();
+                for line in String::from_utf8_lossy(&buf[first_nl + 1..=last_nl]).lines() {
+                    self.tracker.push_line(line);
+                }
+            }
+            return;
+        }
+
+        if f.seek(SeekFrom::Start(self.offset)).is_err() {
+            return;
+        }
+        let mut buf = vec![0u8; remaining as usize];
         let Ok(n) = f.read(&mut buf) else {
             return;
         };
@@ -542,18 +1018,22 @@ impl SharedCsvTail {
 fn spawn_telemetry_loop(app: AppHandle, mgr: OverlayManager, cap: capture::Shared) {
     std::thread::spawn(move || {
         let mut csv_tail: Option<SharedCsvTail> = None;
-        let mut prev_pid: Option<u32> = None;
 
         loop {
             std::thread::sleep(Duration::from_millis(500));
             let snap = cap.lock().unwrap().live_snapshot();
             let cur_pid = snap.as_ref().map(|s| s.pid);
 
-            if cur_pid != prev_pid {
+            {
                 let mut g = mgr.inner.lock().unwrap();
-                g.hidden_by_hotkey = false;
-                g.forced_by_hotkey = false;
-                prev_pid = cur_pid;
+                if cur_pid != g.last_pid {
+                    g.last_pid = cur_pid;
+                    g.hidden_by_hotkey = false;
+                    g.forced_by_hotkey = false;
+                    if cur_pid.is_some() {
+                        g.preview = false;
+                    }
+                }
             }
 
             // Sincroniza visibilidade a cada 500ms (esconde instantaneamente no Alt+Tab e volta ao focar o jogo)
@@ -580,7 +1060,7 @@ fn spawn_telemetry_loop(app: AppHandle, mgr: OverlayManager, cap: capture::Share
                     s.pm_gpu_pct,
                     s.stutters,
                     s.stutter_ms,
-                    s.history_ms,
+                    s.history_ms.clone(),
                 )
             } else {
                 if csv_tail.as_ref().is_none_or(|t| t.path != s.csv) {
@@ -591,40 +1071,18 @@ fn spawn_telemetry_loop(app: AppHandle, mgr: OverlayManager, cap: capture::Share
                 t.tracker.take_tick()
             };
 
-            let gpu_pct = pm_gpu.or_else(|| s.sys.and_then(|x| x.gpu_pct).map(round1));
-            let cpu_pct = s.sys.map(|x| round1(x.cpu_pct));
-            let vram_gb = s.sys.and_then(|x| x.vram_gb).map(round2);
-            let warmup_s = if s.streamed { 6 } else { 12 };
-            let fallback_mode = s.fallback_active || (total_frames == 0 && s.elapsed_s >= warmup_s);
-
-            let bottleneck = match (gpu_pct, cpu_pct) {
-                (Some(g), _) if g >= 85.0 => "GPU",
-                (Some(g), Some(c)) if g < 65.0 && c >= 70.0 => "CPU",
-                (Some(_), _) if !fallback_mode => "CPU",
-                (Some(_), _) => "Equilibrado",
-                _ => "—",
-            }
-            .to_string();
-
-            let payload = LiveTelemetry {
-                active: true,
-                preview: false,
-                game_name: s.game_name,
-                elapsed_s: s.elapsed_s,
+            let payload = build_telemetry_payload(
+                s,
                 total_frames,
                 fps,
-                low1_fps: low1,
-                low01_fps: low01,
-                frametime_ms: ft,
-                gpu_pct,
-                cpu_pct,
-                vram_gb,
-                bottleneck,
+                low1,
+                low01,
+                ft,
+                pm_gpu,
                 stutters,
                 stutter_ms,
-                fallback_mode,
                 history_ms,
-            };
+            );
             let _ = app.emit_to("overlay", "overlay-telemetry", payload);
         }
     });
@@ -680,5 +1138,38 @@ mod tests {
         assert_eq!(frames, 20);
         assert!((fps - 100.0).abs() < 0.2);
         let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn shared_csv_tail_jumps_to_live_tail_on_large_backlog() {
+        let tmp = std::env::temp_dir().join("vonryx_shared_tail_backlog_test.csv");
+        {
+            let mut f = std::fs::File::create(&tmp).unwrap();
+            writeln!(f, "Application,ProcessID,SwapChainAddress,FrameTime,GPUBusy").unwrap();
+            // >300 KB de frames antigos a ~30 FPS (loading/menu)
+            for _ in 0..15000 {
+                writeln!(f, "game_old.exe,1,0xA,33.3333,30.0000").unwrap();
+            }
+            // Cauda recente com frames ao vivo a ~125 FPS
+            for _ in 0..400 {
+                writeln!(f, "game_live.exe,1,0xA,8.0000,7.2000").unwrap();
+            }
+        }
+        let mut tail = SharedCsvTail::new(tmp.clone());
+        tail.poll();
+        let (_, fps, _, _, ft, ..) = tail.tracker.take_tick();
+        let _ = std::fs::remove_file(&tmp);
+        assert!(fps > 115.0, "esperava FPS vivo (~125) ao pular backlog, veio {fps}");
+        assert!(ft < 9.0, "esperava frametime vivo (~8ms), veio {ft}");
+    }
+
+    #[test]
+    fn ignorable_shell_filter_blocks_self_and_explorer_but_allows_games() {
+        assert!(is_ignorable_shell_or_self(0, "game.exe"));
+        assert!(is_ignorable_shell_or_self(std::process::id(), "anything.exe"));
+        assert!(is_ignorable_shell_or_self(42, "explorer.exe"));
+        assert!(is_ignorable_shell_or_self(42, "VONRYX.exe"));
+        assert!(!is_ignorable_shell_or_self(42, "VALORANT-Win64-Shipping.exe"));
+        assert!(!is_ignorable_shell_or_self(42, "bf6.exe"));
     }
 }

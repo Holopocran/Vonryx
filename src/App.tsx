@@ -1,5 +1,5 @@
 import { CSSProperties, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, fmt, formatVersionBuild, CaptureStatus, Check, Config, Diagnosis, Game, GameOptimizationPlan, Metrics, normalizeTheme, OverlayConfig, OverlayPosition, OverlayStyle, Session, ThemeId, TweakBackup, UpdateStatus } from "./api";
@@ -268,7 +268,7 @@ export default function App() {
       } else if (e.key === "Escape" && !e.defaultPrevented) {
         const tag = (document.activeElement?.tagName || "").toLowerCase();
         if (tag === "input" || tag === "textarea" || tag === "select") return;
-        if (document.querySelector(".modal-backdrop")) return;
+        if (document.querySelector(".modal-bg, .modal-backdrop")) return;
         if (navStateRef.current.page === "jogos" && navStateRef.current.gameId) {
           e.preventDefault();
           ensureNav("back");
@@ -1160,6 +1160,7 @@ function Jogos({ games, setGames, sessions, optimizedGames, cap, animations, not
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
   const [newPath, setNewPath] = useState("");
+  const [picking, setPicking] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
 
   const byGame = useMemo(() => {
@@ -1171,10 +1172,10 @@ function Jogos({ games, setGames, sessions, optimizedGames, cap, animations, not
 
   useEffect(() => {
     if (!adding) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !saveBusy && setAdding(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !saveBusy && !picking && setAdding(false);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [adding, saveBusy]);
+  }, [adding, saveBusy, picking]);
 
   const switchView = (next: "grid" | "list") => {
     if (next === view) return;
@@ -1217,6 +1218,8 @@ function Jogos({ games, setGames, sessions, optimizedGames, cap, animations, not
   };
 
   const pickExe = async () => {
+    if (picking) return;
+    setPicking(true);
     try {
       const picked = await api.pickGameExe();
       if (!picked) return;
@@ -1230,6 +1233,8 @@ function Jogos({ games, setGames, sessions, optimizedGames, cap, animations, not
       }
     } catch (e) {
       notify(String(e), true);
+    } finally {
+      setPicking(false);
     }
   };
 
@@ -1408,52 +1413,57 @@ function Jogos({ games, setGames, sessions, optimizedGames, cap, animations, not
         </div>
       )}
 
-      {adding && (
-        <div className="modal-bg" onClick={() => !saveBusy && setAdding(false)}>
-          <div className="card modal" onClick={(e) => e.stopPropagation()}>
-            <div className="row between" style={{ marginBottom: 4 }}>
-              <div>
-                <div className="kicker">Biblioteca</div>
-                <h2>Adicionar jogo</h2>
+      {adding &&
+        createPortal(
+          <div className="modal-bg" onClick={() => !saveBusy && !picking && setAdding(false)}>
+            <div className="card modal" onClick={(e) => e.stopPropagation()}>
+              <div className="row between" style={{ marginBottom: 4 }}>
+                <div>
+                  <div className="kicker">Biblioteca</div>
+                  <h2>Adicionar jogo</h2>
+                </div>
+                <button className="btn ghost icon-btn" disabled={saveBusy || picking} onClick={() => setAdding(false)}>✕</button>
               </div>
-              <button className="btn ghost icon-btn" onClick={() => setAdding(false)}>✕</button>
-            </div>
-            <p className="mut sm">Escolha o arquivo executável (.exe) do jogo ou cole o caminho da pasta de instalação.</p>
+              <p className="mut sm">Escolha o arquivo executável (.exe) do jogo ou cole o caminho da pasta de instalação.</p>
 
-            <div className="field">
-              <label htmlFor="gpath">Executável (.exe) ou pasta do jogo</label>
-              <div className="row">
+              <div className="field">
+                <label htmlFor="gpath">Executável (.exe) ou pasta do jogo</label>
+                <div className="row">
+                  <input
+                    id="gpath"
+                    className="grow"
+                    placeholder="Ex.: C:\Games\GTA V\GTA5.exe"
+                    value={newPath}
+                    onChange={(e) => setNewPath(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && !saveBusy && !picking && newPath.trim() && saveCustom()}
+                  />
+                  <button className="btn" type="button" disabled={saveBusy || picking} onClick={pickExe}>
+                    {picking ? "Abrindo…" : "Selecionar .exe"}
+                  </button>
+                </div>
+              </div>
+
+              <div className="field">
+                <label htmlFor="gname">Nome do jogo</label>
                 <input
-                  id="gpath"
-                  className="grow"
-                  placeholder="Ex.: C:\Games\GTA V\GTA5.exe"
-                  value={newPath}
-                  onChange={(e) => setNewPath(e.target.value)}
+                  id="gname"
+                  placeholder="Ex.: Grand Theft Auto V"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && !saveBusy && !picking && newPath.trim() && saveCustom()}
                 />
-                <button className="btn" type="button" onClick={pickExe}>Selecionar .exe</button>
+              </div>
+
+              <div className="row" style={{ justifyContent: "flex-end", marginTop: 6 }}>
+                <button className="btn ghost" disabled={saveBusy || picking} onClick={() => setAdding(false)}>Cancelar</button>
+                <button className="btn primary" style={{ height: 36 }} disabled={saveBusy || picking || !newPath.trim()} onClick={saveCustom}>
+                  {saveBusy ? "Salvando…" : "Adicionar jogo"}
+                </button>
               </div>
             </div>
-
-            <div className="field">
-              <label htmlFor="gname">Nome do jogo</label>
-              <input
-                id="gname"
-                placeholder="Ex.: Grand Theft Auto V"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && !saveBusy && saveCustom()}
-              />
-            </div>
-
-            <div className="row" style={{ justifyContent: "flex-end", marginTop: 6 }}>
-              <button className="btn ghost" disabled={saveBusy} onClick={() => setAdding(false)}>Cancelar</button>
-              <button className="btn primary" style={{ height: 36 }} disabled={saveBusy || !newPath.trim()} onClick={saveCustom}>
-                {saveBusy ? "Salvando…" : "Adicionar jogo"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.querySelector(".window") ?? document.body,
+        )}
     </>
   );
 }

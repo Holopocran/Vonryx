@@ -143,10 +143,18 @@ export default function OverlayApp() {
       localStorage.setItem("vonryx-theme", t);
       document.documentElement.dataset.theme = t;
     };
+    const hydrateTelemetry = () => {
+      api.overlayTelemetry()
+        .then((t) => {
+          if (t?.active) setLive(t);
+        })
+        .catch(() => {});
+    };
     api.overlayRuntime().then((r) => {
       prevStyleRef.current = r.config.style;
       syncThemeAttr(r.theme);
       setRt(r);
+      if (r.visible && !r.preview) hydrateTelemetry();
     });
     const un = [
       listen<OverlayRuntime>("overlay-config", (e) => {
@@ -160,6 +168,8 @@ export default function OverlayApp() {
         syncThemeAttr(next.theme);
         if (!next.visible && !next.preview) {
           setLive(null);
+        } else if (next.visible && !next.preview) {
+          hydrateTelemetry();
         }
         setRt(next);
       }),
@@ -230,7 +240,7 @@ export default function OverlayApp() {
     return null;
   }
   const isPreview = !live?.active;
-  const isFallback = data.fallback_mode && data.fps <= 0;
+  const isFallback = !isPreview && data.fallback_mode && data.fps <= 0;
   const isWarming = !isPreview && !isFallback && data.fps <= 0;
   const cfg = rt.config;
   const style = cfg.style || "02";
@@ -266,15 +276,17 @@ export default function OverlayApp() {
   const low01Label = isWarming || data.low01_fps <= 0 ? "—" : String(Math.round(data.low01_fps));
   const ftLabel = isWarming || data.frametime_ms <= 0 ? "—" : data.frametime_ms.toFixed(1);
   const timeLabel = isPreview ? "PRÉVIA" : fmtTime(data.elapsed_s);
-  const chipLabel = isFallback
-    ? "ANTI-CHEAT"
-    : isWarming
-      ? "LENDO FPS"
-      : data.bottleneck === "GPU"
-        ? "GPU BOUND"
-        : data.bottleneck === "CPU"
-          ? "CPU BOUND"
-          : data.bottleneck.toUpperCase();
+  const chipLabel = isPreview
+    ? "PRÉVIA"
+    : isFallback
+      ? "ANTI-CHEAT"
+      : isWarming
+        ? "LENDO FPS"
+        : data.bottleneck === "GPU"
+          ? "GPU BOUND"
+          : data.bottleneck === "CPU"
+            ? "CPU BOUND"
+            : data.bottleneck.toUpperCase();
 
   return (
     <div className={`ov-root ${posClass}`} data-theme={theme}>
@@ -429,6 +441,7 @@ export default function OverlayApp() {
                 <em>{mainUnit}</em>
               </span>
               <span className="ms">{isFallback ? `CPU ${cpuVal}` : `${ftLabel}ms`}</span>
+              {isPreview && <span className="ov-preview-tag">PRÉVIA</span>}
               <i className={`ov-rec-dot ${isPreview ? "preview" : ""}`} />
             </div>
             {alertText && (

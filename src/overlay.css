@@ -401,6 +401,15 @@ html.is-overlay #root {
 }
 .ov-05 .fps em { font-style: normal; font: 700 9.5px/1 var(--ov-mono); color: var(--ov-sec); margin-left: 3px; }
 .ov-05 .ms { font-size: 11px; color: var(--ov-mut); }
+.ov-05 .ov-preview-tag {
+  font: 700 9px/1 var(--ov-mono);
+  letter-spacing: 0.08em;
+  color: var(--ov-sec);
+  padding: 2px 5px;
+  border-radius: 4px;
+  border: 1px solid rgba(var(--ov-sec-rgb), 0.45);
+  background: rgba(var(--ov-sec-rgb), 0.14);
+}
 .ov-05 .alert-drawer {
   display: flex;
   align-items: center;

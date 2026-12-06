@@ -1,6 +1,7 @@
 //! Monitoramento de jogos em execução e captura de frames via PresentMon.
 
 use crate::games::Game;
+use crate::logger;
 use crate::metrics;
 use crate::store::{self, Session};
 use crate::telemetry::{self, SysSample, SysSampler};
@@ -38,6 +39,9 @@ pub struct CaptureStatus {
     pub last_error: String,
     /// True quando o PresentMon foi bloqueado (ex.: anti-cheat) e o coletor GPU/CPU/VRAM assumiu
     pub fallback_active: bool,
+    /// True quando iniciada sob demanda via atalho em processo fora da biblioteca (não grava sessão no histórico)
+    #[serde(default)]
+    pub ad_hoc: bool,
 }
 
 /// Instantâneo leve de telemetria ao vivo para o overlay (sem tocar em disco nem disputar lock do CSV).
@@ -61,15 +65,18 @@ pub struct LiveSnapshot {
     pub sys: Option<SysSample>,
 }
 
+const SWAP_WINDOW: usize = 120;
+
 /// Acumulador em memória alimentado em tempo real pelo pipe `--output_stdout` do PresentMon.
 #[derive(Default)]
 pub struct LiveTracker {
     i_ft: Option<usize>,
     i_gpu: Option<usize>,
     i_swap: Option<usize>,
+    swap_recent: VecDeque<String>,
     swap_counts: HashMap<String, usize>,
     main_swap: Option<String>,
-    main_swap_count: usize,
+    main_swap_at: Option<Instant>,
     window_ft: VecDeque<f64>,
     window_gpu: VecDeque<f64>,
     history_ms: VecDeque<f64>,
@@ -88,6 +95,21 @@ impl LiveTracker {
         names
             .iter()
             .find_map(|n| header.iter().position(|h| h.trim().eq_ignore_ascii_case(n)))
+    }
+
+    /// Limpa janelas móveis preservando o cabeçalho já parseado (usado no catch-up rápido do CSV).
+    pub fn reset_window(&mut self) {
+        self.swap_recent.clear();
+        self.swap_counts.clear();
+        self.main_swap = None;
+        self.main_swap_at = None;
+        self.window_ft.clear();
+        self.window_gpu.clear();
+        self.history_ms.clear();
+        self.cached_median = 0.0;
+        self.bucket_sum = 0.0;
+        self.bucket_cnt = 0;
+        self.pending_stutter_ms = None;
     }
 
     pub fn push_line(&mut self, raw: &str) {
@@ -110,30 +132,73 @@ impl LiveTracker {
         if !(ft > 0.0 && ft < 5000.0) {
             return;
         }
+        let now = Instant::now();
         if let Some(i_swap) = self.i_swap {
             if let Some(sw) = cols.get(i_swap) {
                 let sw = sw.trim();
-                let count = if let Some(c) = self.swap_counts.get_mut(sw) {
-                    *c += 1;
-                    *c
-                } else {
-                    self.swap_counts.insert(sw.to_string(), 1);
-                    1
-                };
-                if count >= self.main_swap_count {
-                    self.main_swap_count = count;
-                    if self.main_swap.as_deref() != Some(sw) {
-                        self.main_swap = Some(sw.to_string());
+                let mut switched_swap = false;
+                // Se a swapchain principal anterior ficou muda (>1,5s), troca imediatamente para a nova
+                // (ex.: Alt+Tab, troca tela cheia/janela ou recriação de swapchain em DX12/Vulkan).
+                if self.main_swap.as_deref().is_some_and(|m| m != sw)
+                    && self
+                        .main_swap_at
+                        .is_some_and(|t| now.saturating_duration_since(t) > Duration::from_millis(1500))
+                {
+                    self.swap_recent.clear();
+                    self.swap_counts.clear();
+                    self.main_swap = Some(sw.to_string());
+                    switched_swap = true;
+                }
+
+                self.swap_recent.push_back(sw.to_string());
+                *self.swap_counts.entry(sw.to_string()).or_insert(0) += 1;
+                if self.swap_recent.len() > SWAP_WINDOW {
+                    if let Some(old) = self.swap_recent.pop_front() {
+                        if let Some(c) = self.swap_counts.get_mut(&old) {
+                            *c = c.saturating_sub(1);
+                            if *c == 0 {
+                                self.swap_counts.remove(&old);
+                            }
+                        }
                     }
+                }
+
+                let best = self
+                    .swap_counts
+                    .iter()
+                    .max_by_key(|(_, c)| *c)
+                    .map(|(k, c)| (k.as_str(), *c));
+                if let Some((best_sw, best_cnt)) = best {
+                    let cur_cnt = self
+                        .main_swap
+                        .as_deref()
+                        .and_then(|m| self.swap_counts.get(m).copied())
+                        .unwrap_or(0);
+                    if self.main_swap.is_none()
+                        || (self.main_swap.as_deref() != Some(best_sw) && best_cnt > cur_cnt.saturating_add(8))
+                    {
+                        if self.main_swap.is_some() {
+                            switched_swap = true;
+                        }
+                        self.main_swap = Some(best_sw.to_string());
+                    }
+                }
+                if switched_swap {
+                    self.window_ft.clear();
+                    self.window_gpu.clear();
+                    self.bucket_sum = 0.0;
+                    self.bucket_cnt = 0;
+                    self.pending_stutter_ms = None;
                 }
                 if self.main_swap.as_deref() != Some(sw) {
                     return;
                 }
+                self.main_swap_at = Some(now);
             }
         }
 
         self.total_frames += 1;
-        self.last_frame_at = Some(Instant::now());
+        self.last_frame_at = Some(now);
 
         // Ignora pausas longas (>500ms, ex.: Alt+Tab ou loading congelado) na janela viva de FPS
         if ft >= 500.0 {
@@ -164,38 +229,13 @@ impl LiveTracker {
         }
     }
 
-    /// Consome o bucket atual (~500ms) e retorna as métricas instantâneas + curva atualizada.
-    pub fn take_tick(&mut self) -> (usize, f64, f64, f64, f64, Option<f64>, usize, Option<f64>, Vec<f64>) {
+    fn compute_stats(&self) -> Option<(f64, f64, f64, f64, Option<f64>, Option<f64>)> {
         let stale = self
             .last_frame_at
             .map(|t| t.elapsed() > Duration::from_secs(3))
             .unwrap_or(true);
-
-        if self.bucket_cnt > 0 {
-            let avg = self.bucket_sum / self.bucket_cnt as f64;
-            let point = self.pending_stutter_ms.unwrap_or(avg);
-            if self.history_ms.len() >= 42 {
-                self.history_ms.pop_front();
-            }
-            self.history_ms.push_back(round1(point));
-            self.bucket_sum = 0.0;
-            self.bucket_cnt = 0;
-        }
-
-        let stutter_ms = self.pending_stutter_ms.take().map(round1);
-
         if self.window_ft.is_empty() || stale {
-            return (
-                self.total_frames,
-                0.0,
-                0.0,
-                0.0,
-                0.0,
-                None,
-                self.stutters,
-                stutter_ms,
-                self.history_ms.iter().copied().collect(),
-            );
+            return None;
         }
 
         // Calcula FPS numa janela móvel limpa de ~1 segundo (igual RTSS / Adrenalin / CapFrameX)
@@ -213,9 +253,7 @@ impl LiveTracker {
 
         let mut sorted: Vec<f64> = self.window_ft.iter().copied().collect();
         sorted.sort_by(|a, b| a.total_cmp(b));
-        if sorted.len() >= 12 {
-            self.cached_median = sorted[sorted.len() / 2];
-        }
+        let median = (sorted.len() >= 12).then(|| sorted[sorted.len() / 2]);
         let p99 = sorted[((0.99 * (sorted.len() - 1) as f64).round() as usize).min(sorted.len() - 1)];
         let p999 = sorted[((0.999 * (sorted.len() - 1) as f64).round() as usize).min(sorted.len() - 1)];
         let low1 = if p99 > 0.0 { 1000.0 / p99 } else { 0.0 };
@@ -226,12 +264,75 @@ impl LiveTracker {
             round1(sum / self.window_gpu.len() as f64)
         });
 
+        Some((round1(fps), round1(low1), round1(low01), round1(ft), gpu_pct, median))
+    }
+
+    /// Leitura não-destrutiva das métricas atuais (para exibir instantaneamente ao abrir o overlay pelo atalho).
+    pub fn peek(&self) -> (usize, f64, f64, f64, f64, Option<f64>, usize, Option<f64>, Vec<f64>) {
+        let Some((fps, low1, low01, ft, gpu_pct, _)) = self.compute_stats() else {
+            return (
+                self.total_frames,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                None,
+                self.stutters,
+                None,
+                self.history_ms.iter().copied().collect(),
+            );
+        };
         (
             self.total_frames,
-            round1(fps),
-            round1(low1),
-            round1(low01),
-            round1(ft),
+            fps,
+            low1,
+            low01,
+            ft,
+            gpu_pct,
+            self.stutters,
+            None,
+            self.history_ms.iter().copied().collect(),
+        )
+    }
+
+    /// Consome o bucket atual (~500ms) e retorna as métricas instantâneas + curva atualizada.
+    pub fn take_tick(&mut self) -> (usize, f64, f64, f64, f64, Option<f64>, usize, Option<f64>, Vec<f64>) {
+        if self.bucket_cnt > 0 {
+            let avg = self.bucket_sum / self.bucket_cnt as f64;
+            let point = self.pending_stutter_ms.unwrap_or(avg);
+            if self.history_ms.len() >= 42 {
+                self.history_ms.pop_front();
+            }
+            self.history_ms.push_back(round1(point));
+            self.bucket_sum = 0.0;
+            self.bucket_cnt = 0;
+        }
+
+        let stutter_ms = self.pending_stutter_ms.take().map(round1);
+
+        let Some((fps, low1, low01, ft, gpu_pct, median)) = self.compute_stats() else {
+            return (
+                self.total_frames,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                None,
+                self.stutters,
+                stutter_ms,
+                self.history_ms.iter().copied().collect(),
+            );
+        };
+        if let Some(m) = median {
+            self.cached_median = m;
+        }
+
+        (
+            self.total_frames,
+            fps,
+            low1,
+            low01,
+            ft,
             gpu_pct,
             self.stutters,
             stutter_ms,
@@ -257,6 +358,7 @@ struct Active {
     live_tracker: Option<Arc<Mutex<LiveTracker>>>,
     sampler: Option<SysSampler>,
     fallback_active: bool,
+    save_session: bool,
     started: Instant,
     started_at: String,
 }
@@ -411,13 +513,13 @@ pub fn elevated() -> bool {
 }
 
 impl Capture {
-    pub fn live_snapshot(&self) -> Option<LiveSnapshot> {
+    fn snapshot_inner(&self, consume_tick: bool) -> Option<LiveSnapshot> {
         let a = self.active.as_ref()?;
         let sys = a.sampler.as_ref().and_then(|s| s.latest());
         if let Some(tr) = &a.live_tracker {
             let mut g = tr.lock().unwrap();
             let (total_frames, fps, low1_fps, low01_fps, frametime_ms, pm_gpu_pct, stutters, stutter_ms, history_ms) =
-                g.take_tick();
+                if consume_tick { g.take_tick() } else { g.peek() };
             Some(LiveSnapshot {
                 pid: a.pid,
                 game_name: a.game.name.clone(),
@@ -458,6 +560,14 @@ impl Capture {
         }
     }
 
+    pub fn live_snapshot(&self) -> Option<LiveSnapshot> {
+        self.snapshot_inner(true)
+    }
+
+    pub fn peek_live_snapshot(&self) -> Option<LiveSnapshot> {
+        self.snapshot_inner(false)
+    }
+
     pub fn status(&self) -> CaptureStatus {
         match &self.active {
             Some(a) => CaptureStatus {
@@ -469,12 +579,17 @@ impl Capture {
                 elevated: elevated(),
                 last_error: self.last_error.clone(),
                 fallback_active: a.fallback_active,
+                ad_hoc: !a.save_session,
             },
             None => CaptureStatus { elevated: elevated(), last_error: self.last_error.clone(), ..Default::default() },
         }
     }
 
     fn start(&mut self, game: Game, exe: String, pid: u32) -> Result<(), String> {
+        self.start_inner(game, exe, pid, true)
+    }
+
+    fn start_inner(&mut self, game: Game, exe: String, pid: u32, save_session: bool) -> Result<(), String> {
         if self.active.is_some() {
             return Err("Já existe uma captura em andamento".into());
         }
@@ -482,6 +597,16 @@ impl Capture {
         if !pm.exists() {
             return Err(format!("PresentMon não encontrado em {}", pm.display()));
         }
+        logger::info(
+            "CAPTURE",
+            format!(
+                "iniciando captura game={} exe={} pid={} elevated={} save_session={save_session}",
+                game.name,
+                exe,
+                pid,
+                elevated()
+            ),
+        );
         let csv = store::dir("captures").join(format!("{}_{}.csv", pid, chrono::Local::now().format("%Y%m%d_%H%M%S")));
 
         let (child, reader_handle, live_tracker, stop_file, done_file, helper_script, uac_declined) = if elevated() {
@@ -573,6 +698,7 @@ impl Capture {
             live_tracker,
             sampler: Some(SysSampler::start()),
             fallback_active: uac_declined,
+            save_session,
             started: Instant::now(),
             started_at: chrono::Local::now().to_rfc3339(),
         });
@@ -621,6 +747,19 @@ impl Capture {
             let _ = h.join();
         }
         let sys_sum = a.sampler.take().map(|s| s.stop()).unwrap_or_default();
+        if !a.save_session {
+            let _ = std::fs::remove_file(&a.csv);
+            if let Some(p) = &a.stop_file {
+                let _ = std::fs::remove_file(p);
+            }
+            if let Some(p) = &a.done_file {
+                let _ = std::fs::remove_file(p);
+            }
+            if let Some(p) = &a.helper_script {
+                let _ = std::fs::remove_file(p);
+            }
+            return None;
+        }
         let result = (|| {
             let pm_res = OpenOptions::new()
                 .read(true)
@@ -750,6 +889,133 @@ pub fn stop_manual(cap: &Shared) -> Option<Result<Session, String>> {
     c.finish()
 }
 
+/// Limpa nome amigável para captura avulsa via atalho (ex.: `VALORANT-Win64-Shipping.exe` -> `VALORANT`).
+fn clean_adhoc_name(window_title: Option<&str>, exe_name: &str) -> String {
+    if let Some(t) = window_title {
+        let trimmed = t.trim();
+        if !trimmed.is_empty() && trimmed.chars().count() <= 60 {
+            return trimmed.to_string();
+        }
+    }
+    let stem = exe_name
+        .strip_suffix(".exe")
+        .or_else(|| exe_name.strip_suffix(".EXE"))
+        .unwrap_or(exe_name);
+    for suffix in ["-Win64-Shipping", "-Win32-Shipping", "_Win64_Shipping", "-Shipping"] {
+        if let Some(pos) = stem.to_lowercase().find(&suffix.to_lowercase()) {
+            let clean = stem[..pos].trim_end_matches(['-', '_', ' ']);
+            if !clean.is_empty() {
+                return clean.to_string();
+            }
+        }
+    }
+    stem.to_string()
+}
+
+/// Encontra o jogo da biblioteca correspondente a um caminho de executável (match exato primeiro, depois pasta).
+fn match_game_by_exe(games: &[Game], exe_low: &str) -> Option<Game> {
+    if let Some(g) = games.iter().find(|g| {
+        g.exe_path
+            .as_ref()
+            .is_some_and(|p| exe_low == p.to_lowercase())
+    }) {
+        return Some(g.clone());
+    }
+    games
+        .iter()
+        .find(|g| {
+            let dir = g.install_dir.to_lowercase();
+            let dir = dir.trim_end_matches('\\');
+            dir.len() > 3 && exe_low.starts_with(&format!("{dir}\\"))
+        })
+        .cloned()
+}
+
+/// Inicia captura diretamente no processo em primeiro plano quando o usuário ativa o overlay pelo atalho (`Alt+Shift+O`).
+/// - Se o processo pertencer a um jogo da biblioteca, grava sessão completa normalmente.
+/// - Caso contrário (ex.: jogo fora da biblioteca), inicia captura ao vivo avulsa sem poluir o histórico de sessões.
+pub fn start_for_foreground(
+    cap: &Shared,
+    games: &[Game],
+    fg_pid: u32,
+    window_title: Option<String>,
+) -> Result<CaptureStatus, String> {
+    if fg_pid == 0 {
+        return Err("Nenhum processo em foco".into());
+    }
+    {
+        let c = cap.lock().unwrap();
+        if c.active.is_some() {
+            return Ok(c.status());
+        }
+    }
+
+    let mut sys = System::new().map_err(|e| format!("Falha ao consultar processo em foco: {e}"))?;
+    let target_pid = Pid::from_u32(fg_pid);
+    sys.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[target_pid]),
+        true,
+        ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet),
+    );
+    let proc_info = sys
+        .process(target_pid)
+        .ok_or_else(|| format!("Processo {fg_pid} não encontrado"))?;
+    let exe_name = proc_info.name().to_string_lossy().to_string();
+    let exe_path = proc_info.exe().map(|p| p.to_string_lossy().to_string());
+
+    let matched = exe_path
+        .as_deref()
+        .and_then(|p| match_game_by_exe(games, &p.to_lowercase()));
+
+    let (game, save_session) = if let Some(g) = matched {
+        (g, true)
+    } else {
+        let name = clean_adhoc_name(window_title.as_deref(), &exe_name);
+        let install_dir = exe_path
+            .as_deref()
+            .and_then(|p| std::path::Path::new(p).parent())
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_default();
+        (
+            Game {
+                id: format!("adhoc:{fg_pid}"),
+                name,
+                launcher: "Atalho".into(),
+                install_dir,
+                cover_url: None,
+                hero_url: None,
+                exe_path,
+                custom: false,
+                genres: Vec::new(),
+                developer: None,
+                release_year: None,
+            },
+            false,
+        )
+    };
+
+    let mut c = cap.lock().unwrap();
+    if c.active.is_some() {
+        return Ok(c.status());
+    }
+    if save_session {
+        c.skip_pid = None;
+        c.launch_intent = None;
+    }
+    c.start_inner(game, exe_name, fg_pid, save_session)?;
+    Ok(c.status())
+}
+
+/// Encerra a captura ativa somente se ela for uma captura avulsa iniciada pelo atalho.
+pub fn stop_if_ad_hoc(cap: &Shared) -> Option<CaptureStatus> {
+    let mut c = cap.lock().unwrap();
+    if c.active.as_ref().is_some_and(|a| !a.save_session) {
+        let _ = c.finish();
+        return Some(c.status());
+    }
+    None
+}
+
 /// Se o jogo especificado já estiver aberto, inicia a captura imediatamente e retorna `Ok(true)`.
 pub fn start_if_running(cap: &Shared, game: &Game) -> Result<bool, String> {
     let mut sys = System::new().map_err(|e| format!("Falha ao consultar processos: {e}"))?;
@@ -817,12 +1083,13 @@ where
                 let mut c = cap.lock().unwrap();
                 let game_alive = sys.process(Pid::from_u32(pid)).is_some();
                 if !game_alive {
-                    if let Some(r) = c.finish() {
-                        let st = c.status();
-                        drop(c);
-                        on_session(r);
-                        on_change(st);
+                    let r = c.finish();
+                    let st = c.status();
+                    drop(c);
+                    if let Some(res) = r {
+                        on_session(res);
                     }
+                    on_change(st);
                 } else if let Some(a) = c.active.as_mut() {
                     let pm_exited = a
                         .child
@@ -935,6 +1202,40 @@ mod tests {
             let i = g.launch_intent.as_ref().unwrap();
             assert_eq!(i.mode, LaunchMode::Measure);
         }
+    }
+
+    #[test]
+    fn live_tracker_switches_when_swapchain_is_recreated_and_peek_is_non_destructive() {
+        let mut tr = LiveTracker::default();
+        tr.push_line("Application,ProcessID,SwapChainAddress,FrameTime,GPUBusy");
+        // Swapchain antiga apresenta 200 frames a ~60 FPS
+        for _ in 0..200 {
+            tr.push_line("g.exe,1,0xOLD,16.6,14.0");
+        }
+        let peek1 = tr.peek();
+        assert_eq!(peek1.0, 200);
+        assert!((peek1.1 - 60.2).abs() < 1.0);
+        // peek() não deve consumir bucket nem gerar ponto no histórico
+        assert!(peek1.8.is_empty());
+
+        let tick1 = tr.take_tick();
+        assert_eq!(tick1.8.len(), 1);
+
+        // Jogo recria a swapchain (0xNEW) a ~125 FPS — com janela deslizante de 120 frames,
+        // precisa assumir rapidamente sem esperar 200+ frames!
+        for _ in 0..90 {
+            tr.push_line("g.exe,1,0xNEW,8.0,7.2");
+        }
+        let (_, fps2, _, _, ft2, ..) = tr.take_tick();
+        assert!(fps2 > 100.0, "esperava FPS da nova swapchain (>100), veio {fps2}");
+        assert!(ft2 < 10.0, "esperava frametime ~8ms, veio {ft2}");
+    }
+
+    #[test]
+    fn clean_adhoc_name_prefers_title_or_clean_stem() {
+        assert_eq!(clean_adhoc_name(Some("VALORANT  "), "VALORANT-Win64-Shipping.exe"), "VALORANT");
+        assert_eq!(clean_adhoc_name(Some(""), "MyGame-Win64-Shipping.exe"), "MyGame");
+        assert_eq!(clean_adhoc_name(None, "Minecraft.Windows.exe"), "Minecraft.Windows");
     }
 
     #[test]
