@@ -87,6 +87,42 @@
     display: inline-block;
   }
 
+  /* ==================== READING PROGRESS & SUBTLE INTERACTIONS ==================== */
+  .read-progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    z-index: 160;
+    pointer-events: none;
+    background: transparent;
+  }
+  #rep-progress {
+    height: 100%;
+    width: 100%;
+    background: var(--pri);
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+    will-change: transform;
+  }
+  .fx-card {
+    position: relative;
+  }
+  .fx-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), rgba(var(--pri-rgb), 0.085), transparent 72%);
+    transition: opacity 220ms var(--ease);
+    z-index: 0;
+  }
+  .fx-card:hover::before { opacity: 1; }
+  .fx-card > * { position: relative; z-index: 1; }
+
   /* ==================== STICKY TOP BAR ==================== */
   header {
     position: sticky;
@@ -410,11 +446,12 @@
     border: 1px solid var(--line);
     text-decoration: none;
     color: var(--txt);
-    transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+    transition: transform var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
   }
   .strip-item:hover {
+    transform: translateY(-2px);
     background: var(--raised);
-    border-color: var(--line-hi);
+    border-color: rgba(var(--pri-rgb), 0.36);
   }
   .strip-thumb {
     width: 40px;
@@ -601,6 +638,16 @@
     border-radius: 16px;
     overflow: hidden;
     scroll-margin-top: 72px;
+    transition: border-color 320ms var(--ease);
+  }
+  .game-card.jump-hi {
+    border-color: rgba(var(--pri-rgb), 0.68);
+  }
+  .game-card .game-cover {
+    transition: transform 280ms var(--ease);
+  }
+  .game-card:hover .game-cover {
+    transform: scale(1.03);
   }
   .game-hero {
     position: relative;
@@ -746,9 +793,53 @@
     flex-wrap: wrap;
     margin-bottom: 12px;
   }
+  .chart-head-l {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
   .chart-title {
     font: 500 13px/1.2 var(--sans);
     color: var(--txt);
+  }
+  .sess-select {
+    height: 28px;
+    padding: 0 26px 0 10px;
+    border-radius: 6px;
+    border: 1px solid var(--line-hi);
+    background: var(--panel);
+    color: var(--txt);
+    font: 500 12px/1 var(--mono);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    outline: none;
+    transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+  }
+  .sess-select:hover, .sess-select:focus {
+    background: var(--raised);
+    border-color: rgba(var(--pri-rgb), 0.45);
+  }
+  .svg-area {
+    opacity: 0;
+    transition: opacity 420ms var(--ease);
+  }
+  .svg-area.drawn {
+    opacity: 1;
+  }
+  .gkpi {
+    transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+  }
+  .gkpi:hover {
+    border-color: var(--line-hi);
+    background: var(--bg-chrome);
+  }
+  .gkpi-in {
+    animation: kpiSwap 220ms var(--ease) both;
+  }
+  @keyframes kpiSwap {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
   }
   .chart-legend {
     display: flex;
@@ -873,10 +964,10 @@
     border-bottom: 1px solid var(--line);
     text-decoration: none;
     color: var(--txt);
-    transition: background-color var(--dur-fast) var(--ease);
+    transition: background-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
   }
   .lb-row:last-child { border-bottom: 0; }
-  .lb-row:hover { background: var(--raised); }
+  .lb-row:hover { background: var(--raised); transform: translateX(2px); }
   .lb-rank {
     font: 500 12.5px/1 var(--mono);
     font-variant-numeric: tabular-nums;
@@ -970,11 +1061,11 @@
     color: var(--txt);
   }
 
-  /* Calm entrance */
+  /* Calm staggered entrance */
   .reveal {
     opacity: 0;
     transform: translateY(8px);
-    transition: opacity 320ms var(--ease), transform 320ms var(--ease);
+    transition: opacity 340ms var(--ease) var(--stagger, 0ms), transform 340ms var(--ease) var(--stagger, 0ms);
   }
   .reveal.in {
     opacity: 1;
@@ -1020,17 +1111,23 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+    .svg-area { opacity: 1 !important; transition: none !important; }
+    .gkpi-in { animation: none !important; }
+    .strip-item:hover, .game-card:hover .game-cover, .lb-row:hover { transform: none !important; }
+    .fx-card::before { display: none !important; }
   }
   @media print {
-    header, .hero-actions, .strip-wrap, .lb-controls, .btn, .toast { display: none !important; }
+    header, .read-progress, .hero-actions, .strip-wrap, .lb-controls, .sess-select, .btn, .toast { display: none !important; }
     body, html { background: #141415 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     section { padding: 20px 0; break-inside: avoid; }
     .game-card { break-inside: avoid; }
     .reveal { opacity: 1 !important; transform: none !important; }
+    .svg-area { opacity: 1 !important; }
   }
 </style>
 </head>
 <body>
+<div class="read-progress" aria-hidden="true"><div id="rep-progress"></div></div>
 
 <header>
   <div class="wrap nav-inner">
@@ -1316,9 +1413,9 @@ function buildSvgChart(pts, isGpu, uid, refAvg) {
   const pLow = pts.map((p, i) => `${sx(i).toFixed(1)},${sy(p.low1).toFixed(1)}`).join(" ");
   const area = `${sx(0).toFixed(1)},${sy(0).toFixed(1)} ${pAvg} ${sx(pts.length - 1).toFixed(1)},${sy(0).toFixed(1)}`;
 
-  s += `<polygon points="${area}" fill="url(#g-${uid})"/>`;
-  s += `<polyline fill="none" stroke="#a855f7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${pAvg}"/>`;
-  s += `<polyline fill="none" stroke="#ff7a18" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" ${isGpu ? 'stroke-dasharray="5,3"' : ""} points="${pLow}"/>`;
+  s += `<polygon class="svg-area" points="${area}" fill="url(#g-${uid})"/>`;
+  s += `<polyline class="svg-line-a" fill="none" stroke="#a855f7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${pAvg}"/>`;
+  s += `<polyline class="svg-line-b" fill="none" stroke="#ff7a18" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" ${isGpu ? 'stroke-dasharray="5,3"' : ""} points="${pLow}"/>`;
 
   // Crosshair line + active marker (controlled on hover)
   s += `<line class="svg-cross" x1="0" y1="${mt}" x2="0" y2="${mt + ph}" stroke="rgba(237,237,237,0.2)" stroke-width="1" opacity="0"/>`;
@@ -1448,32 +1545,76 @@ requestAnimationFrame(() => {
   requestAnimationFrame(animNum);
 });
 
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const isTouchDevice = matchMedia("(pointer: coarse)").matches;
+
+function animateNumber(el, target, dec, prefix, suffix, dur = 640) {
+  const fmt = (v) => prefix + (dec ? fmtBR(v, dec) : fmtInt(v)) + suffix;
+  if (reduceMotion) {
+    el.textContent = fmt(target);
+    return;
+  }
+  const t0 = performance.now();
+  const step = (now) => {
+    const p = Math.min(1, (now - t0) / dur);
+    el.textContent = fmt(target * (1 - Math.pow(1 - p, 3)));
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function animateChartDraw(host) {
+  const area = host.querySelector(".svg-area");
+  const lines = host.querySelectorAll(".svg-line-a, .svg-line-b");
+  if (reduceMotion) {
+    if (area) area.classList.add("drawn");
+    return;
+  }
+  lines.forEach((line, idx) => {
+    if (typeof line.getTotalLength !== "function") return;
+    const isDashed = line.hasAttribute("stroke-dasharray") && line.getAttribute("stroke-dasharray") !== "";
+    if (isDashed) return;
+    const len = line.getTotalLength();
+    line.style.transition = "none";
+    line.style.strokeDasharray = `${len.toFixed(1)}`;
+    line.style.strokeDashoffset = `${len.toFixed(1)}`;
+    line.getBoundingClientRect();
+    line.style.transition = `stroke-dashoffset ${idx === 0 ? 600 : 540}ms cubic-bezier(0.22,1,0.36,1) ${idx === 0 ? 0 : 80}ms`;
+    line.style.strokeDashoffset = "0";
+  });
+  requestAnimationFrame(() => { if (area) area.classList.add("drawn"); });
+}
+
 // Hero KPIs
 const fpsGames = games.filter((g) => !g.isGpu);
 const topGame = fpsGames.reduce((b, g) => (!b || g.bestAvg > b.bestAvg ? g : b), null);
 const totalFrames = games.reduce((a, g) => a + g.totalFrames, 0);
 document.getElementById("hero-kpis").innerHTML = `
-  <div class="kpi-card">
+  <div class="kpi-card reveal" style="--stagger:0ms">
     <small>Saúde do sistema</small>
-    <b>${score}/100</b>
+    <b id="kpi-score">${score}/100</b>
     <span>${probCount === 0 ? "Nenhum gargalo crítico" : `${probCount} ${probCount === 1 ? "item" : "itens"} para ajustar`}</span>
   </div>
-  <div class="kpi-card">
+  <div class="kpi-card reveal" style="--stagger:45ms">
     <small>Maior média in-game</small>
-    <b class="accent">${topGame ? fmtBR(topGame.bestAvg) + " FPS" : "—"}</b>
+    <b class="accent" id="kpi-top">${topGame ? fmtBR(topGame.bestAvg) + " FPS" : "—"}</b>
     <span>${topGame ? esc(topGame.name) + " · 1% low " + fmtBR(topGame.bestLow1) : "Sem medições ainda"}</span>
   </div>
-  <div class="kpi-card">
+  <div class="kpi-card reveal" style="--stagger:90ms">
     <small>Monitor principal</small>
-    <b class="warm">${gpu.refresh_hz ? gpu.refresh_hz + " Hz" : "—"}</b>
+    <b class="warm" id="kpi-hz">${gpu.refresh_hz ? gpu.refresh_hz + " Hz" : "—"}</b>
     <span>${esc(gpu.resolution || "Display principal")}</span>
   </div>
-  <div class="kpi-card">
+  <div class="kpi-card reveal" style="--stagger:135ms">
     <small>Jogos medidos</small>
-    <b>${games.length}</b>
+    <b id="kpi-games">${games.length}</b>
     <span>${totalFrames ? fmtInt(totalFrames) + " quadros analisados" : "Pronto para medir"}</span>
   </div>
 `;
+animateNumber(document.getElementById("kpi-score"), score, 0, "", "/100");
+if (topGame) animateNumber(document.getElementById("kpi-top"), topGame.bestAvg, 1, "", " FPS");
+if (gpu.refresh_hz) animateNumber(document.getElementById("kpi-hz"), gpu.refresh_hz, 0, "", " Hz");
+if (games.length) animateNumber(document.getElementById("kpi-games"), games.length, 0, "", "");
 
 // Quick Games Strip
 if (games.length) {
@@ -1572,7 +1713,7 @@ if (!games.length) {
           </div>
         </div>
         <div class="game-hero-right">
-          <span class="verdict-chip">${esc(g.verdict)}</span>
+          <span class="verdict-chip" data-verdict>${esc(g.verdict)}</span>
           <button type="button" class="btn ghost sm" data-copy-btn>${SVG_IC.copy}Copiar resumo</button>
         </div>
       </div>
@@ -1581,7 +1722,20 @@ if (!games.length) {
         <div class="game-kpis" data-kpis></div>
         <div class="chart-box">
           <div class="chart-head">
-            <span class="chart-title" data-chart-title>Linha do tempo</span>
+            <div class="chart-head-l">
+              <span class="chart-title" data-chart-title>Linha do tempo</span>
+              ${g.sessions.length > 1 ? `
+                <select class="sess-select" data-sess-select aria-label="Selecionar sessão">
+                  ${g.sessions.map((ss, i) => {
+                    const dt = new Date(ss.started_at);
+                    const dtShort = Number.isNaN(dt.getTime()) ? "" : ` (${String(dt.getDate()).padStart(2,"0")}/${String(dt.getMonth()+1).padStart(2,"0")})`;
+                    const lbl = (ss.label || "").trim();
+                    const prefix = i === g.sessions.length - 1 ? "Última" : `${i + 1}ª`;
+                    return `<option value="${i}" ${i === defIdx ? "selected" : ""}>${esc(prefix + (lbl ? " · " + lbl : "") + dtShort)}</option>`;
+                  }).join("")}
+                </select>
+              ` : ""}
+            </div>
             <div class="chart-legend" data-chart-legend></div>
           </div>
           <div class="svg-host" data-svg-host></div>
@@ -1591,7 +1745,7 @@ if (!games.length) {
       </div>
     `;
 
-    function renderSession(sIdx) {
+    function renderSession(sIdx, animateNow = false) {
       const s = g.sessions[sIdx] || g.sessions[defIdx];
       const sm = s?.metrics || {};
       const sg = (sm.avg_fps || 0) <= 0 && sm.gpu_busy_pct != null;
@@ -1600,17 +1754,25 @@ if (!games.length) {
       const minF = sg ? 0 : gs.min;
       const maxF = sg ? 0 : gs.max;
 
-      card.querySelector("[data-kpis]").innerHTML = sg ? `
-        <div class="gkpi"><small>Uso médio de GPU</small><b class="c-pri">${fmtBR(sm.gpu_busy_pct)}%</b><span>Aproveitamento gráfico</span></div>
-        <div class="gkpi"><small>Uso médio de CPU</small><b class="c-sec">${fmtBR(sm.cpu_avg_pct || 0)}%</b><span>Gargalo: ${esc(sm.bottleneck || "—")}</span></div>
-        <div class="gkpi"><small>VRAM máxima</small><b>${fmtBR(sm.vram_max_gb || 0, 2)} GB</b><span>Pico na sessão</span></div>
-        <div class="gkpi"><small>Duração</small><b>${fmtBR((sm.duration_s || 0) / 60)} min</b><span>${fmtInt(sm.frames || 0)} amostras</span></div>
+      const kpiWrap = card.querySelector("[data-kpis]");
+      kpiWrap.innerHTML = sg ? `
+        <div class="gkpi ${animateNow ? "gkpi-in" : ""}"><small>Uso médio de GPU</small><b class="c-pri">${fmtBR(sm.gpu_busy_pct)}%</b><span>Aproveitamento gráfico</span></div>
+        <div class="gkpi ${animateNow ? "gkpi-in" : ""}"><small>Uso médio de CPU</small><b class="c-sec">${fmtBR(sm.cpu_avg_pct || 0)}%</b><span>Gargalo: ${esc(sm.bottleneck || "—")}</span></div>
+        <div class="gkpi ${animateNow ? "gkpi-in" : ""}"><small>VRAM máxima</small><b>${fmtBR(sm.vram_max_gb || 0, 2)} GB</b><span>Pico na sessão</span></div>
+        <div class="gkpi ${animateNow ? "gkpi-in" : ""}"><small>Duração</small><b>${fmtBR((sm.duration_s || 0) / 60)} min</b><span>${fmtInt(sm.frames || 0)} amostras</span></div>
       ` : `
-        <div class="gkpi"><small>FPS médio in-game</small><b class="c-pri">${fmtBR(avg)} FPS</b><span>Mín ${fmtBR(minF)} · Máx ${fmtBR(maxF)}</span></div>
-        <div class="gkpi"><small>1% low</small><b class="c-sec">${fmtBR(sm.low1_fps || 0)} FPS</b><span>0,1% low: ${fmtBR(sm.low01_fps || 0)} FPS</span></div>
-        <div class="gkpi"><small>Frametime médio</small><b>${fmtBR(sm.avg_frametime_ms || 0, 2)} ms</b><span>P99: ${fmtBR(sm.p99_frametime_ms || 0, 2)} ms</span></div>
-        <div class="gkpi"><small>Estabilidade</small><b>${sm.stutters || 0} stutters</b><span>Gargalo: ${esc(sm.bottleneck || "Equilibrado")}</span></div>
+        <div class="gkpi ${animateNow ? "gkpi-in" : ""}"><small>FPS médio in-game</small><b class="c-pri">${fmtBR(avg)} FPS</b><span>Mín ${fmtBR(minF)} · Máx ${fmtBR(maxF)}</span></div>
+        <div class="gkpi ${animateNow ? "gkpi-in" : ""}"><small>1% low</small><b class="c-sec">${fmtBR(sm.low1_fps || 0)} FPS</b><span>0,1% low: ${fmtBR(sm.low01_fps || 0)} FPS</span></div>
+        <div class="gkpi ${animateNow ? "gkpi-in" : ""}"><small>Frametime médio</small><b>${fmtBR(sm.avg_frametime_ms || 0, 2)} ms</b><span>P99: ${fmtBR(sm.p99_frametime_ms || 0, 2)} ms</span></div>
+        <div class="gkpi ${animateNow ? "gkpi-in" : ""}"><small>Estabilidade</small><b>${sm.stutters || 0} stutters</b><span>Gargalo: ${esc(sm.bottleneck || "Equilibrado")}</span></div>
       `;
+
+      const vChip = card.querySelector("[data-verdict]");
+      if (vChip) {
+        vChip.textContent = sg
+          ? `GPU ${fmtBR(sm.gpu_busy_pct)}% · ${sm.bottleneck || "Equilibrado"}`
+          : `${fmtBR(avg)} FPS · 1% low ${fmtBR(sm.low1_fps || 0)}`;
+      }
 
       card.querySelector("[data-chart-title]").textContent = sg
         ? "Uso de GPU e CPU durante a partida"
@@ -1622,6 +1784,7 @@ if (!games.length) {
       const host = card.querySelector("[data-svg-host]");
       const tip = card.querySelector("[data-svg-tip]");
       host.innerHTML = buildSvgChart(buildChartPoints(s), sg, `${g.id}-${sIdx}`, avg);
+      if (animateNow) animateChartDraw(host);
 
       const cross = host.querySelector(".svg-cross");
       const dotA = host.querySelector(".svg-dot-a");
@@ -1647,8 +1810,9 @@ if (!games.length) {
         if (dotB) dotB.setAttribute("opacity", "0");
       });
 
+      const lblTag = (s.label || "").trim() ? ` · ${esc(s.label)}` : "";
       card.querySelector("[data-sess-foot]").innerHTML = `
-        <span>Medido em ${esc(new Date(s.started_at).toLocaleString("pt-BR"))}</span>
+        <span>Medido em ${esc(new Date(s.started_at).toLocaleString("pt-BR"))}${lblTag}</span>
         <span>${fmtBR((sm.duration_s || 0) / 60)} min · ${fmtInt(sm.frames || 0)} ${sg ? "amostras" : "quadros"}</span>
       `;
 
@@ -1657,12 +1821,16 @@ if (!games.length) {
         : `${g.name}: ${fmtBR(avg)} FPS médio (mín ${fmtBR(minF)} / máx ${fmtBR(maxF)}) | 1% low ${fmtBR(sm.low1_fps || 0)} | ${fmtBR(sm.avg_frametime_ms || 0, 2)} ms`;
     }
 
+    card.querySelector("[data-sess-select]")?.addEventListener("change", (e) => {
+      renderSession(Number(e.target.value), true);
+    });
+
     card.querySelector("[data-copy-btn]").addEventListener("click", () => {
       navigator.clipboard?.writeText(card.dataset.copy || "").catch(() => {});
       showToast(`Resumo copiado: ${g.name}`);
     });
 
-    renderSession(defIdx);
+    renderSession(defIdx, false);
     gamesStack.appendChild(card);
   });
 }
@@ -1706,7 +1874,7 @@ function renderLeaderboard() {
           <b>${esc(g.name)}</b>
           <small>${esc(g.genre)}${diffLabel}</small>
         </div>
-        <div class="lb-bar-wrap"><div class="lb-bar" style="width:${pct.toFixed(1)}%"></div></div>
+        <div class="lb-bar-wrap"><div class="lb-bar" data-w="${pct.toFixed(1)}" style="width:${reduceMotion ? pct.toFixed(1) : "0"}%"></div></div>
         <div class="lb-stat pri">${g.isGpu ? fmtBR(g.bestAvg) + "% GPU" : fmtBR(g.bestAvg) + " FPS"}</div>
         <div class="lb-stat sec">${g.isGpu ? fmtBR(g.bestLow1) + "% CPU" : fmtBR(g.bestLow1) + " FPS"}</div>
         <div class="lb-stat">${g.isGpu ? fmtBR(g.bestLat, 2) + " GB" : fmtBR(g.bestLat, 2) + " ms"}</div>
@@ -1727,6 +1895,22 @@ function renderLeaderboard() {
       ${rowsHtml}
     </div>
   `;
+  if (!reduceMotion && lbAnimatedOnce) {
+    animateLeaderboardBars();
+  }
+}
+
+let lbAnimatedOnce = false;
+function animateLeaderboardBars() {
+  lbAnimatedOnce = true;
+  const bars = document.querySelectorAll("#lb-host .lb-bar[data-w]");
+  requestAnimationFrame(() => {
+    bars.forEach((bar, i) => {
+      setTimeout(() => {
+        bar.style.width = `${bar.dataset.w}%`;
+      }, i * 32);
+    });
+  });
 }
 
 lbFilters.addEventListener("click", (e) => {
@@ -1734,6 +1918,7 @@ lbFilters.addEventListener("click", (e) => {
   if (!b) return;
   lbFilter = b.dataset.flt;
   lbFilters.querySelectorAll(".flt-btn").forEach((x) => x.classList.toggle("on", x === b));
+  lbAnimatedOnce = true;
   renderLeaderboard();
 });
 document.getElementById("lb-sorts").addEventListener("click", (e) => {
@@ -1741,6 +1926,7 @@ document.getElementById("lb-sorts").addEventListener("click", (e) => {
   if (!b) return;
   lbSort = b.dataset.sort;
   document.querySelectorAll("#lb-sorts .flt-btn").forEach((x) => x.classList.toggle("on", x === b));
+  lbAnimatedOnce = true;
   renderLeaderboard();
 });
 renderLeaderboard();
@@ -1749,26 +1935,76 @@ renderLeaderboard();
 document.getElementById("foot-left").innerHTML = `<strong>VONRYX</strong> ${esc(ver)}${userName ? " · PC de " + esc(userName) : ""}`;
 document.getElementById("foot-right").textContent = `Gerado localmente em ${genFull}`;
 
-// Scroll reveal & active nav link
+// Restrained cursor highlight on interactive surfaces
+if (!isTouchDevice && !reduceMotion) {
+  document.querySelectorAll(".kpi-card, .strip-item, .panel-box, .score-card, .hero-main, .game-card").forEach((el) => {
+    el.classList.add("fx-card");
+    el.addEventListener("pointermove", (e) => {
+      const r = el.getBoundingClientRect();
+      el.style.setProperty("--mx", `${(e.clientX - r.left).toFixed(1)}px`);
+      el.style.setProperty("--my", `${(e.clientY - r.top).toFixed(1)}px`);
+    }, { passive: true });
+  });
+}
+
+// Jump highlight when navigating from Quick Strip or Leaderboard to a game card
+document.addEventListener("click", (e) => {
+  const link = e.target.closest("a.strip-item[href^='#'], a.lb-row[href^='#']");
+  if (!link) return;
+  const target = document.getElementById(link.getAttribute("href").slice(1));
+  if (!target) return;
+  target.classList.remove("jump-hi");
+  void target.offsetWidth;
+  target.classList.add("jump-hi");
+  setTimeout(() => target.classList.remove("jump-hi"), 1200);
+});
+
+// Scroll reveal + SVG draw-in + Leaderboard bar growth
 const revObs = new IntersectionObserver((entries) => {
   entries.forEach((en) => {
-    if (en.isIntersecting) { en.target.classList.add("in"); revObs.unobserve(en.target); }
+    if (!en.isIntersecting) return;
+    en.target.classList.add("in");
+    if (en.target.classList.contains("game-card")) {
+      const host = en.target.querySelector("[data-svg-host]");
+      if (host) animateChartDraw(host);
+    }
+    revObs.unobserve(en.target);
   });
 }, { threshold: 0.06 });
 document.querySelectorAll(".reveal").forEach((el) => revObs.observe(el));
 
+const lbSec = document.getElementById("placar");
+if (lbSec && !reduceMotion) {
+  const lbObs = new IntersectionObserver((entries) => {
+    entries.forEach((en) => {
+      if (en.isIntersecting) {
+        animateLeaderboardBars();
+        lbObs.unobserve(en.target);
+      }
+    });
+  }, { threshold: 0.12 });
+  lbObs.observe(lbSec);
+}
+
+// Reading progress hairline + active nav link
+const repProg = document.getElementById("rep-progress");
 const navLinks = Array.from(document.querySelectorAll(".nav-links a"));
 const secEls = ["#topo", "#setup", "#jogos", "#placar"].map((s) => document.querySelector(s)).filter(Boolean);
 let sRaf = 0;
-addEventListener("scroll", () => {
-  if (sRaf) return;
-  sRaf = requestAnimationFrame(() => {
-    sRaf = 0;
-    let cur = "#topo";
-    secEls.forEach((el) => { if (el.getBoundingClientRect().top <= 120) cur = "#" + el.id; });
-    navLinks.forEach((a) => a.classList.toggle("on", a.getAttribute("href") === cur));
-  });
-}, { passive: true });
+function onScrollTick() {
+  sRaf = 0;
+  if (repProg) {
+    const maxS = document.documentElement.scrollHeight - window.innerHeight;
+    const r = maxS > 0 ? Math.max(0, Math.min(1, window.scrollY / maxS)) : 0;
+    repProg.style.transform = `scaleX(${r.toFixed(4)})`;
+  }
+  let cur = "#topo";
+  secEls.forEach((el) => { if (el.getBoundingClientRect().top <= 120) cur = "#" + el.id; });
+  navLinks.forEach((a) => a.classList.toggle("on", a.getAttribute("href") === cur));
+}
+addEventListener("scroll", () => { if (!sRaf) sRaf = requestAnimationFrame(onScrollTick); }, { passive: true });
+addEventListener("resize", () => { if (!sRaf) sRaf = requestAnimationFrame(onScrollTick); }, { passive: true });
+onScrollTick();
 </script>
 </body>
 </html>

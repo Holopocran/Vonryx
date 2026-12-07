@@ -26,9 +26,10 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+    transition: transform var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
   }
   a.lab-card:hover {
+    transform: translateY(-2px);
     background: var(--raised);
     border-color: var(--line-hi);
   }
@@ -41,6 +42,14 @@
     font: 500 12.5px/1 var(--mono);
     color: var(--pri-tint);
     margin-top: 4px;
+    display: inline-block;
+    transition: transform var(--dur-fast) var(--ease);
+  }
+  a.lab-card:hover .lab-go {
+    transform: translateX(3px);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    a.lab-card:hover, a.lab-card:hover .lab-go { transform: none; }
   }
   .pal-row {
     display: flex;
@@ -159,5 +168,6 @@
     </div>
   </footer>
 </main>
+<script src="../site.js"></script>
 </body>
 </html>

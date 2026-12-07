@@ -508,6 +508,104 @@ code {
   color: var(--mut);
 }
 
+/* ==================== MOTION & INTERACTIVE CRAFT ==================== */
+.read-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 200;
+  pointer-events: none;
+  background: transparent;
+}
+#site-progress {
+  width: 100%;
+  height: 100%;
+  background: var(--pri);
+  transform: scaleX(0);
+  transform-origin: left center;
+  will-change: transform;
+}
+
+main {
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 260ms var(--ease), transform 260ms var(--ease);
+}
+body.page-entered main {
+  opacity: 1;
+  transform: none;
+}
+body.page-leaving main {
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 160ms var(--ease), transform 160ms var(--ease);
+}
+
+.fx-reveal {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 380ms var(--ease) var(--stagger, 0ms), transform 380ms var(--ease) var(--stagger, 0ms);
+}
+.fx-reveal.in {
+  opacity: 1;
+  transform: none;
+}
+
+.fx-card {
+  position: relative;
+  overflow: hidden;
+  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+.fx-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), rgba(var(--pri-rgb), 0.11), transparent 72%);
+  transition: opacity 200ms var(--ease);
+}
+.fx-card:hover {
+  border-color: var(--line-hi);
+  background-color: #1c1c1f;
+  transform: translateY(-2px);
+}
+.fx-card:hover::before {
+  opacity: 1;
+}
+
+.brand svg {
+  transition: transform 220ms var(--ease);
+}
+.brand:hover svg {
+  transform: scale(1.06);
+}
+
+.dot.live-pulse {
+  animation: liveDot 1.6s ease-in-out infinite;
+}
+@keyframes liveDot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  main,
+  .fx-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .fx-card::before {
+    display: none;
+  }
+  .dot.live-pulse {
+    animation: none;
+  }
+}
+
 /* ==================== RESPONSIVE ==================== */
 @media (max-width: 960px) {
   .stats-4 {

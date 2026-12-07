@@ -255,7 +255,36 @@
     padding: 20px 24px 28px;
     overflow-y: auto;
     max-height: 760px;
+    position: relative;
   }
+  .m-screen-in {
+    animation: mScreenIn 220ms var(--ease) both;
+  }
+  @keyframes mScreenIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+  }
+  .live-hud-float {
+    position: sticky;
+    bottom: 0;
+    margin-top: 16px;
+    margin-left: auto;
+    width: fit-content;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 12px;
+    border-radius: 8px;
+    background: rgba(20, 20, 21, 0.94);
+    border: 1px solid rgba(var(--sec-rgb), 0.42);
+    font: 500 12px/1 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--txt);
+    z-index: 6;
+    animation: mScreenIn 200ms var(--ease) both;
+  }
+  .live-hud-float b { color: var(--sec-tint); font-weight: 500; }
+  .live-hud-float span.mut { color: var(--soft); font-weight: 400; }
 
   /* Update Banner inside mock */
   .mock-upd {
@@ -340,13 +369,15 @@
     cursor: pointer;
     display: flex;
     flex-direction: column;
-    transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+    transition: transform var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
   }
   .m-gcard:hover {
-    border-color: var(--line-hi);
+    transform: translateY(-2px);
+    border-color: rgba(var(--pri-rgb), 0.36);
     background: var(--raised);
   }
   .m-gcard.opt { border-color: rgba(var(--grn-rgb), 0.28); }
+  .m-gcard.opt:hover { border-color: rgba(var(--grn-rgb), 0.52); }
   .m-gcard.uninst .m-cover { opacity: 0.72; }
 
   .m-cover {
@@ -357,11 +388,16 @@
     align-items: flex-end;
     border-bottom: 1px solid var(--line);
     background: var(--bg-chrome);
+    overflow: hidden;
   }
   .m-cover-art {
     position: absolute;
     inset: 0;
     opacity: 0.9;
+    transition: transform 280ms var(--ease);
+  }
+  .m-gcard:hover .m-cover-art {
+    transform: scale(1.045);
   }
   .m-cover-badge {
     position: absolute;
@@ -440,9 +476,9 @@
     background: var(--panel);
     border: 1px solid var(--line);
     cursor: pointer;
-    transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+    transition: transform var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
   }
-  .m-list-row:hover { background: var(--raised); border-color: var(--line-hi); }
+  .m-list-row:hover { transform: translateX(2px); background: var(--raised); border-color: var(--line-hi); }
 
   /* Detail / Chart / Optimizer inside mock */
   .m-kpis {
@@ -614,14 +650,37 @@
     border-radius: 8px;
     background: var(--bg);
     border: 1px solid var(--line);
-    transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+    cursor: pointer;
+    position: relative;
+    transition: transform var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+  }
+  .arch-node:hover {
+    transform: translateY(-1px);
+    border-color: var(--line-hi);
+    background: var(--raised);
   }
   .arch-node.hi {
     border-color: rgba(var(--pri-rgb), 0.55);
     background: rgba(var(--pri-rgb), 0.08);
   }
-  .arch-node b { display: block; font: 500 13px/1.3 var(--mono); color: var(--txt); }
+  .arch-node.hi:hover {
+    border-color: rgba(var(--pri-rgb), 0.72);
+    background: rgba(var(--pri-rgb), 0.12);
+  }
+  .arch-node b { display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 500 13px/1.3 var(--mono); color: var(--txt); }
+  .arch-node b::after {
+    content: "↗";
+    font-size: 11px;
+    color: var(--mut);
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+  }
+  .arch-node:hover b::after { opacity: 1; transform: translate(1px, -1px); color: var(--pri-tint); }
   .arch-node small { display: block; font: 400 12px/1.4 var(--sans); color: var(--soft); margin-top: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    .m-screen-in, .live-hud-float { animation: none; }
+    .m-gcard:hover, .m-gcard:hover .m-cover-art, .m-list-row:hover, .arch-node:hover { transform: none; }
+  }
 
   .toast {
     position: fixed;
@@ -828,7 +887,7 @@
       <div>
         <div class="kicker">Mapa técnico · 21 módulos Rust · 49 comandos IPC</div>
         <h2>Como o VONRYX funciona por dentro</h2>
-        <p class="sec-sub">Os módulos em destaque acompanham a tela selecionada acima para mostrar exatamente qual camada do backend atende cada recurso</p>
+        <p class="sec-sub">Os módulos em destaque acompanham a tela ativa — clique em qualquer módulo abaixo para saltar direto para a tela correspondente</p>
       </div>
       <a class="btn ghost sm" href="seguranca.html">Ver segurança e privacidade</a>
     </div>
@@ -928,11 +987,9 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="site.js"></script>
 <script>
-const menuBtn = document.getElementById("menu-btn");
-const drawer = document.getElementById("mobile-drawer");
-menuBtn?.addEventListener("click", () => drawer.classList.toggle("open"));
-
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 function showToast(msg) {
   const el = document.getElementById("toast");
   el.textContent = msg;
@@ -1023,12 +1080,20 @@ const GAMES = [
 
 const state = {
   screen: "jogos",
+  prevScreen: "jogos",
   gameId: null,
   tab: "installed",
   q: "",
   cardSize: "md",
   view: "grid",
   liveCap: false,
+  capSecs: 258,
+  liveFps: 185,
+  liveLow: 132,
+  liveMs: 5.4,
+  liveGpuTemp: 61,
+  liveGpuW: 242,
+  liveBars: [60,72,68,78,82,74,80,76,84,79,81,77],
   updReady: false,
   updScheduled: false,
   updInstalling: false,
@@ -1038,6 +1103,12 @@ const state = {
   ovStyle: "06",
   tweaks: { power_plan: true, game_mode: true, game_dvr: true, hags: false, refresh: true },
 };
+
+function fmtClock(sec) {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
 
 const GUIDE = {
   jogos: {
@@ -1125,14 +1196,14 @@ function renderChrome() {
   const asideFoot = document.getElementById("aside-cap-foot");
 
   tbCap.classList.toggle("live", state.liveCap);
-  tbDot.className = state.liveCap ? "dot sec" : "dot";
-  tbTxt.textContent = state.liveCap ? "Gravando Battlefield 6 · 04:18" : "Monitor ativo";
+  tbDot.className = state.liveCap ? "dot sec live-pulse" : "dot";
+  tbTxt.textContent = state.liveCap ? `Gravando Battlefield 6 · ${fmtClock(state.capSecs)} · ${state.liveFps} FPS` : "Monitor ativo";
 
   asideBox.classList.toggle("live", state.liveCap);
-  asideDot.className = state.liveCap ? "dot sec" : "dot";
+  asideDot.className = state.liveCap ? "dot sec live-pulse" : "dot";
   asideTitle.textContent = state.liveCap ? "Battlefield 6" : "Monitor pronto";
   asideFoot.innerHTML = state.liveCap
-    ? `<span>04:18</span><button type="button" class="cap-stop-btn" id="aside-stop-btn">Parar</button>`
+    ? `<span id="aside-cap-timer">${fmtClock(state.capSecs)} · ${state.liveFps} FPS</span><button type="button" class="cap-stop-btn" id="aside-stop-btn">Parar</button>`
     : `<span>ETW standby ativo</span>`;
   document.getElementById("aside-stop-btn")?.addEventListener("click", () => {
     state.liveCap = false;
@@ -1170,7 +1241,7 @@ function renderUpdBanner() {
             <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M13.25 8a5.25 5.25 0 11-1.54-3.71L13.25 5.8M13.25 2.75V5.8H10.2"/></svg>
           </span>
           <div>
-            <b>${state.liveCap ? "Parando monitoramento, salvando sessão e aplicando v0.3.2 · build 21…" : "Aplicando atualização v0.3.2 · build 21…"}</b>
+            <b>${state.liveCap ? "Parando monitoramento, salvando sessão e aplicando v0.3.2 · build 22…" : "Aplicando atualização v0.3.2 · build 22…"}</b>
             <small>PresentMon encerrado sem locks · o VONRYX reinicia em instantes</small>
           </div>
         </div>
@@ -1185,7 +1256,7 @@ function renderUpdBanner() {
           <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v8M4.75 7.5L8 10.75 11.25 7.5M2.75 13h10.5"/></svg>
         </span>
         <div>
-          <b>${state.liveCap && state.updScheduled ? "Atualização v0.3.2 · build 21 agendada para o fim de Battlefield 6" : "Atualização v0.3.2 · build 21 pronta para instalar"}</b>
+          <b>${state.liveCap && state.updScheduled ? "Atualização v0.3.2 · build 22 agendada para o fim de Battlefield 6" : "Atualização v0.3.2 · build 22 pronta para instalar"}</b>
           <small>${state.liveCap ? "Monitorando Battlefield 6 agora · sua sessão será salva antes de reiniciar" : "Baixada e verificada em segundo plano (Ed25519) · reinicia em poucos segundos"}</small>
         </div>
       </div>
@@ -1370,7 +1441,7 @@ function renderDetalhe() {
           return `<line x1="${PX}" x2="${W - PX}" y1="${y}" y2="${y}" stroke="rgba(237,237,237,0.07)"/><text x="${PX + 4}" y="${y - 5}" fill="#85858b" font-family="JetBrains Mono" font-size="10.5">${v} FPS</text>`;
         }).join("")}
         <path d="${area}" fill="url(#mArea)"/>
-        <path d="${d}" fill="none" stroke="#ff7a18" stroke-width="2" stroke-linejoin="round"/>
+        <path id="mc-line" d="${d}" fill="none" stroke="#ff7a18" stroke-width="2" stroke-linejoin="round"/>
         <line id="mc-cross" x1="0" x2="0" y1="${PY}" y2="${H - PY}" stroke="rgba(237,237,237,0.22)" stroke-dasharray="3 3" opacity="0"/>
         <circle id="mc-dot" cx="0" cy="0" r="4.5" fill="#ff7a18" stroke="#0f0f10" stroke-width="2" opacity="0"/>
       </svg>
@@ -1513,12 +1584,16 @@ function renderSessoes() {
 }
 
 function renderOverlaySample(style) {
-  if (style === "01") return `<div class="ov-hud-pill"><b style="font-size:18px;">185 <span style="color:var(--sec);font-size:11px;">FPS</span></b><span style="font-size:12px;color:var(--soft);">1% 132 · 5.4 ms · GPU 96%</span></div>`;
-  if (style === "02") return `<div class="ov-hud-card"><div style="display:flex;justify-content:space-between;align-items:baseline;"><b style="font-size:24px;">185 <span style="color:var(--sec);font-size:11px;">FPS</span></b><span style="font-size:11.5px;color:var(--soft);">1% 132 · 5.4 ms</span></div><div style="height:26px;margin-top:8px;border-radius:6px;background:var(--bg-chrome);border:1px solid var(--line);display:flex;align-items:flex-end;gap:3px;padding:4px;">${[60,72,68,78,82,74,80,76,84,79,81,77].map((h)=>`<span style="flex:1;height:${h}%;background:var(--pri);border-radius:1px;"></span>`).join("")}</div></div>`;
-  if (style === "03") return `<div class="ov-hud-card"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-bottom:6px;"><span>VON<b style="color:var(--pri);">RYX</b></span><span>04:18</span></div><b style="font-size:26px;">185 <span style="color:var(--sec);font-size:11px;">FPS</span></b><div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--soft);margin-top:8px;"><span>1% / 0,1% low</span><strong style="color:var(--txt);">132 / 114</strong></div><div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--soft);margin-top:4px;"><span>GPU / CPU</span><strong style="color:var(--sec-tint);">96% / 44%</strong></div></div>`;
-  if (style === "04") return `<div class="mono"><div style="font-size:24px;font-weight:500;">185 <span style="font-size:12px;color:var(--sec);">FPS</span> <span style="font-size:12px;color:var(--soft);">5.4 ms</span></div><div style="font-size:11.5px;color:var(--soft);margin-top:4px;">1% 132 · GPU 96% · 04:18</div></div>`;
-  if (style === "05") return `<div style="display:flex;flex-direction:column;gap:6px;"><div class="ov-hud-pill"><b style="font-size:18px;">185 <span style="color:var(--sec);font-size:11px;">FPS</span></b><span style="font-size:12px;color:var(--soft);">5.4 ms</span></div><div class="tag sec">Stutter 31,4 ms · Gargalo GPU</div></div>`;
-  return `<div class="ov-hud-card" style="width:288px;"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-bottom:6px;"><span>D3D12 · 2560×1080</span><span style="color:var(--pri-tint);">PRO TELEMETRY</span></div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span style="color:var(--pri-tint);">FPS</span><b>185 · 1% 132 · 5.4 ms</b></div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span style="color:var(--sec-tint);">GPU</span><span>96% · 61 °C · 2840 MHz · 242 W</span></div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span style="color:var(--soft);">CPU</span><span>44% · 58 °C · 4.05 GHz</span></div><div style="display:flex;justify-content:space-between;font-size:12px;"><span style="color:var(--soft);">MEM</span><span>VRAM 9,8 GB · RAM 14,2 GB</span></div></div>`;
+  const f = state.liveFps;
+  const lo = state.liveLow;
+  const ms = state.liveMs.toFixed(1);
+  const clk = fmtClock(state.capSecs);
+  if (style === "01") return `<div class="ov-hud-pill"><b style="font-size:18px;"><span id="mov-fps">${f}</span> <span style="color:var(--sec);font-size:11px;">FPS</span></b><span style="font-size:12px;color:var(--soft);">1% <span id="mov-low">${lo}</span> · <span id="mov-ms">${ms}</span> ms · GPU 96%</span></div>`;
+  if (style === "02") return `<div class="ov-hud-card"><div style="display:flex;justify-content:space-between;align-items:baseline;"><b style="font-size:24px;"><span id="mov-fps">${f}</span> <span style="color:var(--sec);font-size:11px;">FPS</span></b><span style="font-size:11.5px;color:var(--soft);">1% <span id="mov-low">${lo}</span> · <span id="mov-ms">${ms}</span> ms</span></div><div id="mov-bars" style="height:26px;margin-top:8px;border-radius:6px;background:var(--bg-chrome);border:1px solid var(--line);display:flex;align-items:flex-end;gap:3px;padding:4px;">${state.liveBars.map((h)=>`<span style="flex:1;height:${h}%;background:var(--pri);border-radius:1px;transition:height 260ms var(--ease);"></span>`).join("")}</div></div>`;
+  if (style === "03") return `<div class="ov-hud-card"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-bottom:6px;"><span>VON<b style="color:var(--pri);">RYX</b></span><span id="mov-time">${clk}</span></div><b style="font-size:26px;"><span id="mov-fps">${f}</span> <span style="color:var(--sec);font-size:11px;">FPS</span></b><div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--soft);margin-top:8px;"><span>1% / 0,1% low</span><strong style="color:var(--txt);"><span id="mov-low">${lo}</span> / ${lo - 18}</strong></div><div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--soft);margin-top:4px;"><span>GPU / CPU</span><strong style="color:var(--sec-tint);">96% / 44%</strong></div></div>`;
+  if (style === "04") return `<div class="mono"><div style="font-size:24px;font-weight:500;"><span id="mov-fps">${f}</span> <span style="font-size:12px;color:var(--sec);">FPS</span> <span style="font-size:12px;color:var(--soft);"><span id="mov-ms">${ms}</span> ms</span></div><div style="font-size:11.5px;color:var(--soft);margin-top:4px;">1% <span id="mov-low">${lo}</span> · GPU 96% · <span id="mov-time">${clk}</span></div></div>`;
+  if (style === "05") return `<div style="display:flex;flex-direction:column;gap:6px;"><div class="ov-hud-pill"><b style="font-size:18px;"><span id="mov-fps">${f}</span> <span style="color:var(--sec);font-size:11px;">FPS</span></b><span style="font-size:12px;color:var(--soft);"><span id="mov-ms">${ms}</span> ms</span></div><div class="tag sec">Stutter 31,4 ms · Gargalo GPU</div></div>`;
+  return `<div class="ov-hud-card" style="width:288px;"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-bottom:6px;"><span>D3D12 · 2560×1080</span><span style="color:var(--pri-tint);">PRO TELEMETRY</span></div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span style="color:var(--pri-tint);">FPS</span><b><span id="mov-fps">${f}</span> · 1% <span id="mov-low">${lo}</span> · <span id="mov-ms">${ms}</span> ms</b></div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span style="color:var(--sec-tint);">GPU</span><span id="mov-gpu">96% · ${state.liveGpuTemp} °C · 2840 MHz · ${state.liveGpuW} W</span></div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span style="color:var(--soft);">CPU</span><span>44% · 58 °C · 4.05 GHz</span></div><div style="display:flex;justify-content:space-between;font-size:12px;"><span style="color:var(--soft);">MEM</span><span>VRAM 9,8 GB · RAM 14,2 GB</span></div></div>`;
 }
 
 function renderAjustes() {
@@ -1660,18 +1735,136 @@ function renderGuideAndArch() {
   });
 }
 
-function renderAll() {
+function animateChartLine() {
+  if (reducedMotion) return;
+  const line = document.getElementById("mc-line");
+  if (!line || typeof line.getTotalLength !== "function") return;
+  const len = line.getTotalLength();
+  line.style.strokeDasharray = `${len.toFixed(1)}`;
+  line.style.strokeDashoffset = `${len.toFixed(1)}`;
+  line.getBoundingClientRect();
+  line.style.transition = "stroke-dashoffset 480ms cubic-bezier(0.22, 1, 0.36, 1)";
+  line.style.strokeDashoffset = "0";
+}
+
+function renderLiveHudFloat() {
+  if (!state.liveCap) return "";
+  return `
+    <div class="live-hud-float" id="live-hud-float" aria-live="off">
+      <span class="dot sec live-pulse"></span>
+      <span>BF6</span>
+      <b id="lh-fps">${state.liveFps} FPS</b>
+      <span class="mut">1% <span id="lh-low">${state.liveLow}</span> · <span id="lh-ms">${state.liveMs.toFixed(1)}</span> ms · <span id="lh-time">${fmtClock(state.capSecs)}</span></span>
+    </div>
+  `;
+}
+
+function renderAll(animateScreen = false) {
   renderChrome();
   const main = document.getElementById("app-main");
-  if (state.screen === "jogos") main.innerHTML = renderJogos();
-  else if (state.screen === "detalhe") main.innerHTML = renderDetalhe();
-  else if (state.screen === "painel") main.innerHTML = renderPainel();
-  else if (state.screen === "diagnostico") main.innerHTML = renderDiagnostico();
-  else if (state.screen === "sessoes") main.innerHTML = renderSessoes();
-  else main.innerHTML = renderAjustes();
+  const changed = animateScreen || state.prevScreen !== state.screen;
+  state.prevScreen = state.screen;
+  let inner = "";
+  if (state.screen === "jogos") inner = renderJogos();
+  else if (state.screen === "detalhe") inner = renderDetalhe();
+  else if (state.screen === "painel") inner = renderPainel();
+  else if (state.screen === "diagnostico") inner = renderDiagnostico();
+  else if (state.screen === "sessoes") inner = renderSessoes();
+  else inner = renderAjustes();
+  main.innerHTML = `<div class="${changed ? "m-screen-in" : ""}">${inner}</div>${renderLiveHudFloat()}`;
   bindScreenEvents();
+  animateChartLine();
   renderGuideAndArch();
 }
+
+// Live 1Hz telemetry tick for capture simulation & overlay preview (no DOM rebuild)
+setInterval(() => {
+  if (document.hidden || reducedMotion) return;
+  if (!state.liveCap && state.screen !== "ajustes") return;
+  if (state.liveCap) state.capSecs += 1;
+  const nextFps = Math.max(168, Math.min(204, state.liveFps + Math.round((Math.random() - 0.48) * 8)));
+  state.liveFps = nextFps;
+  state.liveLow = Math.max(118, Math.round(nextFps * 0.72));
+  state.liveMs = +(1000 / nextFps).toFixed(1);
+  state.liveGpuTemp = 60 + Math.round(Math.random() * 3);
+  state.liveGpuW = 236 + Math.round(Math.random() * 14);
+  const barH = Math.max(36, Math.min(96, Math.round(((nextFps - 150) / 60) * 100)));
+  state.liveBars = [...state.liveBars.slice(1), barH];
+
+  if (state.liveCap) {
+    const tbTxt = document.getElementById("tb-cap-txt");
+    if (tbTxt) tbTxt.textContent = `Gravando Battlefield 6 · ${fmtClock(state.capSecs)} · ${state.liveFps} FPS`;
+    const asTimer = document.getElementById("aside-cap-timer");
+    if (asTimer) asTimer.textContent = `${fmtClock(state.capSecs)} · ${state.liveFps} FPS`;
+    const lhFps = document.getElementById("lh-fps");
+    const lhLow = document.getElementById("lh-low");
+    const lhMs = document.getElementById("lh-ms");
+    const lhTime = document.getElementById("lh-time");
+    if (lhFps) lhFps.textContent = `${state.liveFps} FPS`;
+    if (lhLow) lhLow.textContent = `${state.liveLow}`;
+    if (lhMs) lhMs.textContent = state.liveMs.toFixed(1);
+    if (lhTime) lhTime.textContent = fmtClock(state.capSecs);
+  }
+  if (state.screen === "ajustes") {
+    const fEl = document.getElementById("mov-fps");
+    const lEl = document.getElementById("mov-low");
+    const mEl = document.getElementById("mov-ms");
+    const tEl = document.getElementById("mov-time");
+    const gEl = document.getElementById("mov-gpu");
+    const bEl = document.getElementById("mov-bars");
+    if (fEl) fEl.textContent = `${state.liveFps}`;
+    if (lEl) lEl.textContent = `${state.liveLow}`;
+    if (mEl) mEl.textContent = state.liveMs.toFixed(1);
+    if (tEl) tEl.textContent = fmtClock(state.capSecs);
+    if (gEl) gEl.textContent = `96% · ${state.liveGpuTemp} °C · 2840 MHz · ${state.liveGpuW} W`;
+    if (bEl) {
+      Array.from(bEl.children).forEach((bar, i) => {
+        bar.style.height = `${state.liveBars[i] || 65}%`;
+      });
+    }
+  }
+}, 950);
+
+// Clickable Architecture nodes -> jump to their screen and scroll to the interactive window
+const SCREEN_LABELS = {
+  jogos: "Jogos",
+  detalhe: "Detalhes (Battlefield 6)",
+  painel: "Painel",
+  diagnostico: "Diagnóstico",
+  sessoes: "Sessões",
+  ajustes: "Ajustes",
+};
+document.querySelectorAll("#arquitetura .arch-node").forEach((node) => {
+  node.setAttribute("role", "button");
+  node.setAttribute("tabindex", "0");
+  const jump = () => {
+    const screens = (node.dataset.arch || "").trim().split(/\s+/).filter(Boolean);
+    if (!screens.length) return;
+    const target = screens[0];
+    state.screen = target;
+    state.gameId = target === "detalhe" ? (state.gameId || "bf6") : null;
+    renderAll(true);
+    document.getElementById("app-frame")?.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+    showToast(`Tela aberta: ${SCREEN_LABELS[target] || target}`);
+  };
+  node.addEventListener("click", jump);
+  node.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); jump(); }
+  });
+});
+
+// ESC inside game detail returns to Jogos before site.js navigates back to index.html
+window.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  const tag = (document.activeElement?.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select") return;
+  if (state.screen === "detalhe") {
+    e.preventDefault();
+    state.screen = "jogos";
+    state.gameId = null;
+    renderAll(true);
+  }
+}, true);
 
 document.querySelectorAll("#app-nav button").forEach((b) => {
   b.addEventListener("click", () => {

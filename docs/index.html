@@ -15,14 +15,14 @@
 <link rel="stylesheet" href="site.css" />
 <style>
   .hero {
-    padding: 56px 0 40px;
+    padding: 52px 0 40px;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+    grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.12fr);
     gap: 36px;
     align-items: center;
   }
   .hero h1 {
-    font-size: clamp(32px, 4.1vw, 48px);
+    font-size: clamp(32px, 4vw, 46px);
     line-height: 1.08;
     letter-spacing: -0.028em;
   }
@@ -47,7 +47,7 @@
     color: var(--soft);
   }
 
-  /* Product Window Preview inside Hero */
+  /* Interactive Product Window Preview inside Hero */
   .win-preview {
     background: var(--panel);
     border: 1px solid var(--line-hi);
@@ -78,8 +78,8 @@
   .wp-word b { color: var(--pri); }
   .wp-body {
     display: grid;
-    grid-template-columns: 128px minmax(0, 1fr);
-    min-height: 312px;
+    grid-template-columns: 132px minmax(0, 1fr);
+    min-height: 328px;
   }
   .wp-side {
     background: var(--bg-chrome);
@@ -90,25 +90,40 @@
     gap: 3px;
   }
   .wp-nav {
-    height: 28px;
-    padding: 0 8px;
+    height: 30px;
+    padding: 0 10px;
     border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
     display: flex;
     align-items: center;
     justify-content: space-between;
     font: 500 12px/1 var(--sans);
     color: var(--mut);
+    cursor: pointer;
+    text-align: left;
+    transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+  }
+  .wp-nav:hover {
+    background: var(--panel);
+    color: var(--txt);
   }
   .wp-nav.on {
     background: var(--raised);
     color: var(--txt);
-    border: 1px solid var(--line-hi);
+    border-color: var(--line-hi);
+    box-shadow: var(--inset-hi);
   }
   .wp-stage {
     padding: 16px;
     display: flex;
     flex-direction: column;
     gap: 12px;
+    animation: wpIn 220ms var(--ease) both;
+  }
+  @keyframes wpIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
   }
   .wp-kpis {
     display: grid;
@@ -133,9 +148,27 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
     margin-bottom: 8px;
     font: 500 11.5px/1 var(--mono);
     color: var(--soft);
+  }
+  .wp-svg {
+    width: 100%;
+    height: 112px;
+    display: block;
+    cursor: crosshair;
+  }
+  .wp-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    font-size: 12.5px;
   }
   .wp-foot {
     display: flex;
@@ -205,7 +238,7 @@
     line-height: 1.5;
   }
 
-  /* Overlay Interactive Stage */
+  /* Live Overlay Interactive Stage */
   .ov-panel {
     background: var(--panel);
     border: 1px solid var(--line);
@@ -222,14 +255,32 @@
     flex-wrap: wrap;
   }
   .ov-stage {
-    padding: 28px 24px;
+    position: relative;
+    padding: 20px;
     background: var(--bg-chrome);
-    min-height: 216px;
+    min-height: 256px;
     display: flex;
-    align-items: center;
+    flex-direction: column;
     justify-content: space-between;
-    gap: 24px;
-    flex-wrap: wrap;
+  }
+  .ov-viewport {
+    position: relative;
+    flex: 1;
+    min-height: 204px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: linear-gradient(155deg, #1b1b1f, #121214 55%, #16141a);
+    overflow: hidden;
+    padding: 16px;
+    display: flex;
+  }
+  .ov-viewport.pos-tl { align-items: flex-start; justify-content: flex-start; }
+  .ov-viewport.pos-tr { align-items: flex-start; justify-content: flex-end; }
+  .ov-viewport.pos-bl { align-items: flex-end; justify-content: flex-start; }
+  .ov-viewport.pos-br { align-items: flex-end; justify-content: flex-end; }
+
+  .ov-hud-wrap {
+    transition: transform 240ms var(--ease);
   }
   .ov-hud-pill {
     display: inline-flex;
@@ -237,19 +288,30 @@
     gap: 12px;
     padding: 10px 16px;
     border-radius: 8px;
-    background: var(--panel);
+    background: rgba(15, 15, 16, 0.92);
     border: 1px solid rgba(var(--pri-rgb), 0.45);
     font-family: var(--mono);
     font-variant-numeric: tabular-nums;
   }
   .ov-hud-card {
-    width: 288px;
+    width: 292px;
     padding: 14px 16px;
     border-radius: 10px;
-    background: var(--panel);
+    background: rgba(15, 15, 16, 0.92);
     border: 1px solid rgba(var(--pri-rgb), 0.45);
     font-family: var(--mono);
     font-variant-numeric: tabular-nums;
+  }
+  .ov-bottom-bar {
+    padding: 12px 20px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+    color: var(--soft);
   }
 
   /* Map Promo Card */
@@ -280,14 +342,8 @@
     flex-direction: column;
     gap: 8px;
   }
-  .step-card p {
-    font-size: 13.5px;
-    color: var(--soft);
-  }
-  .step-card strong {
-    font-weight: 500;
-    color: var(--txt);
-  }
+  .step-card p { font-size: 13.5px; color: var(--soft); }
+  .step-card strong { font-weight: 500; color: var(--txt); }
 
   @media (max-width: 960px) {
     .hero,
@@ -298,7 +354,7 @@
   }
   @media (max-width: 560px) {
     .wp-body { grid-template-columns: 1fr; }
-    .wp-side { display: none; }
+    .wp-side { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
     .wp-kpis { grid-template-columns: 1fr; }
   }
 </style>
@@ -364,7 +420,7 @@
       </div>
     </div>
 
-    <!-- REAL PRODUCT PREVIEW -->
+    <!-- INTERACTIVE HERO WINDOW PREVIEW -->
     <div class="win-preview">
       <div class="wp-tb">
         <div class="wp-tb-l">
@@ -377,58 +433,29 @@
           <span class="wp-word">VON<b>RYX</b></span>
           <span>v0.3.2</span>
         </div>
-        <span style="display:inline-flex;align-items:center;gap:6px;"><span class="dot"></span>Monitor ativo</span>
+        <span style="display:inline-flex;align-items:center;gap:6px;"><span class="dot live-pulse"></span>Monitor ativo</span>
       </div>
 
       <div class="wp-body">
-        <div class="wp-side">
-          <div class="wp-nav on"><span>Jogos</span><span class="mono" style="color:var(--mut);font-size:11px;">21</span></div>
-          <div class="wp-nav"><span>Painel</span></div>
-          <div class="wp-nav"><span>Diagnóstico</span></div>
-          <div class="wp-nav"><span>Sessões</span><span class="mono" style="color:var(--mut);font-size:11px;">12</span></div>
-          <div class="wp-nav"><span>Ajustes</span></div>
+        <div class="wp-side" id="hero-wp-nav">
+          <button type="button" class="wp-nav on" data-wp="jogos"><span>Jogos</span><span class="mono" style="color:var(--mut);font-size:11px;">21</span></button>
+          <button type="button" class="wp-nav" data-wp="painel"><span>Painel</span></button>
+          <button type="button" class="wp-nav" data-wp="diagnostico"><span>Diagnóstico</span></button>
+          <button type="button" class="wp-nav" data-wp="sessoes"><span>Sessões</span><span class="mono" style="color:var(--mut);font-size:11px;">12</span></button>
+          <button type="button" class="wp-nav" data-wp="ajustes"><span>Ajustes</span></button>
         </div>
-        <div class="wp-stage">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <div>
-              <div style="font-size:11px;color:var(--mut);">Delta Force · Depois · Máximo FPS</div>
-              <div style="font-size:15px;font-weight:500;">Desempenho medido in-game</div>
-            </div>
-            <span class="tag ok">+18,4% vs Antes</span>
-          </div>
-          <div class="wp-kpis">
-            <div class="wp-kpi"><small>Média in-game</small><b style="color:var(--pri-tint);">192,7 FPS</b></div>
-            <div class="wp-kpi"><small>1% low</small><b style="color:var(--sec-tint);">138,4 FPS</b></div>
-            <div class="wp-kpi"><small>Score do PC</small><b style="color:var(--grn);">94/100</b></div>
-          </div>
-          <div class="wp-chart">
-            <div class="wp-chart-head">
-              <span>Telemetria de FPS · in-game</span>
-              <span style="color:var(--sec-tint);">5,19 ms · 0 stutters</span>
-            </div>
-            <svg viewBox="0 0 420 96" style="width:100%;height:auto;display:block;" aria-hidden="true">
-              <defs><linearGradient id="hpArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ff7a18" stop-opacity="0.18"/><stop offset="100%" stop-color="#ff7a18" stop-opacity="0"/></linearGradient></defs>
-              <line x1="0" y1="20" x2="420" y2="20" stroke="rgba(237,237,237,0.07)"/>
-              <line x1="0" y1="54" x2="420" y2="54" stroke="rgba(237,237,237,0.07)"/>
-              <line x1="0" y1="88" x2="420" y2="88" stroke="rgba(237,237,237,0.07)"/>
-              <path d="M0,44 L24,38 L48,34 L72,41 L96,46 L120,35 L144,29 L168,39 L192,36 L216,32 L240,40 L264,37 L288,33 L312,26 L336,34 L360,42 L384,35 L420,31 L420,88 L0,88 Z" fill="url(#hpArea)"/>
-              <path d="M0,44 L24,38 L48,34 L72,41 L96,46 L120,35 L144,29 L168,39 L192,36 L216,32 L240,40 L264,37 L288,33 L312,26 L336,34 L360,42 L384,35 L420,31" fill="none" stroke="#ff7a18" stroke-width="2" stroke-linejoin="round"/>
-              <line x1="312" y1="10" x2="312" y2="88" stroke="rgba(237,237,237,0.22)" stroke-dasharray="3 3"/>
-              <circle cx="312" cy="26" r="4" fill="#ff7a18" stroke="#0f0f10" stroke-width="1.5"/>
-            </svg>
-          </div>
-        </div>
+        <div id="hero-wp-stage"></div>
       </div>
 
       <div class="wp-foot">
-        <span>Explore todas as 5 telas, otimizador, gráfico e 6 overlays ao vivo</span>
-        <a href="mapa.html">Abrir mapa interativo →</a>
+        <span>Clique nas abas acima ou passe o mouse no gráfico</span>
+        <a href="mapa.html">Abrir mapa completo →</a>
       </div>
     </div>
   </section>
 
   <div class="trust-strip">
-    <div><strong>Código aberto (MIT) · Microsoft Defender 100% limpo · Zero PowerShell.</strong> Todos os dados e backups ficam somente no seu computador.</div>
+    <div><strong>Código aberto (MIT) · Microsoft Defender limpo · Zero PowerShell e zero schtasks.</strong> Todos os dados e backups ficam somente no seu computador.</div>
     <a href="seguranca.html">Ler política de privacidade e segurança →</a>
   </div>
 
@@ -493,11 +520,11 @@
     </div>
   </section>
 
-  <!-- 6 OVERLAYS -->
+  <!-- 6 OVERLAYS AO VIVO -->
   <section class="sec" id="overlays">
     <div class="sec-head">
       <div>
-        <div class="kicker">Click-through · 6 estilos HUD</div>
+        <div class="kicker">Click-through · 6 estilos HUD ao vivo</div>
         <h2>Overlay ultraleve em jogo (incluindo Pro Telemetry)</h2>
         <p class="sec-sub">Aparece apenas quando o jogo está em primeiro plano, sem blur no DWM e com leitura nativa AMD ADL2, NVIDIA NVML e Afterburner/RTSS</p>
       </div>
@@ -518,14 +545,24 @@
           <button type="button" class="seg-btn" data-ov="05">05 Dynamic Pulse</button>
           <button type="button" class="seg-btn on" data-ov="06">06 Pro Telemetry</button>
         </div>
-        <span class="tag">4 Hz · 0% injeção</span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="seg-bar" id="ov-pos">
+            <button type="button" class="seg-btn on" data-pos="tl" title="Canto superior esquerdo">Sup. E</button>
+            <button type="button" class="seg-btn" data-pos="tr" title="Canto superior direito">Sup. D</button>
+            <button type="button" class="seg-btn" data-pos="bl" title="Canto inferior esquerdo">Inf. E</button>
+            <button type="button" class="seg-btn" data-pos="br" title="Canto inferior direito">Inf. D</button>
+          </div>
+          <button type="button" class="btn ghost sm" id="ov-stutter-btn">Simular stutter</button>
+        </div>
       </div>
       <div class="ov-stage">
-        <div id="ov-preview-box"></div>
-        <div style="max-width:360px;font-size:13.5px;color:var(--soft);">
-          <div style="color:var(--txt);font-weight:500;margin-bottom:4px;">Estilo 06 · Pro Telemetry</div>
-          Exibe FPS, 1%/0,1% low, frametime, temperatura, clock, watts e ventoinha da GPU, uso/clock da CPU, VRAM, RAM e API gráfica (<code>D3D12</code> / <code>Vulkan</code>) com escala de 80% a 130%.
+        <div class="ov-viewport pos-tl" id="ov-viewport">
+          <div class="ov-hud-wrap" id="ov-preview-box"></div>
         </div>
+      </div>
+      <div class="ov-bottom-bar">
+        <span id="ov-desc">Exibe FPS, 1%/0,1% low, frametime, temperatura, clock, watts e ventoinha da GPU, CPU, VRAM, RAM e API gráfica (<code>D3D12</code> / <code>Vulkan</code>).</span>
+        <span class="tag"><span class="dot live-pulse"></span>Telemetria simulada ao vivo</span>
       </div>
     </div>
   </section>
@@ -561,7 +598,7 @@
       <div class="step-card">
         <span class="tag">Etapa 2</span>
         <h3>Execute o setup</h3>
-        <p>Se aparecer a janela do Windows SmartScreen na primeira instalação, clique em <strong>Mais informações</strong> e em <strong>Executar assim mesmo</strong>. O instalador configura automaticamente a inicialização limpa.</p>
+        <p>Se aparecer a janela do Windows SmartScreen na primeira instalação, clique em <strong>Mais informações</strong> e em <strong>Executar assim mesmo</strong>. Sem scripts ocultos nem tarefas forçadas.</p>
       </div>
       <div class="step-card">
         <span class="tag">Etapa 3</span>
@@ -585,38 +622,235 @@
   </footer>
 </main>
 
+<script src="site.js"></script>
 <script>
-const menuBtn = document.getElementById("menu-btn");
-const drawer = document.getElementById("mobile-drawer");
-menuBtn?.addEventListener("click", () => drawer.classList.toggle("open"));
+// ==================== 1. INTERACTIVE HERO PREVIEW WINDOW ====================
+const wpState = { tab: "jogos", inGame: true, hags: false };
+const wpInGame = [184,189,195,188,182,193,199,190,192,196,187,191,197,203,194,186,193,198,195];
+const wpFull   = [340,310,184,189,195,188,182,193,199,190,192,196,187,191,197,203,194,305,320];
 
-let activeOv = "06";
-function renderOv(id) {
-  activeOv = id;
-  const box = document.getElementById("ov-preview-box");
-  if (id === "01") {
-    box.innerHTML = `<div class="ov-hud-pill"><b style="font-size:20px;">185 <span style="color:var(--sec);font-size:11px;">FPS</span></b><span style="font-size:12px;color:var(--soft);">1% 132 · 5,4 ms · GPU 96%</span></div>`;
-  } else if (id === "02") {
-    box.innerHTML = `<div class="ov-hud-card"><div style="display:flex;justify-content:space-between;align-items:baseline;"><b style="font-size:24px;">185 <span style="color:var(--sec);font-size:11px;">FPS</span></b><span style="font-size:11.5px;color:var(--soft);">1% 132 · 5,4 ms</span></div><div style="height:28px;margin-top:10px;border-radius:6px;background:var(--bg-chrome);border:1px solid var(--line);display:flex;align-items:flex-end;gap:3px;padding:4px;">${[60,74,68,78,84,72,80,76,86,79,82,78].map((h)=>`<span style="flex:1;height:${h}%;background:var(--pri);border-radius:1px;"></span>`).join("")}</div></div>`;
-  } else if (id === "03") {
-    box.innerHTML = `<div class="ov-hud-card"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-bottom:6px;"><span>VON<b style="color:var(--pri);">RYX</b></span><span>04:18</span></div><b style="font-size:26px;">185 <span style="color:var(--sec);font-size:11px;">FPS</span></b><div style="display:flex;justify-content:space-between;font-size:12px;color:var(--soft);margin-top:8px;"><span>1% / 0,1% low</span><strong style="color:var(--txt);">132 / 114</strong></div><div style="display:flex;justify-content:space-between;font-size:12px;color:var(--soft);margin-top:4px;"><span>GPU / CPU</span><strong style="color:var(--sec-tint);">96% / 44%</strong></div></div>`;
-  } else if (id === "04") {
-    box.innerHTML = `<div class="mono"><div style="font-size:26px;font-weight:500;">185 <span style="font-size:12px;color:var(--sec);">FPS</span> <span style="font-size:12px;color:var(--soft);">5,4 ms</span></div><div style="font-size:12px;color:var(--soft);margin-top:4px;">1% 132 · GPU 96% · 04:18</div></div>`;
-  } else if (id === "05") {
-    box.innerHTML = `<div style="display:flex;flex-direction:column;gap:8px;"><div class="ov-hud-pill"><b style="font-size:20px;">185 <span style="color:var(--sec);font-size:11px;">FPS</span></b><span style="font-size:12px;color:var(--soft);">5,4 ms</span></div><span class="tag sec">Stutter 31,4 ms · Gargalo GPU</span></div>`;
+function renderHeroWindow() {
+  const stage = document.getElementById("hero-wp-stage");
+  document.querySelectorAll("#hero-wp-nav button").forEach((b) => b.classList.toggle("on", b.dataset.wp === wpState.tab));
+
+  if (wpState.tab === "jogos") {
+    const arr = wpState.inGame ? wpInGame : wpFull;
+    const maxV = Math.max(...arr) * 1.12;
+    const minV = Math.max(0, Math.min(...arr) * 0.78);
+    const span = Math.max(10, maxV - minV);
+    const W = 420, H = 112, PX = 10, PY = 12;
+    const pts = arr.map((v, i) => ({
+      x: PX + (i / (arr.length - 1)) * (W - PX * 2),
+      y: H - PY - ((v - minV) / span) * (H - PY * 2),
+      v,
+    }));
+    const d = pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join("");
+    const area = `${d} L${pts[pts.length - 1].x.toFixed(1)},${H - PY} L${pts[0].x.toFixed(1)},${H - PY} Z`;
+    stage.innerHTML = `
+      <div class="wp-stage">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div>
+            <div style="font-size:11px;color:var(--mut);">Delta Force · Depois · Máximo FPS</div>
+            <div style="font-size:15px;font-weight:500;">Desempenho medido in-game</div>
+          </div>
+          <span class="tag ok">+18,4% vs Antes</span>
+        </div>
+        <div class="wp-kpis">
+          <div class="wp-kpi"><small>Média in-game</small><b style="color:var(--pri-tint);">192,7 FPS</b></div>
+          <div class="wp-kpi"><small>1% low</small><b style="color:var(--sec-tint);">138,4 FPS</b></div>
+          <div class="wp-kpi"><small>Score do PC</small><b style="color:var(--grn);">${wpState.hags ? "100" : "94"}/100</b></div>
+        </div>
+        <div class="wp-chart">
+          <div class="wp-chart-head">
+            <span style="display:inline-flex;align-items:center;gap:6px;">
+              <span>Telemetria de FPS</span>
+              <button type="button" class="tag ${wpState.inGame ? "pri" : ""}" id="hp-ingame" style="height:20px;font-size:10.5px;cursor:pointer;">${wpState.inGame ? "in-game" : "Completa"}</button>
+            </span>
+            <span style="color:var(--sec-tint);" id="hp-readout">5,19 ms · 0 stutters</span>
+          </div>
+          <svg class="wp-svg" id="hp-svg" viewBox="0 0 ${W} ${H}">
+            <defs><linearGradient id="hpArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ff7a18" stop-opacity="0.18"/><stop offset="100%" stop-color="#ff7a18" stop-opacity="0"/></linearGradient></defs>
+            <line x1="${PX}" y1="${PY}" x2="${W - PX}" y2="${PY}" stroke="rgba(237,237,237,0.07)"/>
+            <line x1="${PX}" y1="${H / 2}" x2="${W - PX}" y2="${H / 2}" stroke="rgba(237,237,237,0.07)"/>
+            <line x1="${PX}" y1="${H - PY}" x2="${W - PX}" y2="${H - PY}" stroke="rgba(237,237,237,0.07)"/>
+            <path d="${area}" fill="url(#hpArea)"/>
+            <path d="${d}" fill="none" stroke="#ff7a18" stroke-width="2" stroke-linejoin="round"/>
+            <line id="hp-cross" x1="${pts[13].x}" y1="${PY}" x2="${pts[13].x}" y2="${H - PY}" stroke="rgba(237,237,237,0.22)" stroke-dasharray="3 3"/>
+            <circle id="hp-dot" cx="${pts[13].x}" cy="${pts[13].y}" r="4" fill="#ff7a18" stroke="#0f0f10" stroke-width="1.5"/>
+          </svg>
+        </div>
+      </div>
+    `;
+    document.getElementById("hp-ingame")?.addEventListener("click", () => {
+      wpState.inGame = !wpState.inGame;
+      renderHeroWindow();
+    });
+    const svg = document.getElementById("hp-svg");
+    const cross = document.getElementById("hp-cross");
+    const dot = document.getElementById("hp-dot");
+    const readout = document.getElementById("hp-readout");
+    svg?.addEventListener("mousemove", (e) => {
+      const ctm = svg.getScreenCTM();
+      if (!ctm) return;
+      const pt = svg.createSVGPoint();
+      pt.x = e.clientX; pt.y = e.clientY;
+      const svgX = pt.matrixTransform(ctm.inverse()).x;
+      const r = Math.max(0, Math.min(1, (svgX - PX) / (W - PX * 2)));
+      const idx = Math.round(r * (pts.length - 1));
+      const p = pts[idx];
+      cross.setAttribute("x1", p.x.toFixed(1)); cross.setAttribute("x2", p.x.toFixed(1));
+      dot.setAttribute("cx", p.x.toFixed(1)); dot.setAttribute("cy", p.y.toFixed(1));
+      const sec = idx * 15;
+      readout.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")} · ${p.v.toFixed(1).replace(".", ",")} FPS`;
+    });
+    svg?.addEventListener("mouseleave", () => {
+      readout.textContent = "5,19 ms · 0 stutters";
+    });
+  } else if (wpState.tab === "painel") {
+    stage.innerHTML = `
+      <div class="wp-stage">
+        <div style="font-size:15px;font-weight:500;">Painel do PC</div>
+        <div class="wp-kpis">
+          <div class="wp-kpi"><small>Score Raio-X</small><b style="color:var(--grn);">${wpState.hags ? "100" : "94"}/100</b></div>
+          <div class="wp-kpi"><small>Jogos otimizados</small><b style="color:var(--pri-tint);">4 / 21</b></div>
+          <div class="wp-kpi"><small>Monitor</small><b style="color:var(--sec-tint);">200 Hz</b></div>
+        </div>
+        <div class="wp-row"><span>Placa de vídeo</span><span class="mono" style="color:var(--soft);">RX 9070 XT · 16 GB · ReBAR ativo</span></div>
+        <div class="wp-row"><span>Processador</span><span class="mono" style="color:var(--soft);">Ryzen 7 5700X3D · 8C/16T</span></div>
+        <div class="wp-row"><span>Memória</span><span class="mono" style="color:var(--soft);">32 GB DDR4 · 3133 MT/s</span></div>
+      </div>
+    `;
+  } else if (wpState.tab === "diagnostico") {
+    stage.innerHTML = `
+      <div class="wp-stage">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <div style="font-size:15px;font-weight:500;">Raio-X do Windows</div>
+          <span class="tag ok">Score ${wpState.hags ? "100" : "94"}/100</span>
+        </div>
+        <div class="wp-row"><span>Plano de energia · Alto desempenho</span><span class="tag ok">Em dia</span></div>
+        <div class="wp-row"><span>Modo de Jogo + Game DVR</span><span class="tag ok">Em dia</span></div>
+        <div class="wp-row">
+          <span>Agendamento de GPU (HAGS)</span>
+          <button type="button" class="btn ${wpState.hags ? "ghost" : "primary"} sm" id="hp-hags-btn" style="height:26px;font-size:11.5px;">${wpState.hags ? "Restaurar" : "Otimizar"}</button>
+        </div>
+        <div class="wp-row"><span>Resizable BAR (cfgmgr32.dll)</span><span class="tag ok">16 GB</span></div>
+      </div>
+    `;
+    document.getElementById("hp-hags-btn")?.addEventListener("click", () => {
+      wpState.hags = !wpState.hags;
+      renderHeroWindow();
+    });
+  } else if (wpState.tab === "sessoes") {
+    stage.innerHTML = `
+      <div class="wp-stage">
+        <div style="font-size:15px;font-weight:500;">Comparativo Antes → Depois</div>
+        <div class="wp-row"><div><b>Delta Force</b><div style="font-size:11px;color:var(--mut);">Depois · Máximo FPS</div></div><span class="mono" style="color:var(--pri-tint);">192,7 FPS</span></div>
+        <div class="wp-row"><div><b>Battlefield 6</b><div style="font-size:11px;color:var(--mut);">Depois · Máximo FPS</div></div><span class="mono" style="color:var(--pri-tint);">184,6 FPS</span></div>
+        <div class="wp-row"><div><b>Minecraft (SKlauncher)</b><div style="font-size:11px;color:var(--mut);">Depois · Equilibrado</div></div><span class="mono" style="color:var(--pri-tint);">198,4 FPS</span></div>
+        <div class="wp-row"><div><b>The Division 2</b><div style="font-size:11px;color:var(--mut);">Antes</div></div><span class="mono" style="color:var(--soft);">146,2 FPS</span></div>
+      </div>
+    `;
   } else {
-    box.innerHTML = `<div class="ov-hud-card" style="width:308px;"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-bottom:8px;"><span>D3D12 · 2560×1080</span><span style="color:var(--pri-tint);">PRO TELEMETRY</span></div><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px;"><span style="color:var(--pri-tint);">FPS</span><b>185 · 1% 132 · 5,4 ms</b></div><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px;"><span style="color:var(--sec-tint);">GPU</span><span>96% · 61 °C · 2840 MHz · 242 W</span></div><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px;"><span style="color:var(--soft);">CPU</span><span>44% · 58 °C · 4.05 GHz</span></div><div style="display:flex;justify-content:space-between;font-size:12.5px;"><span style="color:var(--soft);">MEM</span><span>VRAM 9,8 GB · RAM 14,2 GB</span></div></div>`;
+    stage.innerHTML = `
+      <div class="wp-stage">
+        <div style="font-size:15px;font-weight:500;">Ajustes rápidos</div>
+        <div class="wp-row"><span>Overlay click-through</span><span class="tag pri">06 Pro Telemetry</span></div>
+        <div class="wp-row"><span>Integrações de lojas PC</span><span class="tag ok">13 lojas ativas</span></div>
+        <div class="wp-row"><span>Atualização automática</span><span class="tag ok">Ed25519 · 15 min</span></div>
+        <div class="wp-row"><span>Iniciar com o Windows</span><span class="tag">HKCU Run · 0 schtasks</span></div>
+      </div>
+    `;
   }
-  document.querySelectorAll("#ov-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.ov === id));
 }
-document.querySelectorAll("#ov-tabs button").forEach((b) => b.addEventListener("click", () => renderOv(b.dataset.ov)));
-renderOv("06");
+document.querySelectorAll("#hero-wp-nav button").forEach((b) => {
+  b.addEventListener("click", () => { wpState.tab = b.dataset.wp; renderHeroWindow(); });
+});
+renderHeroWindow();
 
+// ==================== 2. LIVE TICKING 6-STYLE OVERLAY SIMULATOR ====================
+let activeOv = "06";
+let ovState = {
+  fps: 185, low1: 132, low01: 114, ms: 5.4, gpu: 96, gpuTemp: 61, gpuClk: 2840, gpuW: 242,
+  cpu: 44, cpuTemp: 58, vram: 9.8, ram: 14.2, sec: 258, stutterMs: null,
+  bars: [62, 74, 68, 78, 82, 74, 80, 76, 84, 79, 82, 77],
+};
+const OV_DESC = {
+  "01": "Estilo 01 · Laser Pill — barra ultracompacta de 1 linha com FPS, 1% low, frametime e uso de GPU.",
+  "02": "Estilo 02 · Telemetry Strip — FPS + mini gráfico vivo de frametime para enxergar variações na hora.",
+  "03": "Estilo 03 · Cockpit Card — leitura limpa de FPS, 1%/0,1% low, GPU, CPU e contador de stutters.",
+  "04": "Estilo 04 · Stealth Floating — somente tipografia tabular sem cartão de fundo, mínimo espaço na tela.",
+  "05": "Estilo 05 · Dynamic Pulse — discreto no dia a dia e dispara alerta automático quando detecta stutter.",
+  "06": "Estilo 06 · Pro Telemetry — telemetria técnica estilo Afterburner/RTSS via AMD ADL2 / NVIDIA NVML (80%–130%).",
+};
+
+function renderOv() {
+  const s = ovState;
+  const t = `${String(Math.floor(s.sec / 60)).padStart(2, "0")}:${String(s.sec % 60).padStart(2, "0")}`;
+  const box = document.getElementById("ov-preview-box");
+  if (activeOv === "01") {
+    box.innerHTML = `<div class="ov-hud-pill"><b style="font-size:20px;">${s.fps} <span style="color:var(--sec);font-size:11px;">FPS</span></b><span style="font-size:12px;color:var(--soft);">1% ${s.low1} · ${s.ms.toFixed(1).replace(".", ",")} ms · GPU ${s.gpu}%</span></div>`;
+  } else if (activeOv === "02") {
+    box.innerHTML = `<div class="ov-hud-card"><div style="display:flex;justify-content:space-between;align-items:baseline;"><b style="font-size:24px;">${s.fps} <span style="color:var(--sec);font-size:11px;">FPS</span></b><span style="font-size:11.5px;color:var(--soft);">1% ${s.low1} · ${s.ms.toFixed(1).replace(".", ",")} ms</span></div><div style="height:30px;margin-top:10px;border-radius:6px;background:var(--bg-chrome);border:1px solid var(--line);display:flex;align-items:flex-end;gap:3px;padding:4px;">${s.bars.map((h) => `<span style="flex:1;height:${Math.min(100, h)}%;background:${h > 90 ? "#ff7a18" : "#a855f7"};border-radius:1px;transition:height 220ms var(--ease);"></span>`).join("")}</div></div>`;
+  } else if (activeOv === "03") {
+    box.innerHTML = `<div class="ov-hud-card"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-bottom:6px;"><span>VON<b style="color:var(--pri);">RYX</b></span><span>${t}</span></div><b style="font-size:26px;">${s.fps} <span style="color:var(--sec);font-size:11px;">FPS</span></b><div style="display:flex;justify-content:space-between;font-size:12px;color:var(--soft);margin-top:8px;"><span>1% / 0,1% low</span><strong style="color:var(--txt);">${s.low1} / ${s.low01}</strong></div><div style="display:flex;justify-content:space-between;font-size:12px;color:var(--soft);margin-top:4px;"><span>GPU / CPU</span><strong style="color:var(--sec-tint);">${s.gpu}% / ${s.cpu}%</strong></div></div>`;
+  } else if (activeOv === "04") {
+    box.innerHTML = `<div class="mono"><div style="font-size:26px;font-weight:500;">${s.fps} <span style="font-size:12px;color:var(--sec);">FPS</span> <span style="font-size:12px;color:var(--soft);">${s.ms.toFixed(1).replace(".", ",")} ms</span></div><div style="font-size:12px;color:var(--soft);margin-top:4px;">1% ${s.low1} · GPU ${s.gpu}% · ${t}</div></div>`;
+  } else if (activeOv === "05") {
+    const alert = s.stutterMs
+      ? `<span class="tag sec">Stutter ${s.stutterMs.toFixed(1).replace(".", ",")} ms · Gargalo GPU</span>`
+      : `<span class="tag ok">Frame pacing estável · 0 stutters</span>`;
+    box.innerHTML = `<div style="display:flex;flex-direction:column;gap:8px;"><div class="ov-hud-pill"><b style="font-size:20px;">${s.fps} <span style="color:var(--sec);font-size:11px;">FPS</span></b><span style="font-size:12px;color:var(--soft);">${s.ms.toFixed(1).replace(".", ",")} ms · ${t}</span></div>${alert}</div>`;
+  } else {
+    box.innerHTML = `<div class="ov-hud-card" style="width:312px;"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-bottom:8px;"><span>D3D12 · 2560×1080</span><span style="color:var(--pri-tint);">PRO TELEMETRY · ${t}</span></div><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px;"><span style="color:var(--pri-tint);">FPS</span><b>${s.fps} · 1% ${s.low1} · ${s.ms.toFixed(1).replace(".", ",")} ms</b></div><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px;"><span style="color:var(--sec-tint);">GPU</span><span>${s.gpu}% · ${s.gpuTemp} °C · ${s.gpuClk} MHz · ${s.gpuW} W</span></div><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px;"><span style="color:var(--soft);">CPU</span><span>${s.cpu}% · ${s.cpuTemp} °C · 4.05 GHz</span></div><div style="display:flex;justify-content:space-between;font-size:12.5px;"><span style="color:var(--soft);">MEM</span><span>VRAM ${s.vram.toFixed(1).replace(".", ",")} GB · RAM ${s.ram.toFixed(1).replace(".", ",")} GB</span></div></div>`;
+  }
+  document.querySelectorAll("#ov-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.ov === activeOv));
+  document.getElementById("ov-desc").textContent = OV_DESC[activeOv] || "";
+}
+
+document.querySelectorAll("#ov-tabs button").forEach((b) => b.addEventListener("click", () => { activeOv = b.dataset.ov; renderOv(); }));
+document.querySelectorAll("#ov-pos button").forEach((b) => b.addEventListener("click", () => {
+  const vp = document.getElementById("ov-viewport");
+  vp.className = `ov-viewport pos-${b.dataset.pos}`;
+  document.querySelectorAll("#ov-pos button").forEach((x) => x.classList.toggle("on", x === b));
+}));
+document.getElementById("ov-stutter-btn")?.addEventListener("click", () => {
+  ovState.stutterMs = 38.2;
+  ovState.ms = 38.2;
+  ovState.fps = 62;
+  ovState.bars = [...ovState.bars.slice(1), 98];
+  if (activeOv !== "05" && activeOv !== "02") activeOv = "05";
+  renderOv();
+  clearTimeout(window.__stutterT);
+  window.__stutterT = setTimeout(() => { ovState.stutterMs = null; renderOv(); }, 2800);
+});
+
+renderOv();
+setInterval(() => {
+  if (document.hidden || ovState.stutterMs) return;
+  const ms = Number((5.3 + (Math.random() - 0.5) * 0.5).toFixed(1));
+  const fps = Math.round(1000 / ms);
+  ovState = {
+    ...ovState,
+    fps,
+    low1: Math.round(fps * 0.72),
+    low01: Math.round(fps * 0.62),
+    ms,
+    gpu: Math.round(94 + Math.random() * 4),
+    gpuTemp: Math.round(60 + Math.random() * 3),
+    gpuClk: Math.round(2815 + Math.random() * 45),
+    gpuW: Math.round(236 + Math.random() * 14),
+    cpu: Math.round(41 + Math.random() * 7),
+    sec: ovState.sec + 1,
+    bars: [...ovState.bars.slice(1), Math.round(58 + Math.random() * 26)],
+  };
+  renderOv();
+}, 850);
+
+// ==================== 3. LATEST RELEASE DYNAMIC DOWNLOAD ====================
 function fmtBuildTag(tag) {
   const clean = (tag || "").trim().replace(/[-+].*$/, "");
   return clean ? (/^v/i.test(clean) ? clean : `v${clean}`) : "v0.3.2";
 }
-
 fetch("https://api.github.com/repos/Holopocran/Vonryx/releases/latest")
   .then((r) => (r.ok ? r.json() : null))
   .then((rel) => {

@@ -1928,6 +1928,27 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
     }
   };
 
+  const switchCardSize = (next: CardSize) => {
+    if (next === cardSize) return;
+    localStorage.setItem("vonryx-card-size", next);
+    const doc = document as DocWithVT;
+    if (animations && view === "grid" && list.length <= 80 && typeof doc.startViewTransition === "function") {
+      doc.startViewTransition(() => {
+        flushSync(() => {
+          setMorphed(true);
+          setCardSize(next);
+        });
+      });
+    } else {
+      setMorphed(false);
+      setCardSize(next);
+    }
+  };
+
+  useEffect(() => {
+    setMorphed(false);
+  }, [tab, group]);
+
   const rescan = async () => {
     setBusy(true);
     const prevInst = counts.installed;
@@ -2284,7 +2305,7 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
                     title={tip}
                     aria-label={tip}
                     aria-pressed={cardSize === sz}
-                    onClick={() => setCardSize(sz)}
+                    onClick={() => switchCardSize(sz)}
                   >
                     {shortLbl}
                   </button>
