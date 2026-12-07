@@ -235,6 +235,12 @@ export type OptimizedGameProfile = {
   applied_at: string;
 };
 
+export type DetectedLibrarySources = {
+  playnite_installed: boolean;
+  gog_galaxy_installed: boolean;
+  steam_id: string | null;
+};
+
 export type LibraryIntegrationsConfig = {
   import_uninstalled: boolean;
   steam: boolean;
@@ -334,6 +340,7 @@ export const api = {
   installGame: (gameId: string) => invoke<string>("install_game", { gameId }),
   syncLibraries: () => invoke<Game[]>("sync_libraries"),
   detectSteamAccount: () => invoke<string | null>("detect_steam_account"),
+  detectLibrarySources: () => invoke<DetectedLibrarySources>("detect_library_sources"),
   openGameFolder: (gameId: string) => invoke<void>("open_game_folder", { gameId }),
   getAutostart: () => invoke<boolean>("get_autostart"),
   setAutostart: (enabled: boolean) => invoke<boolean>("set_autostart", { enabled }),

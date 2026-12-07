@@ -19,6 +19,26 @@ use std::path::{Path, PathBuf};
 use winreg::enums::*;
 use winreg::RegKey;
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DetectedLibrarySources {
+    pub playnite_installed: bool,
+    pub gog_galaxy_installed: bool,
+    pub steam_id: Option<String>,
+}
+
+/// Detecta localmente quais bancos auxiliares existem neste computador (sem custo nem rede).
+pub fn detect_library_sources() -> DetectedLibrarySources {
+    let playnite_installed = std::env::var("APPDATA")
+        .map(|r| PathBuf::from(r).join(r"Playnite\library\games.db").is_file())
+        .unwrap_or(false);
+    let gog_galaxy_installed = Path::new(r"C:\ProgramData\GOG.com\Galaxy\storage\galaxy-2.0.db").is_file();
+    DetectedLibrarySources {
+        playnite_installed,
+        gog_galaxy_installed,
+        steam_id: detect_steam_id64(),
+    }
+}
+
 /// Verifica se uma loja/launcher está habilitada na configuração de integrações do usuário.
 pub fn launcher_enabled(launcher: &str, cfg: &LibraryIntegrationsConfig) -> bool {
     match launcher.to_lowercase().as_str() {
@@ -1039,10 +1059,6 @@ pub fn gog_galaxy_library(cfg: &LibraryIntegrationsConfig) -> Vec<Game> {
         if !launcher_enabled(launcher, cfg) {
             continue;
         }
-        // Quando sync_gog_galaxy estiver desligado, lê apenas os jogos nativos da própria GOG
-        if plat_prefix != "gog" && !cfg.sync_gog_galaxy {
-            continue;
-        }
 
         let title = row
             .get(1)
@@ -1563,6 +1579,136 @@ pub fn playnite_library(cfg: &LibraryIntegrationsConfig) -> Vec<Game> {
 }
 
 // =========================================================================
+// 6B. BATTLE.NET (`%APPDATA%\Battle.net\Battle.net.config`) & UBISOFT NATIVO
+// =========================================================================
+
+fn map_battlenet_code(code: &str) -> Option<(&'static str, &'static str)> {
+    match code.to_lowercase().as_str() {
+        "d1" => Some(("d1", "Diablo")),
+        "osi" => Some(("osi", "Diablo II: Resurrected")),
+        "diablo3" | "d3" => Some(("d3", "Diablo III")),
+        "fenris" => Some(("fenris", "Diablo IV")),
+        "anbs" => Some(("anbs", "Diablo Immortal")),
+        "wow" => Some(("wow", "World of Warcraft")),
+        "wow_classic" | "wow_classic_era" => Some(("wow_classic", "World of Warcraft Classic")),
+        "pro" => Some(("pro", "Overwatch 2")),
+        "wtcg" => Some(("wtcg", "Hearthstone")),
+        "hero" => Some(("hero", "Heroes of the Storm")),
+        "s1" => Some(("s1", "StarCraft")),
+        "s2" => Some(("s2", "StarCraft II")),
+        "w3" => Some(("w3", "Warcraft III: Reforged")),
+        "wlby" => Some(("wlby", "Crash Bandicoot 4: It's About Time")),
+        "rtro" => Some(("rtro", "Blizzard Arcade Collection")),
+        "viper" => Some(("viper", "Call of Duty: Black Ops 4")),
+        "odin" => Some(("odin", "Call of Duty: Modern Warfare")),
+        "zeus" => Some(("zeus", "Call of Duty: Black Ops Cold War")),
+        "fore" => Some(("fore", "Call of Duty: Vanguard")),
+        "auks" => Some(("auks", "Call of Duty")),
+        _ => None,
+    }
+}
+
+pub fn parse_battlenet_config_json(json_str: &str) -> Vec<Game> {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(json_str) else {
+        return Vec::new();
+    };
+    let Some(games_obj) = v["Games"].as_object() else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for (key, _) in games_obj {
+        let Some((id, title)) = map_battlenet_code(key) else {
+            continue;
+        };
+        if !seen.insert(id) {
+            continue;
+        }
+        out.push(Game {
+            id: format!("battlenet:{id}"),
+            name: title.into(),
+            launcher: "Battle.net".into(),
+            install_dir: String::new(),
+            installed: false,
+            cover_url: None,
+            hero_url: None,
+            exe_path: None,
+            launch_args: Vec::new(),
+            custom: false,
+            genres: Vec::new(),
+            developer: Some("Blizzard Entertainment".into()),
+            release_year: None,
+            playtime_mins: 0,
+        });
+    }
+    out
+}
+
+pub fn battlenet_uninstalled() -> Vec<Game> {
+    let Ok(roaming) = std::env::var("APPDATA") else {
+        return Vec::new();
+    };
+    let p = PathBuf::from(roaming).join(r"Battle.net\Battle.net.config");
+    let Ok(text) = fs::read_to_string(p) else {
+        return Vec::new();
+    };
+    parse_battlenet_config_json(&text)
+}
+
+/// Lê o cache `Ubisoft Game Launcher\cache\configuration\configurations` quando disponível em YAML texto.
+pub fn ubisoft_uninstalled() -> Vec<Game> {
+    let Ok(local) = std::env::var("LOCALAPPDATA") else {
+        return Vec::new();
+    };
+    let p = PathBuf::from(local).join(r"Ubisoft Game Launcher\cache\configuration\configurations");
+    let Ok(bytes) = fs::read(p) else {
+        return Vec::new();
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for block in text.split("root:\n").skip(1) {
+        let Some(name) = block.lines().find_map(|l| {
+            let t = l.trim();
+            t.strip_prefix("name:").map(|v| v.trim().trim_matches('"').to_string())
+        }) else {
+            continue;
+        };
+        if name.len() < 2 || name.eq_ignore_ascii_case("l1") || is_non_game_title(&name) {
+            continue;
+        }
+        let uplay_id = block
+            .lines()
+            .find_map(|l| {
+                let t = l.trim();
+                t.strip_prefix("uplay_id:").map(|v| v.trim().trim_matches('"').to_string())
+            })
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| norm_title_key(&name));
+        if !seen.insert(uplay_id.clone()) {
+            continue;
+        }
+        out.push(Game {
+            id: format!("ubisoft:{uplay_id}"),
+            name,
+            launcher: "Ubisoft Connect".into(),
+            install_dir: String::new(),
+            installed: false,
+            cover_url: None,
+            hero_url: None,
+            exe_path: None,
+            launch_args: Vec::new(),
+            custom: false,
+            genres: Vec::new(),
+            developer: Some("Ubisoft".into()),
+            release_year: None,
+            playtime_mins: 0,
+        });
+    }
+    out
+}
+
+// =========================================================================
 // 7. MERGE & DEDUPLICATION (Installed sempre vence e recebe metadados)
 // =========================================================================
 
@@ -1610,9 +1756,13 @@ pub fn merge_uninstalled_catalog(installed_games: &mut Vec<Game>, cfg: &LibraryI
     if cfg.ea {
         catalog.extend(ea_uninstalled());
     }
-    if cfg.gog || cfg.sync_gog_galaxy {
-        catalog.extend(gog_galaxy_library(cfg));
+    if cfg.battlenet {
+        catalog.extend(battlenet_uninstalled());
     }
+    if cfg.ubisoft {
+        catalog.extend(ubisoft_uninstalled());
+    }
+    catalog.extend(gog_galaxy_library(cfg));
     if cfg.sync_playnite {
         catalog.extend(playnite_library(cfg));
     }
@@ -1704,6 +1854,24 @@ mod tests {
         assert_eq!(parsed[0].cover_url.as_deref(), Some("https://cdn.example/tall.jpg"));
         assert_eq!(parsed[0].hero_url.as_deref(), Some("https://cdn.example/wide.jpg"));
         assert_eq!(parsed[0].developer.as_deref(), Some("Remedy Entertainment"));
+    }
+
+    #[test]
+    fn parses_battlenet_config_games_natively() {
+        let sample = r#"{
+            "Games": {
+                "battle_net": { "ServerUid": "battle.net" },
+                "fenris": { "ServerUid": "fenris" },
+                "diablo3": { "ServerUid": "diablo3" },
+                "osi": { "ServerUid": "osi" }
+            }
+        }"#;
+        let out = parse_battlenet_config_json(sample);
+        let names: Vec<&str> = out.iter().map(|g| g.name.as_str()).collect();
+        assert_eq!(out.len(), 3);
+        assert!(names.contains(&"Diablo IV"));
+        assert!(names.contains(&"Diablo III"));
+        assert!(names.contains(&"Diablo II: Resurrected"));
     }
 
     #[test]

@@ -811,6 +811,11 @@ fn detect_steam_account() -> Option<String> {
 }
 
 #[tauri::command]
+fn detect_library_sources() -> library_sync::DetectedLibrarySources {
+    library_sync::detect_library_sources()
+}
+
+#[tauri::command]
 fn open_game_folder(state: State<'_, AppState>, game_id: String) -> Result<(), String> {
     let dir = state
         .games
@@ -1221,6 +1226,7 @@ pub fn run() {
             install_game,
             sync_libraries,
             detect_steam_account,
+            detect_library_sources,
             open_game_folder,
             get_autostart,
             set_autostart,

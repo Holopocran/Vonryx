@@ -4161,12 +4161,21 @@ function Ajustes({
   const [metaBusy, setMetaBusy] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
   const [autoSteamId, setAutoSteamId] = useState<string | null>(null);
+  const [playniteDetected, setPlayniteDetected] = useState(false);
   const ov: OverlayConfig = { ...DEFAULT_OVERLAY, ...cfg.overlay };
   const metaSrc: MetadataSourcesConfig = { ...DEFAULT_METADATA_SOURCES, ...cfg.metadata_sources };
   const libInt: LibraryIntegrationsConfig = { ...DEFAULT_LIBRARY_INTEGRATIONS, ...cfg.library_integrations };
 
   useEffect(() => {
-    api.detectSteamAccount().then(setAutoSteamId).catch(() => {});
+    api
+      .detectLibrarySources()
+      .then((src) => {
+        setAutoSteamId(src.steam_id);
+        setPlayniteDetected(src.playnite_installed);
+      })
+      .catch(() => {
+        api.detectSteamAccount().then(setAutoSteamId).catch(() => {});
+      });
   }, []);
 
   const storeStats = useMemo(() => {
@@ -4285,7 +4294,7 @@ function Ajustes({
         <label className="switch-row">
           <div>
             <b>Importar jogos não instalados</b>
-            <small>Lê os catálogos locais das lojas (Steam, Epic, GOG, EA, Ubisoft, Xbox, Battle.net, Amazon e itch.io) sem exigir login</small>
+            <small>Lê automaticamente os catálogos locais das lojas instaladas neste PC (Steam, Epic, GOG, EA, Ubisoft, Battle.net, Amazon e itch.io) sem exigir login</small>
           </div>
           <input
             className="switch"
@@ -4296,36 +4305,20 @@ function Ajustes({
           />
         </label>
 
-        {libInt.import_uninstalled && (
-          <>
-            <label className="switch-row">
-              <div>
-                <b>Sincronizar catálogo do GOG Galaxy</b>
-                <small>Importa jogos PC da GOG e de outras lojas já conectadas no GOG Galaxy instalado neste PC</small>
-              </div>
-              <input
-                className="switch"
-                type="checkbox"
-                checked={libInt.sync_gog_galaxy}
-                disabled={syncBusy}
-                onChange={(e) => updateLibInt({ sync_gog_galaxy: e.target.checked })}
-              />
-            </label>
-
-            <label className="switch-row">
-              <div>
-                <b>Sincronizar biblioteca local do Playnite</b>
-                <small>Importa jogos PC, gêneros e tempo jogado já catalogados no Playnite deste PC</small>
-              </div>
-              <input
-                className="switch"
-                type="checkbox"
-                checked={libInt.sync_playnite}
-                disabled={syncBusy}
-                onChange={(e) => updateLibInt({ sync_playnite: e.target.checked })}
-              />
-            </label>
-          </>
+        {libInt.import_uninstalled && playniteDetected && (
+          <label className="switch-row">
+            <div>
+              <b>Complementar com catálogo do Playnite</b>
+              <small>Playnite detectado neste PC · importa jogos extras, gêneros e tempo jogado já organizados lá</small>
+            </div>
+            <input
+              className="switch"
+              type="checkbox"
+              checked={libInt.sync_playnite}
+              disabled={syncBusy}
+              onChange={(e) => updateLibInt({ sync_playnite: e.target.checked })}
+            />
+          </label>
         )}
 
         <div className="field">
