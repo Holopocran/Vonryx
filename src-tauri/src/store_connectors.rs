@@ -35,6 +35,7 @@ const EPIC_AUTH_BASIC: &str =
     "MzRhMDJjZjhmNDQxNGUyOWIxNTkyMTg3NmRhMzZmOWE6ZGFhZmJjY2M3Mzc3NDUwMzlkZmZlNTNkOTRmYzc2Y2Y=";
 
 const UBISOFT_APP_ID: &str = "b8fde481-327d-4031-85ce-7c10a202a700";
+const UBISOFT_WEB_APP_ID: &str = "314d4fef-e568-454a-ae06-43e3bece12a6";
 const UBISOFT_GENOME_ID: &str = "fbd6791c-a6c6-4206-a75e-77234080b87b";
 
 const EA_OWNED_GAMES_HASH: &str =
@@ -138,7 +139,7 @@ fn save_stored_catalog(cat: &StoredCatalog) -> Result<(), String> {
 }
 
 fn has_refresh_token(store: &str) -> bool {
-    matches!(store, "xbox" | "epic" | "steam") && (store == "steam" || token_path(store).is_file())
+    matches!(store, "xbox" | "epic" | "steam" | "ubisoft") && (store == "steam" || token_path(store).is_file())
 }
 
 fn now_iso() -> String {
@@ -272,6 +273,21 @@ pub fn try_silent_refresh(
             let ev = finish_steam_connect(&sid)?;
             refresh_and_emit(app, shared_games, &ev);
             Ok(Some(ev))
+        }
+        "ubisoft" => {
+            let Some(tok) = load_refresh_token("ubisoft") else {
+                return Ok(None);
+            };
+            match sync_ubisoft_with_remember_me(&tok.refresh_token, tok.account_name) {
+                Ok(ev) => {
+                    refresh_and_emit(app, shared_games, &ev);
+                    Ok(Some(ev))
+                }
+                Err(e) => {
+                    logger::warn("CONNECTOR", format!("ubisoft silent refresh expirou: {e}"));
+                    Ok(None)
+                }
+            }
         }
         _ => Ok(None),
     }
@@ -416,6 +432,24 @@ pub fn open_store_auth(
                 }
                 return false;
             }
+        }
+
+        // 3. Ubisoft Connect: intercepta `nextUrl` (/ready) ANTES de o WebView2 abrir 404,
+        // mantendo a página em `https://connect.ubisoft.com/login` para ler `PRODloginData`/`PRODrememberMe`
+        if key_nav == "ubisoft"
+            && host.eq_ignore_ascii_case("connect.ubisoft.com")
+            && (url.path().starts_with("/ready") || url.path().starts_with("/change_domain"))
+        {
+            if !handled_nav.load(Ordering::SeqCst) {
+                let app_e = app_nav.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(90));
+                    if let Some(win) = app_e.get_webview_window(AUTH_WINDOW_LABEL) {
+                        let _ = win.eval(UBISOFT_EXTRACT_SESSION_JS);
+                    }
+                });
+            }
+            return false;
         }
 
         true
@@ -810,74 +844,126 @@ const UBISOFT_INIT_OBSERVER_JS: &str = r#"
 (function() {
   if (window.__vonryxUbiHooked) return;
   window.__vonryxUbiHooked = true;
+  const absorb = (j) => {
+    if (!j || typeof j !== 'object') return;
+    const prev = window.__vonryxUbiSession || {};
+    const next = {
+      ticket: j.ticket || prev.ticket || '',
+      sessionId: j.sessionId || prev.sessionId || '',
+      rememberMeTicket: j.rememberMeTicket || prev.rememberMeTicket || '',
+      userId: j.userId || j.profileId || prev.userId || '',
+      nameOnPlatform: j.nameOnPlatform || j.username || prev.nameOnPlatform || ''
+    };
+    if (next.ticket || next.rememberMeTicket) {
+      window.__vonryxUbiSession = next;
+    }
+  };
   const origFetch = window.fetch;
   if (origFetch) {
     window.fetch = async function(input, init) {
       const resp = await origFetch.apply(this, arguments);
       try {
         const u = typeof input === 'string' ? input : (input && input.url) || '';
-        if (u.includes('public-ubiservices.ubi.com') && u.includes('/profiles/sessions')) {
-          const clone = resp.clone();
-          clone.json().then((j) => {
-            if (j && j.ticket && j.sessionId) {
-              window.__vonryxUbiSession = {
-                ticket: j.ticket,
-                sessionId: j.sessionId,
-                userId: j.userId || j.profileId || '',
-                nameOnPlatform: j.nameOnPlatform || ''
-              };
-            }
-          }).catch(() => {});
+        if (u.includes('ubiservices.ubi.com') && u.includes('/sessions')) {
+          resp.clone().json().then(absorb).catch(() => {});
         }
       } catch (_) {}
       return resp;
     };
   }
+  const origOpen = XMLHttpRequest.prototype.open;
+  const origSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function(m, u) {
+    this.__vxUbiUrl = typeof u === 'string' ? u : '';
+    return origOpen.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.send = function() {
+    if (this.__vxUbiUrl && this.__vxUbiUrl.includes('ubiservices.ubi.com') && this.__vxUbiUrl.includes('/sessions')) {
+      this.addEventListener('load', () => {
+        try {
+          if (this.responseText) absorb(JSON.parse(this.responseText));
+        } catch (_) {}
+      });
+    }
+    return origSend.apply(this, arguments);
+  };
 })();
 "#;
 
 const UBISOFT_EXTRACT_SESSION_JS: &str = r#"
 (function() {
   if (window.__vonryxUbiSent) return;
-  const findSession = () => {
-    if (window.__vonryxUbiSession && window.__vonryxUbiSession.ticket) return window.__vonryxUbiSession;
-    let ticket = localStorage.getItem('ticket') || sessionStorage.getItem('ticket') || '';
-    let sessionId = localStorage.getItem('sessionId') || sessionStorage.getItem('sessionId') || '';
-    let userId = localStorage.getItem('userId') || sessionStorage.getItem('userId') || '';
-    let nameOnPlatform = localStorage.getItem('nameOnPlatform') || sessionStorage.getItem('nameOnPlatform') || '';
-    if (!ticket) {
-      for (const store of [localStorage, sessionStorage]) {
-        for (let i = 0; i < store.length; i++) {
-          const val = store.getItem(store.key(i)) || '';
-          if (val.includes('ticket') && val.includes('sessionId')) {
-            try {
-              const obj = JSON.parse(val);
-              if (obj && obj.ticket && obj.sessionId) {
-                return {
-                  ticket: obj.ticket,
-                  sessionId: obj.sessionId,
-                  userId: obj.userId || obj.profileId || '',
-                  nameOnPlatform: obj.nameOnPlatform || ''
-                };
-              }
-            } catch (_) {}
+  const toB64 = (s) => {
+    const bytes = new TextEncoder().encode(s);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin);
+  };
+  const mergeObj = (dst, obj, depth) => {
+    if (!obj || typeof obj !== 'object' || depth > 3) return;
+    if (typeof obj.ticket === 'string' && obj.ticket && !dst.ticket) dst.ticket = obj.ticket;
+    if (typeof obj.sessionId === 'string' && obj.sessionId && !dst.sessionId) dst.sessionId = obj.sessionId;
+    if (typeof obj.rememberMeTicket === 'string' && obj.rememberMeTicket && !dst.rememberMeTicket) dst.rememberMeTicket = obj.rememberMeTicket;
+    if (typeof obj.userId === 'string' && obj.userId && !dst.userId) dst.userId = obj.userId;
+    if (typeof obj.profileId === 'string' && obj.profileId && !dst.userId) dst.userId = obj.profileId;
+    if (typeof obj.nameOnPlatform === 'string' && obj.nameOnPlatform && !dst.nameOnPlatform) dst.nameOnPlatform = obj.nameOnPlatform;
+    if (typeof obj.username === 'string' && obj.username && !dst.nameOnPlatform) dst.nameOnPlatform = obj.username;
+    for (const k of Object.keys(obj)) {
+      const v = obj[k];
+      if (v && typeof v === 'object' && !Array.isArray(v)) mergeObj(dst, v, depth + 1);
+    }
+  };
+  const collectSession = () => {
+    const out = { ticket: '', sessionId: '', rememberMeTicket: '', userId: '', nameOnPlatform: '' };
+    if (window.__vonryxUbiSession) mergeObj(out, window.__vonryxUbiSession, 0);
+    const priorityKeys = ['PRODloginData', 'PRODrememberMe', 'PRODlastProfile', 'loginData', 'rememberMe'];
+    for (const store of [localStorage, sessionStorage]) {
+      try {
+        for (const k of priorityKeys) {
+          const raw = store.getItem(k);
+          if (!raw) continue;
+          try { mergeObj(out, JSON.parse(raw), 0); } catch (_) {
+            if (k.toLowerCase().includes('remember') && raw.length > 20 && !out.rememberMeTicket) {
+              out.rememberMeTicket = raw.replace(/^"|"$/g, '');
+            }
           }
         }
-      }
+        for (let i = 0; i < store.length; i++) {
+          const k = store.key(i);
+          const raw = store.getItem(k) || '';
+          if (k === 'ticket' && !out.ticket) out.ticket = raw;
+          if (k === 'sessionId' && !out.sessionId) out.sessionId = raw;
+          if (k === 'rememberMeTicket' && !out.rememberMeTicket) out.rememberMeTicket = raw;
+          if (k === 'userId' && !out.userId) out.userId = raw;
+          if (k === 'nameOnPlatform' && !out.nameOnPlatform) out.nameOnPlatform = raw;
+          if (raw.startsWith('{') && (raw.includes('ticket') || raw.includes('Ticket') || raw.includes('sessionId') || raw.includes('nameOnPlatform'))) {
+            try { mergeObj(out, JSON.parse(raw), 0); } catch (_) {}
+          }
+        }
+      } catch (_) {}
     }
-    if (ticket && sessionId) return { ticket, sessionId, userId, nameOnPlatform };
+    if ((out.ticket && out.sessionId) || out.rememberMeTicket) return out;
     return null;
   };
   let tries = 0;
   const poll = () => {
-    const s = findSession();
-    if (s && s.ticket) {
+    const s = collectSession();
+    if (s) {
       window.__vonryxUbiSent = true;
-      const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(s))));
-      window.location.href = 'https://vonryx.local/vonryx-callback#' + b64;
+      window.location.href = 'https://vonryx.local/vonryx-callback#' + toB64(JSON.stringify(s));
       return;
     }
-    if (++tries < 25) setTimeout(poll, 350);
+    if (++tries < 20) {
+      setTimeout(poll, 250);
+    } else {
+      window.__vonryxUbiSent = true;
+      let keys = [];
+      try { for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i)); } catch (_) {}
+      const msg = 'Sessão Ubisoft não encontrada após login (chaves: ' + (keys.join(', ') || 'nenhuma') + '). Tente marcar "Manter conectado" e tentar novamente.';
+      window.location.href = 'https://vonryx.local/vonryx-error#' + toB64(msg);
+    }
   };
   poll();
 })();
@@ -1927,25 +2013,123 @@ fn parse_ea_owned_games_json(raw: &str) -> (Vec<Game>, Option<String>, Vec<Strin
 // CONECTOR 7: UBISOFT CONNECT (login oficial connect.ubisoft.com → GraphQL AllGames)
 // =========================================================================
 
+fn ubisoft_exchange_remember_me(
+    remember_me: &str,
+) -> Result<(String, String, Option<String>, Option<String>), String> {
+    let body_bytes = br#"{"rememberMe":true}"#;
+    let mut last_st = 0u32;
+    for app_id in [UBISOFT_APP_ID, UBISOFT_WEB_APP_ID] {
+        let hdr = format!(
+            "Authorization: rm_v1 t={remember_me}\r\nUbi-AppId: {app_id}\r\nContent-Type: application/json\r\nAccept: application/json\r\nOrigin: https://connect.ubisoft.com\r\nReferer: https://connect.ubisoft.com/\r\n"
+        );
+        let (st, resp) = https_request(
+            "POST",
+            "public-ubiservices.ubi.com",
+            "/v3/profiles/sessions",
+            Some(&hdr),
+            Some(body_bytes),
+        )?;
+        last_st = st;
+        if st == 200 {
+            let v: Value = serde_json::from_str(&resp).map_err(|e| format!("JSON sessão Ubisoft inválido: {e}"))?;
+            let ticket = v.get("ticket").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let sid = v.get("sessionId").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let next_rm = v
+                .get("rememberMeTicket")
+                .and_then(|x| x.as_str())
+                .filter(|s| !s.is_empty())
+                .map(String::from);
+            let name = v
+                .get("nameOnPlatform")
+                .and_then(|x| x.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(String::from);
+            if !ticket.is_empty() && !sid.is_empty() {
+                return Ok((ticket, sid, next_rm, name));
+            }
+        }
+    }
+    Err(format!("Falha ao renovar sessão Ubisoft (HTTP {last_st})."))
+}
+
+fn sync_ubisoft_with_remember_me(
+    remember_me: &str,
+    fallback_account: Option<String>,
+) -> Result<StoreConnectorEvent, String> {
+    let (ticket, session_id, next_rm, name) = ubisoft_exchange_remember_me(remember_me)?;
+    sync_ubisoft_with_session(
+        &ticket,
+        &session_id,
+        next_rm.as_deref().or(Some(remember_me)),
+        name.or(fallback_account),
+    )
+}
+
 fn finish_ubisoft_callback(json_str: &str) -> Result<StoreConnectorEvent, String> {
     let root: Value = serde_json::from_str(json_str).map_err(|e| format!("JSON Ubisoft inválido: {e}"))?;
-    let ticket = root
+    let mut ticket = root
         .get("ticket")
         .and_then(|v| v.as_str())
-        .filter(|s| !s.is_empty())
-        .ok_or("Ticket de sessão Ubisoft ausente.")?;
-    let session_id = root
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let mut session_id = root
         .get("sessionId")
         .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let mut remember_me = root
+        .get("rememberMeTicket")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
         .filter(|s| !s.is_empty())
-        .ok_or("SessionId Ubisoft ausente.")?;
-    let account = root
+        .map(String::from);
+    let mut account = root
         .get("nameOnPlatform")
         .and_then(|v| v.as_str())
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(String::from);
 
+    if (ticket.is_empty() || session_id.is_empty()) && remember_me.is_some() {
+        let rm = remember_me.clone().unwrap();
+        let (t, sid, next_rm, name) = ubisoft_exchange_remember_me(&rm)?;
+        ticket = t;
+        session_id = sid;
+        if next_rm.is_some() {
+            remember_me = next_rm;
+        }
+        if account.is_none() {
+            account = name;
+        }
+    }
+
+    if ticket.is_empty() || session_id.is_empty() {
+        return Err("Sessão Ubisoft incompleta (ticket/sessionId ausentes).".into());
+    }
+
+    match sync_ubisoft_with_session(&ticket, &session_id, remember_me.as_deref(), account.clone()) {
+        Ok(ev) => Ok(ev),
+        Err(first_err) => {
+            // Se o ticket em cache no localStorage já estava expirado, renova via rememberMeTicket
+            if let Some(rm) = remember_me {
+                logger::info("CONNECTOR", format!("ubisoft renovando ticket via rememberMe ({first_err})"));
+                sync_ubisoft_with_remember_me(&rm, account)
+            } else {
+                Err(first_err)
+            }
+        }
+    }
+}
+
+fn sync_ubisoft_with_session(
+    ticket: &str,
+    session_id: &str,
+    remember_me: Option<&str>,
+    account: Option<String>,
+) -> Result<StoreConnectorEvent, String> {
     let gql = serde_json::json!({
         "operationName": "AllGames",
         "variables": { "owned": true },
@@ -1955,22 +2139,66 @@ fn finish_ubisoft_callback(json_str: &str) -> Result<StoreConnectorEvent, String
                   fragment ownedGamesList on User { ownedGames: games(filterBy: {isOwned: true}) { totalCount nodes { ...ownedGameProps } } }"
     });
     let payload = serde_json::to_vec(&gql).map_err(|e| e.to_string())?;
-    let hdr = format!(
-        "Authorization: Ubi_v1 t={ticket}\r\nUbi-AppId: {UBISOFT_APP_ID}\r\nUbi-SessionId: {session_id}\r\nContent-Type: application/json\r\nAccept: application/json\r\n"
-    );
 
-    let (st, body) = https_request(
-        "POST",
-        "public-ubiservices.ubi.com",
-        "/v1/profiles/me/uplay/graphql",
-        Some(&hdr),
-        Some(&payload),
-    )?;
-    if st != 200 {
-        return Err(format!("Falha ao consultar biblioteca Ubisoft Connect (HTTP {st})."));
+    let mut games = Vec::new();
+    let mut last_st = 0u32;
+    let mut succeeded = false;
+
+    for app_id in [UBISOFT_APP_ID, UBISOFT_WEB_APP_ID] {
+        let hdr = format!(
+            "Authorization: Ubi_v1 t={ticket}\r\nUbi-AppId: {app_id}\r\nUbi-SessionId: {session_id}\r\nContent-Type: application/json\r\nAccept: application/json\r\nOrigin: https://connect.ubisoft.com\r\nReferer: https://connect.ubisoft.com/\r\n"
+        );
+        let (st, body) = https_request(
+            "POST",
+            "public-ubiservices.ubi.com",
+            "/v1/profiles/me/uplay/graphql",
+            Some(&hdr),
+            Some(&payload),
+        )?;
+        last_st = st;
+        if st == 200 {
+            games = parse_ubisoft_graphql_json(&body);
+            succeeded = true;
+            break;
+        }
+        logger::warn("CONNECTOR", format!("ubisoft graphql app_id={app_id} HTTP {st}"));
     }
 
-    let games = parse_ubisoft_graphql_json(&body);
+    // Fallback para endpoint REST de jogos possuídos caso o GraphQL retorne vazio ou erro
+    if !succeeded || games.is_empty() {
+        let hdr = format!(
+            "Authorization: Ubi_v1 t={ticket}\r\nUbi-AppId: {UBISOFT_APP_ID}\r\nUbi-SessionId: {session_id}\r\nAccept: application/json\r\nOrigin: https://connect.ubisoft.com\r\nReferer: https://connect.ubisoft.com/\r\n"
+        );
+        if let Ok((200, body)) = https_request(
+            "GET",
+            "public-ubiservices.ubi.com",
+            "/v1/profiles/me/club/aggregation/website/games/owned",
+            Some(&hdr),
+            None,
+        ) {
+            let fallback = parse_ubisoft_owned_rest_json(&body);
+            if !fallback.is_empty() {
+                games = fallback;
+                succeeded = true;
+            }
+        }
+    }
+
+    if !succeeded {
+        return Err(format!("Falha ao consultar biblioteca Ubisoft Connect (HTTP {last_st})."));
+    }
+
+    if let Some(rm) = remember_me {
+        let _ = save_refresh_token(
+            "ubisoft",
+            &StoredRefreshToken {
+                refresh_token: rm.to_string(),
+                account_id: None,
+                account_name: account.clone(),
+            },
+        );
+    }
+
     let count = games.len();
     save_stored_catalog(&StoredCatalog {
         store: "ubisoft".into(),
@@ -1987,6 +2215,66 @@ fn finish_ubisoft_callback(json_str: &str) -> Result<StoreConnectorEvent, String
         game_count: count,
         account_name: account,
     })
+}
+
+fn parse_ubisoft_owned_rest_json(raw: &str) -> Vec<Game> {
+    let Ok(root) = serde_json::from_str::<Value>(raw) else {
+        return Vec::new();
+    };
+    let arr = root
+        .as_array()
+        .or_else(|| root.get("games").and_then(|v| v.as_array()));
+    let Some(items) = arr else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for it in items {
+        let Some(name) = it
+            .get("name")
+            .or_else(|| it.get("title"))
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+        else {
+            continue;
+        };
+        if name.len() < 2 {
+            continue;
+        }
+        let sid = it
+            .get("spaceId")
+            .or_else(|| it.get("id"))
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or(name);
+        let id = format!("ubisoft:{sid}");
+        if !seen.insert(id.to_lowercase()) {
+            continue;
+        }
+        let cover_url = it
+            .get("boxartUrl")
+            .or_else(|| it.get("thumbnailUrl"))
+            .and_then(|v| v.as_str())
+            .filter(|s| s.starts_with("http"))
+            .map(String::from);
+        out.push(Game {
+            id,
+            name: name.replace(['™', '®'], "").trim().to_string(),
+            launcher: "Ubisoft Connect".into(),
+            install_dir: String::new(),
+            installed: false,
+            cover_url,
+            hero_url: None,
+            exe_path: None,
+            launch_args: Vec::new(),
+            custom: false,
+            genres: Vec::new(),
+            developer: Some("Ubisoft".into()),
+            release_year: None,
+            playtime_mins: 0,
+        });
+    }
+    out
 }
 
 fn parse_ubisoft_graphql_json(raw: &str) -> Vec<Game> {
@@ -2575,6 +2863,13 @@ mod tests {
         assert_eq!(ubi.len(), 1);
         assert_eq!(ubi[0].id, "ubisoft:sp-acv");
         assert_eq!(ubi[0].name, "Assassin's Creed Valhalla");
+
+        let ubi_rest = r#"[{"spaceId":"sp-fc6","name":"Far Cry® 6","boxartUrl":"https://cdn.ubi.com/fc6.jpg"}]"#;
+        let ubi2 = parse_ubisoft_owned_rest_json(ubi_rest);
+        assert_eq!(ubi2.len(), 1);
+        assert_eq!(ubi2[0].id, "ubisoft:sp-fc6");
+        assert_eq!(ubi2[0].name, "Far Cry 6");
+        assert_eq!(ubi2[0].cover_url.as_deref(), Some("https://cdn.ubi.com/fc6.jpg"));
     }
 
     #[test]
