@@ -21,7 +21,7 @@ mod win_elevate;
 use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
@@ -485,7 +485,7 @@ async fn stop_capture(app: AppHandle, state: State<'_, AppState>) -> Result<Opti
     let res = blocking(move || capture::stop_manual(&cap).transpose()).await;
     let st = state.capture.lock().unwrap().status();
     state.overlay.apply_config(&app, st.active.then_some(st.pid));
-    state.updater.try_install_deferred(&app, &state.capture);
+    state.updater.on_capture_ended(&app, &state.capture, &state.overlay);
     res
 }
 
@@ -822,8 +822,22 @@ async fn check_for_updates(
 }
 
 #[tauri::command]
-fn install_pending_update(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    state.updater.install_and_restart(&app, &state.capture)
+async fn install_pending_update(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    let upd = state.updater.clone();
+    let cap = state.capture.clone();
+    let ov = state.overlay.clone();
+    blocking(move || upd.install_and_restart(&app, &cap, &ov)).await
+}
+
+#[tauri::command]
+fn set_update_on_game_exit(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> updater::UpdateStatus {
+    state
+        .updater
+        .set_install_on_game_exit(&app, &state.capture, &state.overlay, enabled)
 }
 
 #[tauri::command]
@@ -841,6 +855,49 @@ fn save_share_card(filename: String, png_bytes: Vec<u8>) -> Result<String, Strin
     let path = dir.join(final_name);
     std::fs::write(&path, png_bytes).map_err(|e| format!("Falha ao salvar card: {e}"))?;
     Ok(path.to_string_lossy().to_string())
+}
+
+fn format_tray_update_label(ver: &str) -> String {
+    let cur = env!("CARGO_PKG_VERSION").trim().trim_start_matches(['v', 'V']);
+    let cur_base = cur.split(['-', '+']).next().unwrap_or(cur);
+    let clean = ver.trim().trim_start_matches(['v', 'V']);
+    if let Some((base, pre)) = clean.split_once('-') {
+        if base == cur_base {
+            if let Ok(n) = pre.parse::<u32>() {
+                return format!("v{base} · build {n}");
+            }
+        }
+        return format!("v{base}");
+    }
+    format!("v{clean}")
+}
+
+fn build_tray_menu(app: &AppHandle, ready_version: Option<&str>) -> tauri::Result<Menu<tauri::Wry>> {
+    let open = MenuItem::with_id(app, "open", "Abrir VONRYX", true, None::<&str>)?;
+    let toggle_ov = MenuItem::with_id(app, "toggle_overlay", "Alternar Overlay (Alt+Shift+O)", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
+    if let Some(ver) = ready_version {
+        let label = format!("Atualizar VONRYX ({}) e reiniciar", format_tray_update_label(ver));
+        let upd_item = MenuItem::with_id(app, "install_update", label, true, None::<&str>)?;
+        let sep = PredefinedMenuItem::separator(app)?;
+        Menu::with_items(app, &[&upd_item, &sep, &open, &toggle_ov, &quit])
+    } else {
+        Menu::with_items(app, &[&open, &toggle_ov, &quit])
+    }
+}
+
+pub(crate) fn sync_tray_for_update(app: &AppHandle, ready_version: Option<&str>) {
+    let Some(tray) = app.tray_by_id("main") else {
+        return;
+    };
+    if let Ok(menu) = build_tray_menu(app, ready_version) {
+        let _ = tray.set_menu(Some(menu));
+    }
+    let tip = match ready_version {
+        Some(ver) => format!("VONRYX · Atualização {} pronta", format_tray_update_label(ver)),
+        None => "VONRYX".to_string(),
+    };
+    let _ = tray.set_tooltip(Some(tip));
 }
 
 fn hide_main_to_tray(app: &AppHandle) {
@@ -891,7 +948,21 @@ pub fn run() {
         overlay: overlay::OverlayManager::new(),
         updater: updater::UpdaterManager::new(),
     };
-    let (games_bg, games_ov, cap_bg, cap_quit, cap_run_exit, cap_ov, cap_tray, cap_upd, ov_setup, ov_tray, upd_setup) = (
+    let (
+        games_bg,
+        games_ov,
+        cap_bg,
+        cap_quit,
+        cap_run_exit,
+        cap_ov,
+        cap_tray,
+        cap_upd,
+        ov_setup,
+        ov_tray,
+        ov_post_game,
+        upd_setup,
+        upd_tray,
+    ) = (
         state.games.clone(),
         state.games.clone(),
         state.capture.clone(),
@@ -902,6 +973,8 @@ pub fn run() {
         state.capture.clone(),
         state.overlay.clone(),
         state.overlay.clone(),
+        state.overlay.clone(),
+        state.updater.clone(),
         state.updater.clone(),
     );
 
@@ -933,17 +1006,28 @@ pub fn run() {
                 }
             }
             // Ícone na bandeja: a janela pode fechar e o VONRYX continua monitorando
-            let open = MenuItem::with_id(app, "open", "Abrir VONRYX", true, None::<&str>)?;
-            let toggle_ov = MenuItem::with_id(app, "toggle_overlay", "Alternar Overlay (Alt+Shift+O)", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &toggle_ov, &quit])?;
+            let menu = build_tray_menu(app.handle(), None)?;
             let cap_exit = cap_quit.clone();
+            let cap_tray_upd = cap_tray.clone();
+            let ov_tray_upd = ov_tray.clone();
             TrayIconBuilder::with_id("main")
                 .icon(app.default_window_icon().unwrap().clone())
                 .tooltip("VONRYX")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(move |app, e| match e.id.as_ref() {
+                    "install_update" => {
+                        let app_c = app.clone();
+                        let cap_c = cap_tray_upd.clone();
+                        let ov_c = ov_tray_upd.clone();
+                        let upd_c = upd_tray.clone();
+                        std::thread::spawn(move || {
+                            if let Err(err) = upd_c.install_and_restart(&app_c, &cap_c, &ov_c) {
+                                logger::warn("UPDATER", format!("falha ao atualizar pela bandeja: {err}"));
+                                show_main(&app_c);
+                            }
+                        });
+                    }
                     "open" => show_main(app),
                     "toggle_overlay" => {
                         let app_c = app.clone();
@@ -972,7 +1056,7 @@ pub fn run() {
             overlay::init(app.handle(), ov_setup, cap_ov, games_ov);
             let upd_post_game = upd_setup.clone();
             let cap_post_game = cap_upd.clone();
-            upd_setup.spawn_startup_check(app.handle().clone(), cap_upd);
+            upd_setup.spawn_background_watcher(app.handle().clone(), cap_upd);
 
             // Detecta os jogos uma vez, busca metadados faltantes em segundo plano e inicia o monitor
             {
@@ -996,6 +1080,7 @@ pub fn run() {
                 cap_bg.clone(),
                 games_bg.clone(),
                 move |st| {
+                    let ended = !st.active;
                     logger::info(
                         "CAPTURE",
                         format!(
@@ -1004,6 +1089,9 @@ pub fn run() {
                         ),
                     );
                     let _ = h1.emit("capture-status", st);
+                    if ended {
+                        upd_post_game.on_capture_ended(&h1, &cap_post_game, &ov_post_game);
+                    }
                 },
                 move |res| {
                     let _ = match res {
@@ -1019,7 +1107,6 @@ pub fn run() {
                             h2.emit("session-error", e)
                         }
                     };
-                    upd_post_game.try_install_deferred(&h2, &cap_post_game);
                 },
                 move || {
                     show_main(&h3);
@@ -1087,6 +1174,7 @@ pub fn run() {
             get_update_status,
             check_for_updates,
             install_pending_update,
+            set_update_on_game_exit,
             save_share_card
         ])
         .build(tauri::generate_context!())
@@ -1120,5 +1208,16 @@ mod tests {
         assert!(b1 > v31);
         assert!(b2 > b1);
         assert!(b10 > b2);
+    }
+
+    #[test]
+    fn tray_update_label_highlights_build_only_when_base_matches() {
+        let cur = env!("CARGO_PKG_VERSION").split(['-', '+']).next().unwrap();
+        assert_eq!(
+            super::format_tray_update_label(&format!("{cur}-99")),
+            format!("v{cur} · build 99")
+        );
+        assert_eq!(super::format_tray_update_label("0.4.0-1"), "v0.4.0");
+        assert_eq!(super::format_tray_update_label("0.4.0"), "v0.4.0");
     }
 }

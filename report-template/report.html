@@ -3,542 +3,1043 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>VONRYX — Showcase de Desempenho</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120' fill='none'%3E%3Crect x='4' y='4' width='112' height='112' rx='26' fill='%230e0b16' stroke='%2344366b' stroke-width='3'/%3E%3Cpolygon points='18,24 41,24 60,65 79,24 102,24 67,99 53,99' fill='%2328203c'/%3E%3Cpath d='M79 24 L102 24 L84 64' stroke='%23ff9842' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M60 83 L36 32 M60 83 L84 32' stroke='%23a855f7' stroke-width='4.2' stroke-linecap='round'/%3E%3C/svg%3E" />
+<title>VONRYX — Relatório de desempenho</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120' fill='none'%3E%3Crect x='4' y='4' width='112' height='112' rx='24' fill='%23141415' stroke='%232c2c30' stroke-width='3'/%3E%3Cpolygon points='18,24 41,24 60,65 79,24 102,24 67,99 53,99' fill='%23232325'/%3E%3Cpath d='M79 24 L102 24 L84 64' stroke='%23ff7a18' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M60 83 L36 32 M60 83 L84 32' stroke='%23a855f7' stroke-width='4.2' stroke-linecap='round'/%3E%3C/svg%3E" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
 <style>
+  /* ========================================================================
+     VONRYX Performance Report — Matte Graphite Instrument System (Unslop)
+     ======================================================================== */
   :root {
-    --bg: #07050c;
-    --bg2: #0e0b16;
-    --card: rgba(20, 16, 34, 0.80);
-    --card-hi: rgba(28, 22, 48, 0.92);
-    --line: #2a2142;
-    --line-hi: #44366b;
-    --txt: #f2effa;
-    --dim: #b5adc9;
-    --mut: #9a91b3;
+    --bg-chrome: #0f0f10;
+    --bg: #141415;
+    --panel: #19191b;
+    --raised: #232325;
+    --hover: #2a2a2d;
+    --line: rgba(237, 237, 237, 0.08);
+    --line-hi: rgba(237, 237, 237, 0.16);
+    --inset-hi: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+    --txt: #ededed;
+    --soft: #a1a1a6;
+    --mut: #85858b;
+
     --pri: #a855f7;
     --pri-rgb: 168, 85, 247;
     --pri-tint: #e9d5ff;
+    --btn-pri-bg: #9333ea;
+    --btn-pri-hover: #a855f7;
+    --btn-pri-fg: #ffffff;
+
     --sec: #ff7a18;
     --sec-rgb: 255, 122, 24;
-    --sec-tint: #ffd7b5;
-    --grn: #22c55e;
-    --amber: #f59e0b;
-    --danger: #ef4444;
-    --mono: "JetBrains Mono", ui-monospace, monospace;
-    --disp: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+    --sec-tint: #fb923c;
+
+    --grn: #4ade80;
+    --grn-rgb: 74, 222, 128;
+    --yel: #facc15;
+    --yel-rgb: 250, 204, 21;
+    --err: #f87171;
+    --err-rgb: 248, 113, 113;
+
     --sans: "Inter", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    --disp: "Chakra Petch", "Segoe UI", sans-serif;
+
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --dur-fast: 150ms;
+    --dur-med: 200ms;
   }
 
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; background: var(--bg); color: var(--txt); }
-  body {
-    margin: 0;
-    font: 400 15px/1.6 var(--sans);
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html {
+    scroll-behavior: smooth;
+    background: var(--bg);
     color: var(--txt);
-    background:
-      radial-gradient(ellipse 68% 52% at 84% 12%, rgba(var(--pri-rgb), 0.14), transparent 64%),
-      radial-gradient(ellipse 60% 48% at 14% 84%, rgba(var(--sec-rgb), 0.09), transparent 68%),
-      var(--bg);
-    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    font: 400 14px/1.55 var(--sans);
+    color: var(--txt);
+    background: var(--bg);
     min-height: 100vh;
+    overflow-x: hidden;
   }
-  ::selection { background: var(--pri); color: #fff; }
+  ::selection { background: var(--btn-pri-bg); color: #ffffff; }
 
-  /* Subtle Cyber-Grid & Particle Canvas */
-  .cyber-grid {
-    position: fixed; inset: 0; z-index: 0; pointer-events: none;
-    background:
-      linear-gradient(90deg, rgba(255,255,255,0.022) 1px, transparent 1px) 0 0 / 52px 52px,
-      linear-gradient(0deg, rgba(255,255,255,0.022) 1px, transparent 1px) 0 0 / 52px 52px;
-    mask-image: radial-gradient(ellipse at 50% 24%, #000 32%, transparent 90%);
-  }
-  #bg-particles {
-    position: fixed; inset: 0; width: 100%; height: 100%;
-    z-index: 1; pointer-events: none;
+  :focus-visible {
+    outline: 2px solid var(--pri);
+    outline-offset: 2px;
   }
 
-  /* View Transitions Circular Neon Wave */
-  ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
-  ::view-transition-old(root) { z-index: 1; }
-  ::view-transition-new(root) { z-index: 2; animation: vtWave 0.62s cubic-bezier(0.22, 1, 0.36, 1) both; }
-  @keyframes vtWave {
-    from { clip-path: circle(0px at var(--vt-x, 50vw) var(--vt-y, 32px)); }
-    to   { clip-path: circle(var(--vt-r, 140vmax) at var(--vt-x, 50vw) var(--vt-y, 32px)); }
-  }
-  .theme-ring {
-    position: fixed; left: 0; top: 0; width: 24px; height: 24px; border-radius: 999px;
-    pointer-events: none; z-index: 9999; transform: translate(-50%, -50%) scale(0.2);
-    border: 2.5px solid var(--pri);
-    box-shadow: 0 0 28px rgba(var(--pri-rgb), 0.75), inset 0 0 20px rgba(var(--sec-rgb), 0.45);
-    animation: ringOut 0.66s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  }
-  @keyframes ringOut {
-    0%   { opacity: 0.95; transform: translate(-50%, -50%) scale(0.4); }
-    100% { opacity: 0; transform: translate(-50%, -50%) scale(85); }
+  .wrap {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 24px;
   }
 
-  /* Top 2px Laser Reading Progress */
-  .laser-bg {
-    position: fixed; top: 0; left: 0; right: 0; height: 2px; z-index: 200;
-    background: rgba(255, 255, 255, 0.05);
-  }
-  #top-progress {
-    height: 100%; width: 100%; transform: scaleX(0); transform-origin: left center;
-    background: linear-gradient(90deg, var(--pri), var(--sec));
-    box-shadow: 0 0 14px rgba(var(--pri-rgb), 0.85);
-    will-change: transform;
+  .ic {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    display: inline-block;
   }
 
-  /* Sticky Glass Header — padrão unificado do site VONRYX */
+  /* ==================== STICKY TOP BAR ==================== */
   header {
-    position: sticky; top: 2px; z-index: 120;
-    background: rgba(7, 5, 12, 0.90);
-    backdrop-filter: blur(14px);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    height: 56px;
+    background: var(--bg-chrome);
+    border-bottom: 1px solid var(--line);
   }
-  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 2; }
   .nav-inner {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 16px; height: 64px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
   }
   .brand {
-    display: inline-flex; align-items: center; gap: 10px;
-    text-decoration: none; color: var(--txt);
-    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: var(--txt);
   }
-  .brand:hover { transform: translateY(-1px); }
   .brand-word {
-    font: 700 20px/1 var(--disp); letter-spacing: 0.16em; color: var(--txt);
+    font: 700 17px/1 var(--disp);
+    letter-spacing: 0.14em;
+    color: var(--txt);
   }
-  .brand-word b { color: var(--pri); text-shadow: 0 0 14px rgba(var(--pri-rgb), 0.72); }
-  .nav-links { display: flex; align-items: center; gap: 6px; }
+  .brand-word b {
+    font-weight: 700;
+    color: var(--pri);
+  }
+
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
   .nav-links a {
-    position: relative; color: var(--mut); text-decoration: none; font: 600 13px/1 var(--sans);
-    padding: 8px 11px; border-radius: 8px;
-    transition: color 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.22s ease;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+    color: var(--mut);
+    font: 500 13.5px/1 var(--sans);
+    border: 1px solid transparent;
+    transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
   }
-  .nav-links a::after {
-    content: ""; position: absolute; left: 11px; right: 11px; bottom: 2px; height: 2px; border-radius: 2px;
-    background: linear-gradient(90deg, var(--pri), var(--sec));
-    transform: scaleX(0); transform-origin: left center;
-    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  .nav-links a:hover {
+    color: var(--txt);
+    background: var(--panel);
   }
-  .nav-links a:hover, .nav-links a.on { color: var(--txt); background: rgba(255, 255, 255, 0.045); }
-  .nav-links a:hover::after, .nav-links a.on::after { transform: scaleX(1); }
-
-  .nav-right { display: flex; align-items: center; gap: 10px; }
-  .score-chip {
-    display: inline-flex; align-items: center; gap: 7px;
-    padding: 6px 11px; border-radius: 999px;
-    background: rgba(var(--pri-rgb), 0.14); border: 1px solid rgba(var(--pri-rgb), 0.36);
-    font: 700 11px/1 var(--mono); color: var(--pri-tint); font-variant-numeric: tabular-nums;
-  }
-  .score-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--grn); box-shadow: 0 0 8px var(--grn); }
-
-  .theme-switch {
-    position: relative; display: inline-flex; align-items: center; gap: 2px;
-    padding: 3px; border-radius: 10px;
-    background: var(--bg2); border: 1px solid var(--line);
-    transition: background-color 0.35s ease, border-color 0.35s ease;
-  }
-  .theme-switch .theme-slider {
-    position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 7px;
-    pointer-events: none; z-index: 0;
-    background: linear-gradient(90deg, rgba(var(--pri-rgb), 0.28), rgba(var(--sec-rgb), 0.22));
-    box-shadow: inset 0 0 0 1px rgba(var(--pri-rgb), 0.58), 0 0 16px rgba(var(--pri-rgb), 0.24);
-    transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), width 0.42s cubic-bezier(0.22, 1, 0.36, 1), background 0.35s ease, box-shadow 0.35s ease;
-    will-change: transform, width;
-  }
-  .theme-switch button {
-    position: relative; z-index: 1; border: 0; background: transparent; color: var(--mut); cursor: pointer;
-    padding: 7px 11px; border-radius: 7px; font: 700 10.5px/1 var(--mono);
-    display: inline-flex; align-items: center; gap: 6px;
-    transition: color 0.28s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  .theme-switch button:hover { color: var(--txt); }
-  .theme-switch button:active { transform: scale(0.96); }
-  .theme-switch button.on { color: #fff; }
-  .sw-dot {
-    width: 7px; height: 7px; border-radius: 50%; flex: none;
-    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
-  }
-  .sw-dot.po { background: linear-gradient(135deg, #a855f7, #ff7a18); }
-  .sw-dot.cc { background: linear-gradient(135deg, #ff2d55, #22d3ee); }
-  .theme-switch button.on .sw-dot { transform: scale(1.2); box-shadow: 0 0 8px rgba(var(--pri-rgb), 0.85); }
-
-  /* Focus Spotlight on Grids */
-  .focus-grid > * { transition: transform 0.24s cubic-bezier(0.22,1,0.36,1), border-color 0.24s, box-shadow 0.24s, opacity 0.24s; }
-  .focus-grid.has-hover > *:not(.is-focused) { opacity: 0.62; }
-  .focus-grid > *.is-focused {
-    transform: translateY(-3px);
-    border-color: var(--line-hi) !important;
-    box-shadow: 0 16px 38px rgba(0,0,0,0.42), 0 0 26px rgba(var(--pri-rgb), 0.16);
-    opacity: 1;
+  .nav-links a.on {
+    color: var(--txt);
+    background: var(--raised);
+    border-color: var(--line-hi);
+    box-shadow: var(--inset-hi);
   }
 
-  /* Hero */
-  .hero { padding: 48px 0 32px; }
-  .pill-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
-  .pill {
-    display: inline-flex; align-items: center; gap: 8px;
-    padding: 6px 12px; border-radius: 999px;
-    background: rgba(var(--pri-rgb), 0.13); border: 1px solid rgba(var(--pri-rgb), 0.34);
-    font: 600 11.5px/1 var(--mono); color: var(--pri-tint);
+  .nav-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
   }
-  .pill.soft {
-    background: rgba(255,255,255,0.04); border-color: var(--line); color: var(--dim);
+  .nav-score {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font: 500 12.5px/1 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--soft);
   }
-  .pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--sec); box-shadow: 0 0 10px var(--sec); }
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex: none;
+    background: var(--grn);
+  }
 
-  .hero-grid {
-    display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.65fr);
-    gap: 24px; align-items: center;
-  }
-  .hero h1 {
-    font: 700 clamp(30px, 4.4vw, 52px)/1.06 var(--disp);
-    letter-spacing: -0.02em; margin: 0 0 12px; color: #fff;
-  }
-  .hero h1 b {
-    background: linear-gradient(135deg, var(--pri-tint), var(--pri) 48%, var(--sec));
-    -webkit-background-clip: text; background-clip: text; color: transparent;
-  }
-  .hero-lead { color: var(--dim); font-size: 15.5px; max-width: 640px; margin: 0 0 22px; }
-
-  .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  /* ==================== BUTTONS ==================== */
   .btn {
-    display: inline-flex; align-items: center; gap: 8px;
-    padding: 11px 18px; border-radius: 11px; text-decoration: none; cursor: pointer;
-    font: 600 13px/1 var(--sans); border: 1px solid var(--line);
-    background: rgba(255,255,255,0.04); color: #fff;
-    transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s, background 0.2s;
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 8px;
+    border: 1px solid var(--line-hi);
+    background: var(--raised);
+    color: var(--txt);
+    font: 500 13px/1 var(--sans);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    text-decoration: none;
+    cursor: pointer;
+    box-shadow: var(--inset-hi);
+    transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
   }
-  .btn:hover { transform: translateY(-2px); border-color: var(--line-hi); }
+  .btn:hover {
+    background: var(--hover);
+    border-color: rgba(237, 237, 237, 0.24);
+  }
+  .btn:active {
+    transform: scale(0.98);
+  }
   .btn.primary {
-    border: 0;
-    background: linear-gradient(135deg, var(--pri), var(--sec));
-    box-shadow: 0 10px 28px rgba(var(--pri-rgb), 0.36);
+    background: var(--btn-pri-bg);
+    border-color: transparent;
+    color: var(--btn-pri-fg);
   }
-  .btn.primary:hover { box-shadow: 0 14px 36px rgba(var(--pri-rgb), 0.52); }
-  .btn.sm { padding: 8px 13px; font-size: 12px; border-radius: 9px; }
+  .btn.primary:hover {
+    background: var(--btn-pri-hover);
+  }
+  .btn.ghost {
+    background: transparent;
+    border-color: var(--line);
+    color: var(--soft);
+    box-shadow: none;
+  }
+  .btn.ghost:hover {
+    background: var(--panel);
+    border-color: var(--line-hi);
+    color: var(--txt);
+  }
+  .btn.sm {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 12.5px;
+  }
+
+  /* ==================== HERO / RESUMO ==================== */
+  .hero {
+    padding: 40px 0 32px;
+  }
+  .hero-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(248px, 0.55fr);
+    gap: 24px;
+    align-items: stretch;
+  }
+  .hero-main {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 28px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 24px;
+  }
+  .meta-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font: 400 12px/1.3 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--mut);
+    margin-bottom: 12px;
+  }
+  .meta-sep {
+    color: rgba(237, 237, 237, 0.22);
+  }
+  .meta-accent {
+    color: var(--pri-tint);
+  }
+
+  .hero h1 {
+    font: 500 clamp(26px, 3.2vw, 36px)/1.16 var(--sans);
+    letter-spacing: -0.02em;
+    color: var(--txt);
+    margin-bottom: 12px;
+  }
+  .hero-lead {
+    font: 400 15px/1.55 var(--sans);
+    color: var(--soft);
+    max-width: 600px;
+  }
+  .hero-lead strong {
+    font-weight: 500;
+    color: var(--txt);
+  }
+  .hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
 
   /* Score Ring Card */
   .score-card {
-    background: var(--card); border: 1px solid var(--line); border-radius: 18px;
-    padding: 24px 20px; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    backdrop-filter: blur(14px); text-align: center;
-    box-shadow: 0 18px 44px rgba(0,0,0,0.38);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    text-align: center;
   }
-  .ring-wrap { position: relative; width: 152px; height: 152px; display: grid; place-items: center; }
-  .ring-wrap svg { width: 152px; height: 152px; transform: rotate(-90deg); }
-  .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-  .ring-num { font: 700 42px/1 var(--disp); color: #fff; font-variant-numeric: tabular-nums; }
-  .ring-lbl { font: 700 10px/1 var(--mono); letter-spacing: 0.14em; color: var(--mut); margin-top: 6px; text-transform: uppercase; }
-  .score-tag {
-    margin-top: 12px; padding: 5px 12px; border-radius: 999px;
-    font: 700 11px/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase;
-    border: 1px solid currentColor;
+  .ring-wrap {
+    position: relative;
+    width: 144px;
+    height: 144px;
+    display: grid;
+    place-items: center;
+  }
+  .ring-wrap svg {
+    width: 144px;
+    height: 144px;
+    transform: rotate(-90deg);
+  }
+  .ring-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+  .ring-num {
+    font: 500 36px/1 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--txt);
+  }
+  .ring-lbl {
+    font: 400 12px/1 var(--sans);
+    color: var(--mut);
+  }
+  .score-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  .score-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font: 500 13px/1.2 var(--sans);
+    color: var(--txt);
+  }
+  .score-sub {
+    font: 400 12px/1.3 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--mut);
   }
 
-  /* KPI Bento */
+  /* KPI Row — clean numbers, equal height */
   .kpi-grid {
-    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 14px; margin-top: 22px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 16px;
   }
   .kpi-card {
-    background: var(--card); border: 1px solid var(--line); border-radius: 15px;
-    padding: 16px 18px; backdrop-filter: blur(12px);
-    position: relative; overflow: hidden;
-  }
-  .kpi-card::before {
-    content: ""; position: absolute; left: 0; top: 0; right: 0; height: 2px;
-    background: linear-gradient(90deg, var(--k-c, var(--pri)), transparent);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
   .kpi-card small {
-    display: block; font: 700 10.5px/1 var(--mono); text-transform: uppercase;
-    letter-spacing: 0.09em; color: var(--mut); margin-bottom: 8px;
+    font: 400 12.5px/1.2 var(--sans);
+    color: var(--mut);
   }
   .kpi-card b {
-    display: block; font: 700 24px/1.1 var(--disp); color: #fff; font-variant-numeric: tabular-nums;
+    font: 500 28px/1.08 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--txt);
   }
-  .kpi-card span { display: block; font-size: 12px; color: var(--dim); margin-top: 5px; }
+  .kpi-card b.accent { color: var(--pri-tint); }
+  .kpi-card b.warm { color: var(--sec-tint); }
+  .kpi-card span {
+    font: 400 12.5px/1.35 var(--sans);
+    color: var(--soft);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 
   /* Quick Games Strip */
-  .strip-wrap { margin-top: 24px; }
+  .strip-wrap {
+    margin-top: 24px;
+  }
   .strip-head {
-    display: flex; justify-content: space-between; align-items: center;
-    margin-bottom: 10px; font: 700 11px/1 var(--mono); text-transform: uppercase;
-    letter-spacing: 0.1em; color: var(--mut);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    font: 400 12.5px/1.2 var(--sans);
+    color: var(--mut);
+  }
+  .strip-head .cnt {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
   }
   .game-strip {
-    display: flex; gap: 12px; overflow-x: auto; padding-bottom: 6px;
-    scrollbar-width: thin; scrollbar-color: rgba(var(--pri-rgb),0.4) transparent;
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--raised) transparent;
   }
   .strip-item {
-    flex: 0 0 186px; display: flex; align-items: center; gap: 10px;
-    padding: 8px 10px; border-radius: 13px; text-decoration: none; color: #fff;
-    background: var(--card); border: 1px solid var(--line);
-    transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+    flex: 0 0 200px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px 8px 8px;
+    border-radius: 12px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    text-decoration: none;
+    color: var(--txt);
+    transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
   }
   .strip-item:hover {
-    transform: translateY(-2px); border-color: var(--line-hi);
-    box-shadow: 0 10px 26px rgba(0,0,0,0.36);
+    background: var(--raised);
+    border-color: var(--line-hi);
   }
   .strip-thumb {
-    width: 44px; height: 44px; border-radius: 9px; object-fit: cover; flex: none;
-    background: rgba(var(--pri-rgb), 0.16); display: grid; place-items: center;
-    font: 700 14px/1 var(--disp); color: var(--pri-tint);
+    width: 40px;
+    height: 40px;
+    border-radius: 6px;
+    object-fit: cover;
+    flex: none;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    display: grid;
+    place-items: center;
+    font: 500 12px/1 var(--mono);
+    color: var(--soft);
   }
   .strip-info { min-width: 0; }
-  .strip-name { font: 600 12.5px/1.2 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .strip-fps { font: 700 11.5px/1.3 var(--mono); color: var(--sec); margin-top: 2px; font-variant-numeric: tabular-nums; }
-
-  /* Sections */
-  section { padding: 40px 0; scroll-margin-top: 76px; }
-  .sec-head {
-    display: flex; align-items: flex-end; justify-content: space-between;
-    gap: 16px; flex-wrap: wrap; margin-bottom: 20px;
+  .strip-name {
+    font: 500 13px/1.25 var(--sans);
+    color: var(--txt);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  .kicker {
-    font: 700 11px/1 var(--mono); text-transform: uppercase; letter-spacing: 0.14em;
-    color: var(--sec); margin-bottom: 6px;
+  .strip-fps {
+    font: 500 12px/1.3 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--sec-tint);
+    margin-top: 2px;
+  }
+
+  /* ==================== SECTIONS ==================== */
+  section {
+    padding: 40px 0;
+    scroll-margin-top: 64px;
+    border-top: 1px solid var(--line);
+  }
+  section.hero {
+    border-top: 0;
+  }
+  .sec-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+  }
+  .sec-kicker {
+    font: 400 12.5px/1.2 var(--sans);
+    color: var(--mut);
+    margin-bottom: 4px;
   }
   .sec-head h2 {
-    font: 700 clamp(22px, 3vw, 30px)/1.12 var(--disp); margin: 0; color: #fff;
+    font: 500 22px/1.2 var(--sans);
+    letter-spacing: -0.015em;
+    color: var(--txt);
   }
-  .sec-sub { color: var(--dim); font-size: 14px; margin: 6px 0 0; }
+  .sec-sub {
+    font: 400 13.5px/1.45 var(--sans);
+    color: var(--soft);
+    margin-top: 4px;
+  }
 
-  /* Setup & System Health */
-  .spec-grid {
-    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
+  /* ==================== SETUP & HEALTH ==================== */
+  .setup-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
   }
-  .spec-card {
-    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
-    padding: 15px 17px; backdrop-filter: blur(10px);
+  .panel-box {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
   }
-  .spec-card small {
-    display: block; font: 700 10.5px/1 var(--mono); text-transform: uppercase;
-    letter-spacing: 0.09em; color: var(--mut); margin-bottom: 6px;
+  .panel-title {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
   }
-  .spec-card b { display: block; font: 600 14px/1.35 var(--sans); color: #fff; }
-  .spec-card span { display: block; font-size: 12px; color: var(--dim); margin-top: 3px; }
+  .panel-title h3 {
+    font: 500 14px/1.2 var(--sans);
+    color: var(--txt);
+  }
+  .panel-title span {
+    font: 400 12px/1 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--mut);
+  }
 
-  .health-grid {
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px; margin-top: 16px;
+  .spec-list {
+    display: flex;
+    flex-direction: column;
   }
-  .health-card {
-    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
-    padding: 14px 16px; display: flex; align-items: center; gap: 13px;
+  .spec-row {
+    display: grid;
+    grid-template-columns: 120px minmax(0, 1fr);
+    gap: 16px;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--line);
+    align-items: baseline;
   }
-  .h-dot {
-    width: 30px; height: 30px; border-radius: 9px; flex: none;
-    display: grid; place-items: center; font: 700 13px/1 var(--mono);
+  .spec-row:last-child { border-bottom: 0; }
+  .spec-k {
+    font: 400 12.5px/1.3 var(--sans);
+    color: var(--mut);
   }
-  .h-dot.ok { background: rgba(34,197,94,0.14); color: var(--grn); border: 1px solid rgba(34,197,94,0.32); }
-  .h-dot.problema { background: rgba(245,158,11,0.14); color: var(--amber); border: 1px solid rgba(245,158,11,0.34); }
-  .h-dot.info { background: rgba(var(--pri-rgb),0.14); color: var(--pri-tint); border: 1px solid rgba(var(--pri-rgb),0.34); }
+  .spec-v {
+    min-width: 0;
+  }
+  .spec-v b {
+    display: block;
+    font: 500 13.5px/1.35 var(--sans);
+    color: var(--txt);
+  }
+  .spec-v span {
+    display: block;
+    font: 400 12px/1.35 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--soft);
+    margin-top: 2px;
+  }
+
+  .health-list {
+    display: flex;
+    flex-direction: column;
+  }
+  .health-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--line);
+  }
+  .health-row:last-child { border-bottom: 0; }
+  .h-ic {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    margin-top: 1px;
+  }
+  .h-ic.ok { background: rgba(var(--grn-rgb), 0.12); color: var(--grn); }
+  .h-ic.problema { background: rgba(var(--yel-rgb), 0.12); color: var(--yel); }
+  .h-ic.info { background: var(--raised); color: var(--soft); }
   .h-body { min-width: 0; flex: 1; }
-  .h-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .h-top b { font: 600 13.5px/1.25 var(--sans); color: #fff; }
-  .h-pill {
-    font: 700 10px/1 var(--mono); text-transform: uppercase; padding: 4px 8px; border-radius: 999px;
+  .h-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
   }
-  .h-pill.ok { background: rgba(34,197,94,0.14); color: var(--grn); }
-  .h-pill.problema { background: rgba(245,158,11,0.14); color: var(--amber); }
-  .h-pill.info { background: rgba(255,255,255,0.06); color: var(--dim); }
-  .h-desc { font-size: 12.5px; color: var(--dim); margin-top: 3px; }
+  .h-top b {
+    font: 500 13.5px/1.3 var(--sans);
+    color: var(--txt);
+  }
+  .h-state {
+    font: 500 12px/1 var(--mono);
+    white-space: nowrap;
+  }
+  .h-state.ok { color: var(--grn); }
+  .h-state.problema { color: var(--yel); }
+  .h-state.info { color: var(--mut); }
+  .h-desc {
+    font: 400 12.5px/1.4 var(--sans);
+    color: var(--soft);
+    margin-top: 2px;
+  }
 
-  /* Game Showcase Cards */
-  .games-stack { display: flex; flex-direction: column; gap: 22px; }
+  /* ==================== GAME BENCHMARK CARDS ==================== */
+  .games-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
   .game-card {
-    background: var(--card); border: 1px solid var(--line); border-radius: 20px;
-    overflow: hidden; backdrop-filter: blur(14px);
-    box-shadow: 0 20px 50px rgba(0,0,0,0.36);
-    scroll-margin-top: 84px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
+    scroll-margin-top: 72px;
   }
   .game-hero {
-    position: relative; min-height: 158px; padding: 22px 24px;
-    display: flex; align-items: flex-end; justify-content: space-between;
-    gap: 18px; flex-wrap: wrap;
-    background: linear-gradient(120deg, rgba(var(--pri-rgb),0.22), rgba(var(--sec-rgb),0.14), var(--bg2));
+    position: relative;
+    padding: 20px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    background: var(--bg-chrome);
     border-bottom: 1px solid var(--line);
     overflow: hidden;
   }
   .game-hero-bg {
-    position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
-    opacity: 0.30; filter: saturate(1.08);
-    mask-image: linear-gradient(90deg, rgba(0,0,0,0.25), #000 55%, rgba(0,0,0,0.45));
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.18;
+    filter: saturate(0.85);
   }
   .game-hero-scrim {
-    position: absolute; inset: 0;
-    background: linear-gradient(180deg, rgba(7,5,12,0.28), rgba(7,5,12,0.88));
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, rgba(15, 15, 16, 0.92), rgba(15, 15, 16, 0.72) 55%, rgba(15, 15, 16, 0.92));
   }
-  .game-hero-left { position: relative; z-index: 2; display: flex; align-items: center; gap: 16px; min-width: 0; }
+  .game-hero-left {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-width: 0;
+    flex: 1 1 320px;
+  }
   .game-cover {
-    width: 66px; height: 88px; border-radius: 12px; object-fit: cover; flex: none;
-    border: 1px solid rgba(255,255,255,0.16); box-shadow: 0 10px 26px rgba(0,0,0,0.5);
-    background: rgba(var(--pri-rgb),0.2); display: grid; place-items: center;
-    font: 700 20px/1 var(--disp); color: #fff;
+    width: 56px;
+    height: 76px;
+    border-radius: 8px;
+    object-fit: cover;
+    flex: none;
+    border: 1px solid var(--line-hi);
+    background: var(--raised);
+    display: grid;
+    place-items: center;
+    font: 500 16px/1 var(--mono);
+    color: var(--soft);
   }
-  .game-meta-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 7px; }
-  .mini-tag {
-    font: 600 10.5px/1 var(--mono); padding: 4px 9px; border-radius: 999px;
-    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); color: var(--dim);
+  .game-title {
+    font: 500 20px/1.2 var(--sans);
+    letter-spacing: -0.015em;
+    color: var(--txt);
   }
-  .mini-tag.delta {
-    background: rgba(34,197,94,0.18); border-color: rgba(34,197,94,0.45); color: #86EFAC;
+  .game-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+    font: 400 12px/1.2 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--soft);
   }
-  .mini-tag.delta.neg {
-    background: rgba(239,68,68,0.16); border-color: rgba(239,68,68,0.42); color: #FCA5A5;
+  .delta-txt {
+    color: var(--grn);
+    font-weight: 500;
   }
-  .game-title { font: 700 clamp(20px, 2.6vw, 28px)/1.1 var(--disp); margin: 0; color: #fff; }
+  .delta-txt.neg {
+    color: var(--err);
+  }
   .game-hero-right {
-    position: relative; z-index: 2; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
   }
-  .verdict-pill {
-    padding: 8px 14px; border-radius: 11px;
-    background: rgba(7,5,12,0.72); border: 1px solid rgba(var(--pri-rgb),0.45);
-    font: 700 13px/1 var(--mono); color: #fff; font-variant-numeric: tabular-nums;
+  .verdict-chip {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    background: rgba(20, 20, 21, 0.88);
+    border: 1px solid var(--line-hi);
+    font: 500 12.5px/1 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--txt);
   }
 
-  .game-body { padding: 20px 24px 24px; }
-
+  .game-body {
+    padding: 20px 24px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
   .game-kpis {
-    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 12px; margin-bottom: 18px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
   }
   .gkpi {
-    background: rgba(255,255,255,0.028); border: 1px solid var(--line);
-    border-radius: 13px; padding: 13px 15px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
   }
   .gkpi small {
-    display: block; font: 700 10px/1 var(--mono); text-transform: uppercase;
-    letter-spacing: 0.08em; color: var(--mut); margin-bottom: 6px;
+    font: 400 12px/1.2 var(--sans);
+    color: var(--mut);
   }
-  .gkpi b { display: block; font: 700 22px/1.1 var(--disp); color: #fff; font-variant-numeric: tabular-nums; }
+  .gkpi b {
+    font: 500 22px/1.1 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--txt);
+  }
   .gkpi b.c-pri { color: var(--pri-tint); }
   .gkpi b.c-sec { color: var(--sec-tint); }
-  .gkpi span { display: block; font-size: 11.5px; color: var(--dim); margin-top: 4px; }
+  .gkpi span {
+    font: 400 12px/1.3 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--soft);
+  }
 
-  /* Interactive Chart Box */
+  /* Precision SVG Telemetry Chart (256px) */
   .chart-box {
-    background: rgba(7,5,12,0.52); border: 1px solid var(--line);
-    border-radius: 15px; padding: 14px 16px 12px; position: relative;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 20px 12px;
+    position: relative;
   }
   .chart-head {
-    display: flex; justify-content: space-between; align-items: center;
-    gap: 10px; flex-wrap: wrap; margin-bottom: 8px;
-    font: 600 12px/1 var(--sans); color: var(--dim);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
   }
-  .chart-legend { display: flex; gap: 14px; font: 600 11px/1 var(--mono); }
-  .chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
-  .chart-legend i { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
-  .svg-host { position: relative; width: 100%; }
-  .svg-host svg { width: 100%; height: auto; display: block; }
+  .chart-title {
+    font: 500 13px/1.2 var(--sans);
+    color: var(--txt);
+  }
+  .chart-legend {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font: 400 12px/1 var(--mono);
+    color: var(--soft);
+  }
+  .chart-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .chart-legend i {
+    width: 12px;
+    height: 2px;
+    border-radius: 1px;
+    display: inline-block;
+  }
+  .svg-host {
+    position: relative;
+    width: 100%;
+  }
+  .svg-host svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
   .svg-tip {
-    position: absolute; pointer-events: none; opacity: 0;
+    position: absolute;
+    pointer-events: none;
+    opacity: 0;
     transform: translate(-50%, -115%);
-    background: rgba(10, 7, 18, 0.94); border: 1px solid var(--pri);
-    color: #fff; padding: 6px 10px; border-radius: 8px; white-space: nowrap;
-    font: 600 11px/1.2 var(--mono); box-shadow: 0 8px 24px rgba(0,0,0,0.55);
-    transition: opacity 0.14s; z-index: 10;
+    background: var(--raised);
+    border: 1px solid var(--line-hi);
+    color: var(--txt);
+    padding: 6px 10px;
+    border-radius: 6px;
+    white-space: nowrap;
+    font: 500 12px/1.25 var(--mono);
+    font-variant-numeric: tabular-nums;
+    transition: opacity 120ms var(--ease);
+    z-index: 10;
   }
   .sess-foot {
-    margin-top: 12px; display: flex; justify-content: space-between; align-items: center;
-    gap: 10px; flex-wrap: wrap; font: 500 11.5px/1.3 var(--mono); color: var(--mut);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-top: 4px;
+    font: 400 12px/1.3 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--mut);
   }
 
-  /* Leaderboard */
-  .lb-controls { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
-  .chip-group { display: flex; flex-wrap: wrap; gap: 6px; }
+  /* ==================== LEADERBOARD TABLE ==================== */
+  .lb-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  .chip-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 10px;
+    background: var(--bg-chrome);
+    border: 1px solid var(--line);
+  }
   .flt-btn {
-    border: 1px solid var(--line); background: rgba(255,255,255,0.03);
-    color: var(--dim); padding: 7px 12px; border-radius: 9px; cursor: pointer;
-    font: 600 11.5px/1 var(--sans); transition: all 0.2s;
+    height: 28px;
+    padding: 0 12px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--mut);
+    font: 500 12.5px/1 var(--sans);
+    cursor: pointer;
+    transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
   }
-  .flt-btn:hover { color: #fff; border-color: var(--line-hi); }
-  .flt-btn.on { background: rgba(var(--pri-rgb), 0.2); border-color: var(--pri); color: #fff; }
+  .flt-btn:hover {
+    color: var(--txt);
+  }
+  .flt-btn.on {
+    background: var(--raised);
+    border-color: var(--line-hi);
+    color: var(--txt);
+    box-shadow: var(--inset-hi);
+  }
 
-  .lb-list { display: flex; flex-direction: column; gap: 10px; }
+  .lb-table {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+  .lb-head,
   .lb-row {
-    display: grid; grid-template-columns: minmax(170px, 1.2fr) minmax(120px, 1.4fr) repeat(3, 102px);
-    align-items: center; gap: 14px; padding: 14px 18px; border-radius: 14px;
-    background: var(--card); border: 1px solid var(--line);
-    text-decoration: none; color: #fff;
+    display: grid;
+    grid-template-columns: 36px minmax(180px, 1.3fr) minmax(120px, 1.2fr) 108px 108px 108px;
+    align-items: center;
+    gap: 16px;
+    padding: 0 20px;
   }
-  .lb-name b { display: block; font: 600 14px/1.2 var(--sans); }
-  .lb-name small { display: block; font: 500 11px/1.3 var(--mono); color: var(--mut); margin-top: 3px; }
-  .lb-bar-wrap { height: 8px; border-radius: 999px; background: rgba(255,255,255,0.06); overflow: hidden; }
+  .lb-head {
+    height: 40px;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-chrome);
+    font: 500 12px/1 var(--sans);
+    color: var(--mut);
+  }
+  .lb-head .r { text-align: right; }
+  .lb-row {
+    min-height: 56px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+    text-decoration: none;
+    color: var(--txt);
+    transition: background-color var(--dur-fast) var(--ease);
+  }
+  .lb-row:last-child { border-bottom: 0; }
+  .lb-row:hover { background: var(--raised); }
+  .lb-rank {
+    font: 500 12.5px/1 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--mut);
+  }
+  .lb-name b {
+    display: block;
+    font: 500 14px/1.25 var(--sans);
+    color: var(--txt);
+  }
+  .lb-name small {
+    display: block;
+    font: 400 12px/1.3 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--mut);
+    margin-top: 2px;
+  }
+  .lb-bar-wrap {
+    height: 6px;
+    border-radius: 99px;
+    background: var(--raised);
+    overflow: hidden;
+  }
   .lb-bar {
-    height: 100%; border-radius: 999px;
-    background: linear-gradient(90deg, var(--pri), var(--sec));
-    transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+    height: 100%;
+    border-radius: 99px;
+    background: var(--pri);
+    transition: width 360ms var(--ease);
   }
-  .lb-stat { text-align: right; font: 700 14px/1.1 var(--mono); font-variant-numeric: tabular-nums; }
-  .lb-stat small { display: block; font: 600 9.5px/1 var(--mono); color: var(--mut); margin-top: 4px; text-transform: uppercase; }
+  .lb-stat {
+    text-align: right;
+    font: 500 13.5px/1.2 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--txt);
+  }
+  .lb-stat.pri { color: var(--pri-tint); }
+  .lb-stat.sec { color: var(--sec-tint); }
 
   .empty-box {
-    background: var(--card); border: 1px dashed var(--line); border-radius: 16px;
-    padding: 36px 24px; text-align: center; color: var(--dim);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 32px 24px;
+    text-align: center;
+    color: var(--soft);
+    font-size: 14px;
+  }
+  .empty-box strong {
+    font-weight: 500;
+    color: var(--txt);
   }
 
-  /* Toast */
+  /* ==================== TOAST & FOOTER ==================== */
   .toast {
-    position: fixed; right: 22px; bottom: 22px; z-index: 400;
-    background: rgba(14, 11, 22, 0.94); border: 1px solid var(--pri); color: #fff;
-    padding: 11px 16px; border-radius: 12px; font: 600 12.5px/1.2 var(--sans);
-    box-shadow: 0 14px 36px rgba(0,0,0,0.5), 0 0 24px rgba(var(--pri-rgb), 0.25);
-    opacity: 0; transform: translateY(12px); pointer-events: none;
-    transition: opacity 0.22s, transform 0.22s;
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 400;
+    background: var(--raised);
+    border: 1px solid var(--line-hi);
+    color: var(--txt);
+    padding: 10px 16px;
+    border-radius: 8px;
+    font: 500 13px/1.3 var(--sans);
+    opacity: 0;
+    transform: translateY(8px);
+    pointer-events: none;
+    transition: opacity var(--dur-med) var(--ease), transform var(--dur-med) var(--ease);
   }
-  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
 
   footer {
-    margin-top: 36px; padding: 26px 0 42px; border-top: 1px solid var(--line);
-    color: var(--mut); font-size: 12.5px;
-    display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 24px 0 40px;
+    border-top: 1px solid var(--line);
+    color: var(--mut);
+    font: 400 12.5px/1.4 var(--mono);
+    font-variant-numeric: tabular-nums;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  footer strong {
+    font-family: var(--disp);
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: var(--txt);
   }
 
-  /* Reveal Animation */
-  .reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.55s ease, transform 0.55s cubic-bezier(0.22,1,0.36,1); }
-  .reveal.in { opacity: 1; transform: translateY(0); }
+  /* Calm entrance */
+  .reveal {
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 320ms var(--ease), transform 320ms var(--ease);
+  }
+  .reveal.in {
+    opacity: 1;
+    transform: translateY(0);
+  }
 
+  /* ==================== RESPONSIVE ==================== */
   @media (max-width: 960px) {
-    .hero-grid { grid-template-columns: 1fr; }
-    .kpi-grid, .game-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .spec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .health-grid { grid-template-columns: 1fr; }
-    .lb-row { grid-template-columns: 1fr 1fr; }
-    .lb-bar-wrap { grid-column: 1 / -1; }
-    .lb-stat { text-align: left; }
+    .hero-split,
+    .setup-layout {
+      grid-template-columns: 1fr;
+    }
+    .kpi-grid,
+    .game-kpis {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .lb-head {
+      display: none;
+    }
+    .lb-row {
+      grid-template-columns: 28px minmax(0, 1fr) auto;
+      gap: 8px 12px;
+    }
+    .lb-bar-wrap {
+      grid-column: 2 / -1;
+    }
+    .lb-stat {
+      text-align: left;
+      font-size: 12.5px;
+    }
   }
-  @media (max-width: 560px) {
+  @media (max-width: 600px) {
     .wrap { padding: 0 16px; }
-    .kpi-grid, .game-kpis, .spec-grid { grid-template-columns: 1fr; }
     .nav-links { display: none; }
+    .kpi-grid,
+    .game-kpis {
+      grid-template-columns: 1fr;
+    }
+    .spec-row {
+      grid-template-columns: 1fr;
+      gap: 4px;
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
   }
+  @media print {
+    header, .hero-actions, .strip-wrap, .lb-controls, .btn, .toast { display: none !important; }
+    body, html { background: #141415 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    section { padding: 20px 0; break-inside: avoid; }
+    .game-card { break-inside: avoid; }
+    .reveal { opacity: 1 !important; transform: none !important; }
+  }
 </style>
 </head>
 <body>
-<div class="laser-bg"><div id="top-progress"></div></div>
-<div class="cyber-grid" aria-hidden="true"></div>
-<canvas id="bg-particles" aria-hidden="true"></canvas>
 
 <header>
   <div class="wrap nav-inner">
     <a class="brand" href="#topo" id="brand-top">
-      <svg width="30" height="30" viewBox="0 0 120 120" fill="none" aria-hidden="true">
-        <rect x="4" y="4" width="112" height="112" rx="26" fill="var(--bg2)" stroke="var(--line-hi)" stroke-width="3"/>
-        <polygon points="18,24 41,24 60,65 79,24 102,24 67,99 53,99" fill="rgba(255,255,255,0.12)"/>
-        <path d="M79 24 L102 24 L84 64" stroke="var(--sec)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M60 83 L36 32 M60 83 L84 32" stroke="var(--pri)" stroke-width="5" stroke-linecap="round"/>
+      <svg width="26" height="26" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+        <rect x="4" y="4" width="112" height="112" rx="24" fill="#19191b" stroke="rgba(237,237,237,0.14)" stroke-width="3"/>
+        <polygon points="18,24 41,24 60,65 79,24 102,24 67,99 53,99" fill="#232325"/>
+        <path d="M79 24 L102 24 L84 64" stroke="#ff7a18" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M60 83 L36 32 M60 83 L84 32" stroke="#a855f7" stroke-width="4.5" stroke-linecap="round"/>
       </svg>
       <span class="brand-word">VON<b>RYX</b></span>
     </a>
@@ -551,19 +1052,28 @@
     </nav>
 
     <div class="nav-right">
-      <span class="score-chip" id="nav-score"><i></i> Score —</span>
+      <span class="nav-score" id="nav-score"><span class="status-dot"></span>Score —</span>
+      <button type="button" class="btn ghost sm" id="print-btn" title="Imprimir ou salvar como PDF">
+        <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4.5 5.5V2.5h7v3M4.5 11.5H3a1 1 0 01-1-1V7a1.5 1.5 0 011.5-1.5h9A1.5 1.5 0 0114 7v3.5a1 1 0 01-1 1h-1.5" />
+          <rect x="4.5" y="9.5" width="7" height="4" rx="0.5" />
+        </svg>
+        Salvar PDF
+      </button>
     </div>
   </div>
 </header>
 
 <main class="wrap" id="topo">
-  <!-- HERO -->
+  <!-- RESUMO / HERO -->
   <section class="hero">
-    <div class="pill-row" id="hero-pills"></div>
-    <div class="hero-grid">
-      <div>
-        <h1 id="hero-title">Performance real.<br><b>Seu PC em números.</b></h1>
-        <p class="hero-lead" id="hero-lead">Showcase interativo gerado pelo VONRYX com diagnóstico de desempenho e resultados reais em jogo.</p>
+    <div class="hero-split">
+      <div class="hero-main">
+        <div>
+          <div class="meta-line" id="hero-meta"></div>
+          <h1 id="hero-title">Relatório de desempenho</h1>
+          <p class="hero-lead" id="hero-lead">Diagnóstico de hardware e medições reais de FPS gerados localmente pelo VONRYX.</p>
+        </div>
         <div class="hero-actions">
           <a class="btn primary" href="#jogos" id="hero-cta">Ver resultados dos jogos</a>
           <a class="btn" href="#setup">Ver ficha do PC</a>
@@ -572,56 +1082,68 @@
 
       <div class="score-card reveal">
         <div class="ring-wrap">
-          <svg viewBox="0 0 120 120">
-            <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="8" />
-            <circle id="score-arc" cx="60" cy="60" r="50" fill="none" stroke="url(#scoreGrad)" stroke-width="8" stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="314.16" style="transition: stroke-dashoffset 1s cubic-bezier(0.22,1,0.36,1);" />
-            <defs>
-              <linearGradient id="scoreGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="var(--pri)" />
-                <stop offset="100%" stop-color="var(--sec)" />
-              </linearGradient>
-            </defs>
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(237,237,237,0.08)" stroke-width="7" />
+            <circle id="score-arc" cx="60" cy="60" r="50" fill="none" stroke="var(--grn)" stroke-width="7" stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="314.16" style="transition: stroke-dashoffset 700ms cubic-bezier(0.22,1,0.36,1);" />
           </svg>
           <div class="ring-center">
             <span class="ring-num" id="ring-score">0</span>
-            <span class="ring-lbl">Score VONRYX</span>
+            <span class="ring-lbl">Score do PC</span>
           </div>
         </div>
-        <span class="score-tag" id="score-tag">—</span>
+        <div class="score-meta">
+          <span class="score-status" id="score-status">—</span>
+          <span class="score-sub" id="score-sub"></span>
+        </div>
       </div>
     </div>
 
-    <div class="kpi-grid focus-grid" id="hero-kpis"></div>
+    <div class="kpi-grid" id="hero-kpis"></div>
 
     <div class="strip-wrap" id="strip-wrap" style="display:none;">
       <div class="strip-head">
         <span>Acesso rápido aos jogos medidos</span>
-        <span id="strip-count"></span>
+        <span class="cnt" id="strip-count"></span>
       </div>
       <div class="game-strip" id="game-strip"></div>
     </div>
   </section>
 
-  <!-- SETUP & SAÚDE -->
+  <!-- SETUP E SAÚDE -->
   <section id="setup">
     <div class="sec-head">
       <div>
-        <div class="kicker">Raio-X do Sistema</div>
-        <h2>Setup &amp; Saúde do PC</h2>
-        <p class="sec-sub" id="setup-sub">Resumo de hardware e otimizações verificadas pelo VONRYX.</p>
+        <div class="sec-kicker">Diagnóstico</div>
+        <h2>Setup e saúde do PC</h2>
+        <p class="sec-sub" id="setup-sub">Especificações detectadas e verificações de desempenho do sistema</p>
       </div>
     </div>
-    <div class="spec-grid focus-grid" id="spec-grid"></div>
-    <div class="health-grid focus-grid" id="health-grid"></div>
+    <div class="setup-layout">
+      <div class="panel-box reveal">
+        <div class="panel-title">
+          <h3>Hardware detectado</h3>
+          <span id="hw-count"></span>
+        </div>
+        <div class="spec-list" id="spec-list"></div>
+      </div>
+
+      <div class="panel-box reveal">
+        <div class="panel-title">
+          <h3>Saúde do sistema</h3>
+          <span id="health-count"></span>
+        </div>
+        <div class="health-list" id="health-list"></div>
+      </div>
+    </div>
   </section>
 
-  <!-- JOGOS -->
+  <!-- DESEMPENHO POR JOGO -->
   <section id="jogos">
     <div class="sec-head">
       <div>
-        <div class="kicker">Resultados Reais</div>
-        <h2 id="games-heading">Desempenho por Jogo</h2>
-        <p class="sec-sub">Indicadores e linha do tempo de desempenho medidos em partida.</p>
+        <div class="sec-kicker">Telemetria em partida</div>
+        <h2 id="games-heading">Desempenho por jogo</h2>
+        <p class="sec-sub">Indicadores e linha do tempo de quadros da medição mais recente</p>
       </div>
     </div>
     <div class="games-stack" id="games-stack"></div>
@@ -631,180 +1153,89 @@
   <section id="placar">
     <div class="sec-head">
       <div>
-        <div class="kicker">Ranking Geral</div>
-        <h2>Placar Interativo</h2>
+        <div class="sec-kicker">Comparativo</div>
+        <h2>Placar de desempenho</h2>
       </div>
     </div>
     <div class="lb-controls" id="lb-controls">
       <div class="chip-group" id="lb-filters"></div>
       <div class="chip-group" id="lb-sorts">
         <button type="button" class="flt-btn on" data-sort="avg">Maior FPS</button>
-        <button type="button" class="flt-btn" data-sort="low1">1% Low</button>
-        <button type="button" class="flt-btn" data-sort="lat">Menor Frametime</button>
-        <button type="button" class="flt-btn" data-sort="frames">Mais Quadros</button>
+        <button type="button" class="flt-btn" data-sort="low1">1% low</button>
+        <button type="button" class="flt-btn" data-sort="lat">Menor frametime</button>
+        <button type="button" class="flt-btn" data-sort="frames">Mais quadros</button>
       </div>
     </div>
-    <div class="lb-list focus-grid" id="lb-list"></div>
+    <div id="lb-host"></div>
   </section>
 
   <footer>
-    <div id="foot-left"><strong>VONRYX</strong> · Showcase de Desempenho</div>
+    <div id="foot-left"><strong>VONRYX</strong> · Relatório de desempenho</div>
     <div id="foot-right">Gerado localmente</div>
   </footer>
 </main>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 const RAW = /*__VONRYX_DATA__*/null;
 
-// Sempre voltar ao topo no F5
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 window.scrollTo(0, 0);
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtBR = (v, d = 1) => Number(v || 0).toFixed(d).replace(".", ",");
 const fmtInt = (n) => Math.round(Number(n || 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-const cleanVer = (v) => {
-  const c = String(v || "0.3.2").replace(/^v/i, "").replace(/[-+].*$/, "").trim();
-  return "v" + c;
-};
+const cleanVer = (v) => "v" + String(v || "0.3.2").replace(/^v/i, "").replace(/[-+].*$/, "").trim();
 const shortCpu = (s) => (s || "CPU").replace(/\s+\d+-Core Processor/i, "").replace(/\(R\)|\(TM\)|CPU/gi, "").replace(/\s+/g, " ").trim();
 const shortGpu = (s) => (s || "GPU").replace(/^AMD\s+/i, "").replace(/^NVIDIA\s+GeForce\s+/i, "").trim();
 const slug = (s) => "game-" + String(s || "item").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const fmtClock = (sec) => String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(Math.floor(sec % 60)).padStart(2, "0");
+
+const SVG_IC = {
+  ok: `<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.25 8.5l3 3 6.5-6.75"/></svg>`,
+  problema: `<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5L13.75 13H2.25L8 2.5z"/><path d="M8 6.5v3M8 11.25h.01"/></svg>`,
+  info: `<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.75"/><path d="M8 7.25v3.5M8 5.25h.01"/></svg>`,
+  copy: `<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="7.5" height="8" rx="1.5"/><path d="M10.5 5.5V4a1.5 1.5 0 00-1.5-1.5H4A1.5 1.5 0 002.5 4v6A1.5 1.5 0 004 11.5h1.5"/></svg>`,
+};
 
 function showToast(msg) {
   const el = document.getElementById("toast");
   el.textContent = msg;
   el.classList.add("show");
   clearTimeout(window.__toastTimer);
-  window.__toastTimer = setTimeout(() => el.classList.remove("show"), 2300);
+  window.__toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
 }
 
-// =========================================================================
-// 1. IDENTIDADE OFICIAL ROXO & LARANJA + PARTÍCULAS 60FPS DELTA-TIME
-// =========================================================================
-const activeTheme = "purple-orange";
-document.documentElement.setAttribute("data-theme", activeTheme);
-
-(function initParticles() {
-  const canvas = document.getElementById("bg-particles");
-  if (!canvas || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const ctx = canvas.getContext("2d", { alpha: true, desynchronized: true });
-  const PAL = {
-    "purple-orange": { a: "168,85,247", b: "255,122,24" },
-  };
-  let w = 0, h = 0, pts = [], mouse = { x: -999, y: -999 }, lastTs = 0;
-
-  function resize() {
-    const dpr = Math.min(devicePixelRatio || 1, 1.5);
-    w = innerWidth; h = innerHeight;
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const count = w < 720 ? 22 : 42;
-    pts = Array.from({ length: count }, () => ({
-      x: Math.random() * w, y: Math.random() * h,
-      vx: (Math.random() - 0.5) * 28, vy: (Math.random() - 0.5) * 28,
-      r: 1.3 + Math.random() * 1.5, alt: Math.random() > 0.58,
-    }));
-  }
-  resize();
-  addEventListener("resize", resize, { passive: true });
-  addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; }, { passive: true });
-  addEventListener("mouseleave", () => { mouse.x = mouse.y = -999; });
-
-  function tick(ts) {
-    requestAnimationFrame(tick);
-    if (document.hidden) { lastTs = ts; return; }
-    const dt = Math.min(0.05, Math.max(0.001, (ts - (lastTs || ts)) / 1000));
-    lastTs = ts;
-    const pal = PAL[activeTheme] || PAL["purple-orange"];
-    ctx.clearRect(0, 0, w, h);
-
-    for (let i = 0; i < pts.length; i++) {
-      const p = pts[i];
-      p.x += p.vx * dt; p.y += p.vy * dt;
-      // Suaviza velocidade após pulso de tema
-      const sp = Math.hypot(p.vx, p.vy);
-      if (sp > 32) { p.vx *= 0.96; p.vy *= 0.96; }
-      if (p.x < 0 || p.x > w) p.vx *= -1;
-      if (p.y < 0 || p.y > h) p.vy *= -1;
-
-      const rgb = p.alt ? pal.b : pal.a;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(${rgb}, 0.55)`;
-      ctx.fill();
-
-      for (let j = i + 1; j < pts.length; j++) {
-        const q = pts[j];
-        const d = Math.hypot(p.x - q.x, p.y - q.y);
-        if (d < 135) {
-          ctx.beginPath();
-          ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
-          ctx.strokeStyle = `rgba(${rgb}, ${((1 - d / 135) * 0.14).toFixed(3)})`;
-          ctx.lineWidth = 0.85;
-          ctx.stroke();
-        }
-      }
-      const dm = Math.hypot(p.x - mouse.x, p.y - mouse.y);
-      if (dm < 170) {
-        ctx.beginPath();
-        ctx.moveTo(p.x, p.y); ctx.lineTo(mouse.x, mouse.y);
-        ctx.strokeStyle = `rgba(${pal.b}, ${((1 - dm / 170) * 0.24).toFixed(3)})`;
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
-    }
-  }
-  requestAnimationFrame(tick);
-})();
-
-// Focus Spotlight helper
-function bindFocus(sel) {
-  const root = typeof sel === "string" ? document.querySelector(sel) : sel;
-  if (!root) return;
-  root.addEventListener("pointerover", (e) => {
-    const item = e.target.closest(".focus-grid > *");
-    if (!item || item.parentElement !== root) return;
-    root.classList.add("has-hover");
-    Array.from(root.children).forEach((c) => c.classList.toggle("is-focused", c === item));
-  });
-  root.addEventListener("pointerleave", () => {
-    root.classList.remove("has-hover");
-    Array.from(root.children).forEach((c) => c.classList.remove("is-focused"));
-  });
-}
+document.getElementById("print-btn")?.addEventListener("click", () => window.print());
 
 // =========================================================================
-// 2. TRADUTOR DE MÉTRICAS E NOMES LIMPOS (SEM JARGÃO TÉCNICO INTERNO)
+// 1. TRADUTOR DE VERIFICAÇÕES E ESTATÍSTICAS DE GAMEPLAY
 // =========================================================================
 const FRIENDLY_CHECK_TITLES = {
-  power_plan: "Desempenho de Energia",
-  game_mode: "Prioridade para Jogos",
-  hags: "Aceleração Gráfica",
-  game_dvr: "Recursos em Segundo Plano",
-  refresh: "Taxa de Atualização da Tela",
-  hvci: "Proteção de Memória",
-  rebar: "Acesso Rápido à Memória de Vídeo",
+  power_plan: "Desempenho de energia",
+  game_mode: "Prioridade para jogos",
+  hags: "Aceleração gráfica",
+  game_dvr: "Recursos em segundo plano",
+  refresh: "Taxa de atualização da tela",
+  hvci: "Proteção de memória",
+  rebar: "Acesso rápido à VRAM (ReBAR)",
 };
 
 function friendlyCheckDetail(c) {
   switch (c.id) {
     case "power_plan":
-      return c.status === "problema" ? "Modo econômico limitando o desempenho em jogos" : "Energia calibrada para jogos";
+      return c.status === "problema" ? "Modo econômico limitando o desempenho em jogos" : "Plano de energia calibrado para jogos";
     case "game_mode":
       return c.status === "problema" ? "Prioridade dedicada para jogos desativada" : "Prioridade dedicada para jogos ativa";
     case "hags":
       return c.status === "problema" ? "Aceleração gráfica desativada" : "Aceleração gráfica em dia";
     case "game_dvr":
-      return c.status === "problema" ? "Processos em segundo plano consumindo FPS" : "Sem sobrecarga em segundo plano";
+      return c.status === "problema" ? "Captura em segundo plano consumindo recursos" : "Sem sobrecarga em segundo plano";
     case "hvci":
       return c.status === "ok" ? "Configuração favorável para jogos" : "Proteção extra ativa (foco em segurança)";
     case "rebar":
-      return c.status === "ok" ? "Ativado — placa de vídeo com acesso ampliado à memória" : (c.status === "problema" ? "Desativado — pode liberar mais FPS" : "Verificar opção na BIOS");
+      return c.status === "ok" ? "Ativado — placa de vídeo com acesso ampliado à memória" : (c.status === "problema" ? "Desativado — ativar na BIOS pode elevar o FPS" : "Verificar opção na BIOS");
     default:
       return c.detail || "";
   }
@@ -838,7 +1269,7 @@ function buildChartPoints(sess) {
     ? m.timeline
     : [m.avg_fps || m.gpu_busy_pct || 0, m.avg_fps || m.gpu_busy_pct || 0];
   const tl = !isGpu && gs && gs.filtered.length >= 3 ? gs.filtered : rawTl;
-  const maxPts = 20;
+  const maxPts = 28;
   let sampled = tl;
   if (tl.length > maxPts) {
     const step = tl.length / maxPts;
@@ -859,19 +1290,26 @@ function buildChartPoints(sess) {
   });
 }
 
-function buildSvgChart(pts, isGpu, uid) {
-  const W = 720, H = 220, ml = 44, mr = 16, mt = 18, mb = 28, pw = W - ml - mr, ph = H - mt - mb;
-  const maxVal = isGpu ? 105 : Math.max(40, Math.ceil(Math.max(...pts.map((p) => p.avg), 1) * 1.15 / 10) * 10);
+function buildSvgChart(pts, isGpu, uid, refAvg) {
+  const W = 840, H = 256, ml = 48, mr = 16, mt = 16, mb = 28, pw = W - ml - mr, ph = H - mt - mb;
+  const maxVal = isGpu ? 105 : Math.max(40, Math.ceil(Math.max(...pts.map((p) => p.avg), refAvg || 1, 1) * 1.14 / 10) * 10);
   const sx = (i) => ml + (i / Math.max(1, pts.length - 1)) * pw;
-  const sy = (v) => mt + ph - (v / maxVal) * ph;
+  const sy = (v) => mt + ph - (Math.max(0, v) / maxVal) * ph;
 
-  let s = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">`;
-  s += `<defs><linearGradient id="g-${uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--pri)" stop-opacity="0.28"/><stop offset="100%" stop-color="var(--pri)" stop-opacity="0"/></linearGradient></defs>`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Gráfico de linha do tempo">`;
+  s += `<defs><linearGradient id="g-${uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#a855f7" stop-opacity="0.16"/><stop offset="100%" stop-color="#a855f7" stop-opacity="0"/></linearGradient></defs>`;
 
+  // Muted horizontal gridlines
   for (let k = 0; k <= 4; k++) {
     const gv = Math.round((maxVal / 4) * k), y = sy(gv);
-    s += `<line x1="${ml}" y1="${y.toFixed(1)}" x2="${W - mr}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,0.07)"/>`;
-    s += `<text x="${ml - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="var(--mut)" font-family="JetBrains Mono" font-size="10">${gv}${isGpu ? "%" : ""}</text>`;
+    s += `<line x1="${ml}" y1="${y.toFixed(1)}" x2="${W - mr}" y2="${y.toFixed(1)}" stroke="rgba(237,237,237,0.07)" stroke-width="1"/>`;
+    s += `<text x="${ml - 10}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="#85858b" font-family="JetBrains Mono, monospace" font-size="10.5">${gv}${isGpu ? "%" : ""}</text>`;
+  }
+
+  // Reference average dashed line
+  if (refAvg > 0 && refAvg <= maxVal) {
+    const ry = sy(refAvg);
+    s += `<line x1="${ml}" y1="${ry.toFixed(1)}" x2="${W - mr}" y2="${ry.toFixed(1)}" stroke="rgba(237,237,237,0.18)" stroke-width="1" stroke-dasharray="4,4"/>`;
   }
 
   const pAvg = pts.map((p, i) => `${sx(i).toFixed(1)},${sy(p.avg).toFixed(1)}`).join(" ");
@@ -879,20 +1317,24 @@ function buildSvgChart(pts, isGpu, uid) {
   const area = `${sx(0).toFixed(1)},${sy(0).toFixed(1)} ${pAvg} ${sx(pts.length - 1).toFixed(1)},${sy(0).toFixed(1)}`;
 
   s += `<polygon points="${area}" fill="url(#g-${uid})"/>`;
-  s += `<polyline fill="none" stroke="var(--pri)" stroke-width="2.6" stroke-linejoin="round" points="${pAvg}"/>`;
-  s += `<polyline fill="none" stroke="var(--sec)" stroke-width="2" stroke-linejoin="round" ${isGpu ? 'stroke-dasharray="5,3"' : ""} points="${pLow}"/>`;
+  s += `<polyline fill="none" stroke="#a855f7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${pAvg}"/>`;
+  s += `<polyline fill="none" stroke="#ff7a18" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" ${isGpu ? 'stroke-dasharray="5,3"' : ""} points="${pLow}"/>`;
 
-  const stepLbl = Math.max(1, Math.ceil(pts.length / 7));
+  // Crosshair line + active marker (controlled on hover)
+  s += `<line class="svg-cross" x1="0" y1="${mt}" x2="0" y2="${mt + ph}" stroke="rgba(237,237,237,0.2)" stroke-width="1" opacity="0"/>`;
+  s += `<circle class="svg-dot-a" cx="0" cy="0" r="4" fill="#a855f7" stroke="#141415" stroke-width="1.5" opacity="0"/>`;
+  s += `<circle class="svg-dot-b" cx="0" cy="0" r="3.2" fill="#ff7a18" stroke="#141415" stroke-width="1.5" opacity="0"/>`;
+
+  const stepLbl = Math.max(1, Math.ceil(pts.length / 8));
+  const hitW = Math.max(16, pw / Math.max(1, pts.length));
   pts.forEach((p, i) => {
     const cx = sx(i), cy1 = sy(p.avg), cy2 = sy(p.low1);
-    s += `<circle cx="${cx.toFixed(1)}" cy="${cy1.toFixed(1)}" r="3.4" fill="var(--pri)" stroke="var(--bg)" stroke-width="1.4"/>`;
-    s += `<circle cx="${cx.toFixed(1)}" cy="${cy2.toFixed(1)}" r="2.6" fill="var(--sec)" stroke="var(--bg)" stroke-width="1.2"/>`;
     const tip = isGpu
       ? `${p.lbl} · GPU ${fmtBR(p.avg)}% · CPU ${fmtBR(p.low1)}%`
-      : `${p.lbl} · ${fmtBR(p.avg)} FPS · 1% Low ${fmtBR(p.low1)} FPS`;
-    s += `<rect class="svg-hit" data-tip="${esc(tip)}" x="${(cx - 18).toFixed(1)}" y="${mt}" width="36" height="${ph}" fill="transparent"/>`;
+      : `${p.lbl} · ${fmtBR(p.avg)} FPS · 1% low ${fmtBR(p.low1)} FPS`;
+    s += `<rect class="svg-hit" data-cx="${cx.toFixed(1)}" data-cy1="${cy1.toFixed(1)}" data-cy2="${cy2.toFixed(1)}" data-tip="${esc(tip)}" x="${(cx - hitW / 2).toFixed(1)}" y="${mt}" width="${hitW.toFixed(1)}" height="${ph}" fill="transparent"/>`;
     if (i % stepLbl === 0 || i === pts.length - 1) {
-      s += `<text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="var(--mut)" font-family="JetBrains Mono" font-size="10">${p.lbl}</text>`;
+      s += `<text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="#85858b" font-family="JetBrains Mono, monospace" font-size="10.5">${p.lbl}</text>`;
     }
   });
   s += `</svg>`;
@@ -900,7 +1342,7 @@ function buildSvgChart(pts, isGpu, uid) {
 }
 
 // =========================================================================
-// 3. RENDERIZAÇÃO DO SHOWCASE
+// 2. RENDERIZAÇÃO DOS DADOS
 // =========================================================================
 const dg = RAW?.diagnosis || null;
 const hw = dg?.hardware || {};
@@ -916,8 +1358,8 @@ const genDate = new Date(RAW?.generated_at || Date.now()).toLocaleDateString("pt
 const genFull = new Date(RAW?.generated_at || Date.now()).toLocaleString("pt-BR");
 const userName = (RAW?.user_name || "").trim();
 
-const scoreColor = score >= 85 ? "var(--grn)" : score >= 65 ? "var(--amber)" : "var(--danger)";
-const scoreLabel = score >= 85 ? "Excelente" : score >= 65 ? "Bom · Pode melhorar" : "Atenção recomendada";
+const scoreColor = score >= 85 ? "var(--grn)" : score >= 65 ? "var(--yel)" : "var(--err)";
+const scoreLabel = score >= 85 ? "Otimizado" : score >= 65 ? "Pode melhorar" : "Atenção recomendada";
 
 // Processa jogos
 const games = (RAW?.games || []).map((g, idx) => {
@@ -955,46 +1397,52 @@ const games = (RAW?.games || []).map((g, idx) => {
     totalFrames,
     verdict: isGpu
       ? `GPU ${fmtBR(m.gpu_busy_pct)}% · ${m.bottleneck || "Equilibrado"}`
-      : `${fmtBR(avgInGame)} FPS · 1% Low ${fmtBR(m.low1_fps || 0)}`,
+      : `${fmtBR(avgInGame)} FPS · 1% low ${fmtBR(m.low1_fps || 0)}`,
   };
 });
 
 // Header & Hero
-document.getElementById("nav-score").innerHTML = `<i></i> Score ${score}/100`;
-document.getElementById("hero-pills").innerHTML = [
-  `<span class="pill"><i></i> VONRYX · Showcase ${esc(ver)}</span>`,
-  userName ? `<span class="pill soft">PC de ${esc(userName)}</span>` : "",
-  `<span class="pill soft">${esc(genDate)}</span>`,
-].join("");
+document.getElementById("nav-score").innerHTML = `<span class="status-dot" style="background:${scoreColor}"></span>Score ${score}/100`;
+
+const metaParts = [
+  `<span class="meta-accent">VONRYX ${esc(ver)}</span>`,
+  userName ? `PC de ${esc(userName)}` : "",
+  esc(genDate),
+].filter(Boolean);
+document.getElementById("hero-meta").innerHTML = metaParts.join(`<span class="meta-sep">·</span>`);
 
 const gpuShort = shortGpu(gpu.name);
 const cpuShort = shortCpu(cpu.name);
-document.getElementById("hero-title").innerHTML = gpu.name || cpu.name
-  ? `Performance real.<br><b>${esc(gpuShort)}</b> &amp; ${esc(cpuShort)}`
-  : `Performance real.<br><b>Seu PC em números.</b>`;
+document.getElementById("hero-title").textContent = gpu.name || cpu.name
+  ? `${gpuShort} · ${cpuShort}`
+  : "Relatório de desempenho do PC";
 
 document.getElementById("hero-lead").innerHTML = games.length
-  ? `Diagnóstico completo do sistema (<strong>Score ${score}/100</strong>) e <strong>${games.length} ${games.length === 1 ? "jogo medido" : "jogos medidos"}</strong> com resultados reais em partida e gráficos interativos.`
-  : `Diagnóstico completo do sistema (<strong>Score ${score}/100</strong>). Abra um jogo com o VONRYX para preencher este Showcase com seus resultados reais de FPS.`;
+  ? `Diagnóstico do sistema com nota <strong>${score}/100</strong> e <strong>${games.length} ${games.length === 1 ? "jogo medido" : "jogos medidos"}</strong> em partida.`
+  : `Diagnóstico do sistema com nota <strong>${score}/100</strong>. Inicie uma sessão no VONRYX para preencher este relatório com medições reais de FPS.`;
 
 if (!games.length) {
   document.getElementById("hero-cta").textContent = "Ver diagnóstico do PC";
   document.getElementById("hero-cta").href = "#setup";
 }
 
-// Score Ring animation
-const scoreTag = document.getElementById("score-tag");
-scoreTag.textContent = scoreLabel;
-scoreTag.style.color = scoreColor;
+// Score Ring
+const arc = document.getElementById("score-arc");
+arc.setAttribute("stroke", scoreColor);
+document.getElementById("score-status").innerHTML = `<span class="status-dot" style="background:${scoreColor}"></span>${esc(scoreLabel)}`;
+document.getElementById("score-sub").textContent = `${okCount} itens em dia${probCount ? ` · ${probCount} para ajustar` : ""}`;
 requestAnimationFrame(() => {
   const circ = 2 * Math.PI * 50;
-  document.getElementById("score-arc").style.strokeDashoffset = (circ * (1 - score / 100)).toFixed(2);
-  let cur = 0;
+  arc.style.strokeDashoffset = (circ * (1 - score / 100)).toFixed(2);
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduceMotion) {
+    document.getElementById("ring-score").textContent = score;
+    return;
+  }
   const t0 = performance.now();
   const animNum = (now) => {
-    const p = Math.min(1, (now - t0) / 850);
-    cur = Math.round(score * (1 - Math.pow(1 - p, 3)));
-    document.getElementById("ring-score").textContent = cur;
+    const p = Math.min(1, (now - t0) / 650);
+    document.getElementById("ring-score").textContent = Math.round(score * (1 - Math.pow(1 - p, 3)));
     if (p < 1) requestAnimationFrame(animNum);
   };
   requestAnimationFrame(animNum);
@@ -1005,23 +1453,23 @@ const fpsGames = games.filter((g) => !g.isGpu);
 const topGame = fpsGames.reduce((b, g) => (!b || g.bestAvg > b.bestAvg ? g : b), null);
 const totalFrames = games.reduce((a, g) => a + g.totalFrames, 0);
 document.getElementById("hero-kpis").innerHTML = `
-  <div class="kpi-card" style="--k-c:var(--pri)">
-    <small>Saúde do PC</small>
-    <b>${score} / 100</b>
-    <span>${probCount === 0 ? "Nenhum gargalo crítico" : `${probCount} ponto(s) para otimizar`}</span>
+  <div class="kpi-card">
+    <small>Saúde do sistema</small>
+    <b>${score}/100</b>
+    <span>${probCount === 0 ? "Nenhum gargalo crítico" : `${probCount} ${probCount === 1 ? "item" : "itens"} para ajustar`}</span>
   </div>
-  <div class="kpi-card" style="--k-c:var(--sec)">
-    <small>Recorde In-Game</small>
-    <b>${topGame ? fmtBR(topGame.bestAvg) + " FPS" : "—"}</b>
-    <span>${topGame ? esc(topGame.name) + " · 1% Low " + fmtBR(topGame.bestLow1) : "Meça um jogo para registrar"}</span>
+  <div class="kpi-card">
+    <small>Maior média in-game</small>
+    <b class="accent">${topGame ? fmtBR(topGame.bestAvg) + " FPS" : "—"}</b>
+    <span>${topGame ? esc(topGame.name) + " · 1% low " + fmtBR(topGame.bestLow1) : "Sem medições ainda"}</span>
   </div>
-  <div class="kpi-card" style="--k-c:var(--grn)">
-    <small>Monitor Ativo</small>
-    <b>${gpu.refresh_hz ? gpu.refresh_hz + " Hz" : "—"}</b>
+  <div class="kpi-card">
+    <small>Monitor principal</small>
+    <b class="warm">${gpu.refresh_hz ? gpu.refresh_hz + " Hz" : "—"}</b>
     <span>${esc(gpu.resolution || "Display principal")}</span>
   </div>
-  <div class="kpi-card" style="--k-c:var(--pri-tint)">
-    <small>Jogos Medidos</small>
+  <div class="kpi-card">
+    <small>Jogos medidos</small>
     <b>${games.length}</b>
     <span>${totalFrames ? fmtInt(totalFrames) + " quadros analisados" : "Pronto para medir"}</span>
   </div>
@@ -1034,7 +1482,7 @@ if (games.length) {
   document.getElementById("game-strip").innerHTML = games.map((g) => `
     <a class="strip-item" href="#${g.id}">
       ${g.coverUrl
-        ? `<img class="strip-thumb" src="${esc(g.coverUrl)}" alt="${esc(g.name)}" loading="lazy" />`
+        ? `<img class="strip-thumb" src="${esc(g.coverUrl)}" alt="" loading="lazy" />`
         : `<div class="strip-thumb">${esc(g.name.slice(0, 2).toUpperCase())}</div>`}
       <div class="strip-info">
         <div class="strip-name">${esc(g.name)}</div>
@@ -1044,40 +1492,44 @@ if (games.length) {
   `).join("");
 }
 
-// Setup Bento
+// Setup Table & System Health List
 const vramGb = gpu.vram_mb ? Math.round(gpu.vram_mb / 1024) : 0;
-document.getElementById("spec-grid").innerHTML = [
+const specs = [
   ["Processador", cpu.name || "—", cpu.cores ? `${cpu.cores} núcleos · ${cpu.threads} threads` : ""],
-  ["Placa de Vídeo", gpu.name || "—", vramGb ? `${vramGb} GB VRAM${gpu.driver_date ? " · Driver " + gpu.driver_date : ""}` : (gpu.vendor || "")],
-  ["Memória RAM", ram.total_gb ? `${fmtInt(ram.total_gb)} GB ${ram.kind || ""}` : "—", ram.configured_mts ? `${ram.configured_mts} MT/s · ${(ram.sticks || []).length} pente(s)` : ""],
+  ["Placa de vídeo", gpu.name || "—", vramGb ? `${vramGb} GB VRAM${gpu.driver_date ? " · Driver " + gpu.driver_date : ""}` : (gpu.vendor || "")],
+  ["Memória RAM", ram.total_gb ? `${fmtInt(ram.total_gb)} GB ${ram.kind || ""}` : "—", ram.configured_mts ? `${ram.configured_mts} MT/s · ${(ram.sticks || []).length} módulo(s)` : ""],
   ["Monitor", gpu.refresh_hz ? `${gpu.refresh_hz} Hz` : "—", gpu.resolution || ""],
-  ["Placa-Mãe", hw.motherboard || "—", hw.bios ? `BIOS ${hw.bios}` : ""],
-  ["Sistema", hw.os || "Windows", `${okCount} itens em dia`],
-].map(([k, v, sub]) => `
-  <div class="spec-card reveal">
-    <small>${esc(k)}</small>
-    <b>${esc(v)}</b>
-    ${sub ? `<span>${esc(sub)}</span>` : ""}
+  ["Placa-mãe", hw.motherboard || "—", hw.bios ? `BIOS ${hw.bios}` : ""],
+  ["Sistema", hw.os || "Windows", ""],
+];
+document.getElementById("hw-count").textContent = `${specs.length} itens`;
+document.getElementById("spec-list").innerHTML = specs.map(([k, v, sub]) => `
+  <div class="spec-row">
+    <div class="spec-k">${esc(k)}</div>
+    <div class="spec-v">
+      <b>${esc(v)}</b>
+      ${sub ? `<span>${esc(sub)}</span>` : ""}
+    </div>
   </div>
 `).join("");
 
-// System Health Cards (friendly product copy)
 const sortedChecks = [...checks].sort((a, b) => {
   const o = { problema: 0, info: 1, ok: 2 };
   return (o[a.status] ?? 9) - (o[b.status] ?? 9);
 });
-document.getElementById("health-grid").innerHTML = sortedChecks.map((c) => {
+document.getElementById("health-count").textContent = `${okCount}/${checks.length} em dia`;
+document.getElementById("health-list").innerHTML = sortedChecks.map((c) => {
   const title = FRIENDLY_CHECK_TITLES[c.id] || c.title;
   const detail = friendlyCheckDetail(c);
-  const ic = c.status === "ok" ? "✓" : c.status === "problema" ? "!" : "i";
-  const badge = c.status === "ok" ? "Em dia" : c.status === "problema" ? "Pode melhorar" : "Info";
+  const ic = SVG_IC[c.status] || SVG_IC.info;
+  const badge = c.status === "ok" ? "Em dia" : c.status === "problema" ? "Ajustar" : "Info";
   return `
-    <div class="health-card reveal">
-      <div class="h-dot ${esc(c.status)}">${ic}</div>
+    <div class="health-row">
+      <div class="h-ic ${esc(c.status)}">${ic}</div>
       <div class="h-body">
         <div class="h-top">
           <b>${esc(title)}</b>
-          <span class="h-pill ${esc(c.status)}">${badge}</span>
+          <span class="h-state ${esc(c.status)}">${badge}</span>
         </div>
         <div class="h-desc">${esc(detail)}</div>
       </div>
@@ -1085,21 +1537,26 @@ document.getElementById("health-grid").innerHTML = sortedChecks.map((c) => {
   `;
 }).join("");
 
-// Games Showcase
+// Games Benchmark Cards
 const gamesStack = document.getElementById("games-stack");
 if (!games.length) {
-  gamesStack.innerHTML = `<div class="empty-box">Nenhum jogo medido ainda. Abra um jogo clicando em <strong>Jogar e medir</strong> no VONRYX para preencher seu Showcase automaticamente.</div>`;
+  gamesStack.innerHTML = `<div class="empty-box">Nenhum jogo medido ainda. Abra um jogo clicando em <strong>Jogar e medir</strong> no VONRYX para preencher este relatório automaticamente.</div>`;
 } else {
-  document.getElementById("games-heading").textContent = `Desempenho por Jogo (${games.length})`;
+  document.getElementById("games-heading").textContent = `Desempenho por jogo (${games.length})`;
   games.forEach((g) => {
     const card = document.createElement("article");
     card.className = "game-card reveal";
     card.id = g.id;
     const defIdx = g.sessions.length - 1;
 
-    const deltaTag = g.diffPct !== null && Math.abs(g.diffPct) >= 0.5
-      ? `<span class="mini-tag delta ${g.diffPct < 0 ? "neg" : ""}">${g.diffPct >= 0 ? "+" : ""}${fmtBR(g.diffPct)}% ${g.isGpu ? "GPU" : "FPS"}</span>`
-      : "";
+    const metaTokens = [
+      g.launcher ? esc(g.launcher) : "",
+      g.genre && g.genre !== g.launcher ? esc(g.genre) : "",
+      g.releaseYear ? esc(g.releaseYear) : "",
+      g.diffPct !== null && Math.abs(g.diffPct) >= 0.5
+        ? `<span class="delta-txt ${g.diffPct < 0 ? "neg" : ""}">${g.diffPct >= 0 ? "+" : ""}${fmtBR(g.diffPct)}% vs 1ª sessão</span>`
+        : "",
+    ].filter(Boolean);
 
     card.innerHTML = `
       <div class="game-hero">
@@ -1107,21 +1564,16 @@ if (!games.length) {
         <div class="game-hero-scrim"></div>
         <div class="game-hero-left">
           ${g.coverUrl
-            ? `<img class="game-cover" src="${esc(g.coverUrl)}" alt="${esc(g.name)}" loading="lazy" />`
+            ? `<img class="game-cover" src="${esc(g.coverUrl)}" alt="" loading="lazy" />`
             : `<div class="game-cover">${esc(g.name.slice(0, 2).toUpperCase())}</div>`}
           <div style="min-width:0;">
-            <div class="game-meta-tags">
-              ${g.launcher ? `<span class="mini-tag">${esc(g.launcher)}</span>` : ""}
-              ${g.genre && g.genre !== g.launcher ? `<span class="mini-tag">${esc(g.genre)}</span>` : ""}
-              ${g.releaseYear ? `<span class="mini-tag">${esc(g.releaseYear)}</span>` : ""}
-              ${deltaTag}
-            </div>
             <h3 class="game-title">${esc(g.name)}</h3>
+            ${metaTokens.length ? `<div class="game-meta">${metaTokens.join(`<span class="meta-sep">·</span>`)}</div>` : ""}
           </div>
         </div>
         <div class="game-hero-right">
-          <span class="verdict-pill">${esc(g.verdict)}</span>
-          <button type="button" class="btn sm" data-copy-btn>Copiar resumo</button>
+          <span class="verdict-chip">${esc(g.verdict)}</span>
+          <button type="button" class="btn ghost sm" data-copy-btn>${SVG_IC.copy}Copiar resumo</button>
         </div>
       </div>
 
@@ -1129,7 +1581,7 @@ if (!games.length) {
         <div class="game-kpis" data-kpis></div>
         <div class="chart-box">
           <div class="chart-head">
-            <span data-chart-title>Linha do tempo</span>
+            <span class="chart-title" data-chart-title>Linha do tempo</span>
             <div class="chart-legend" data-chart-legend></div>
           </div>
           <div class="svg-host" data-svg-host></div>
@@ -1149,36 +1601,50 @@ if (!games.length) {
       const maxF = sg ? 0 : gs.max;
 
       card.querySelector("[data-kpis]").innerHTML = sg ? `
-        <div class="gkpi"><small>Uso Médio de GPU</small><b class="c-pri">${fmtBR(sm.gpu_busy_pct)}%</b><span>Aproveitamento gráfico</span></div>
-        <div class="gkpi"><small>Uso Médio de CPU</small><b class="c-sec">${fmtBR(sm.cpu_avg_pct || 0)}%</b><span>Gargalo: ${esc(sm.bottleneck || "—")}</span></div>
-        <div class="gkpi"><small>VRAM Máxima</small><b>${fmtBR(sm.vram_max_gb || 0, 2)} GB</b><span>Pico na sessão</span></div>
+        <div class="gkpi"><small>Uso médio de GPU</small><b class="c-pri">${fmtBR(sm.gpu_busy_pct)}%</b><span>Aproveitamento gráfico</span></div>
+        <div class="gkpi"><small>Uso médio de CPU</small><b class="c-sec">${fmtBR(sm.cpu_avg_pct || 0)}%</b><span>Gargalo: ${esc(sm.bottleneck || "—")}</span></div>
+        <div class="gkpi"><small>VRAM máxima</small><b>${fmtBR(sm.vram_max_gb || 0, 2)} GB</b><span>Pico na sessão</span></div>
         <div class="gkpi"><small>Duração</small><b>${fmtBR((sm.duration_s || 0) / 60)} min</b><span>${fmtInt(sm.frames || 0)} amostras</span></div>
       ` : `
-        <div class="gkpi"><small>FPS Médio In-Game</small><b class="c-pri">${fmtBR(avg)} FPS</b><span>Mín ${fmtBR(minF)} · Máx ${fmtBR(maxF)}</span></div>
-        <div class="gkpi"><small>1% Low</small><b class="c-sec">${fmtBR(sm.low1_fps || 0)} FPS</b><span>0,1% Low: ${fmtBR(sm.low01_fps || 0)} FPS</span></div>
-        <div class="gkpi"><small>Frametime Médio</small><b>${fmtBR(sm.avg_frametime_ms || 0, 2)} ms</b><span>P99: ${fmtBR(sm.p99_frametime_ms || 0, 2)} ms</span></div>
+        <div class="gkpi"><small>FPS médio in-game</small><b class="c-pri">${fmtBR(avg)} FPS</b><span>Mín ${fmtBR(minF)} · Máx ${fmtBR(maxF)}</span></div>
+        <div class="gkpi"><small>1% low</small><b class="c-sec">${fmtBR(sm.low1_fps || 0)} FPS</b><span>0,1% low: ${fmtBR(sm.low01_fps || 0)} FPS</span></div>
+        <div class="gkpi"><small>Frametime médio</small><b>${fmtBR(sm.avg_frametime_ms || 0, 2)} ms</b><span>P99: ${fmtBR(sm.p99_frametime_ms || 0, 2)} ms</span></div>
         <div class="gkpi"><small>Estabilidade</small><b>${sm.stutters || 0} stutters</b><span>Gargalo: ${esc(sm.bottleneck || "Equilibrado")}</span></div>
       `;
 
       card.querySelector("[data-chart-title]").textContent = sg
-        ? "Uso de GPU e CPU em partida"
-        : "Linha do Tempo de FPS In-Game";
+        ? "Uso de GPU e CPU durante a partida"
+        : "Linha do tempo de FPS in-game";
       card.querySelector("[data-chart-legend]").innerHTML = sg
-        ? `<span><i style="background:var(--pri)"></i>GPU %</span><span><i style="background:var(--sec)"></i>CPU %</span>`
-        : `<span><i style="background:var(--pri)"></i>Média FPS</span><span><i style="background:var(--sec)"></i>1% Low</span>`;
+        ? `<span><i style="background:#a855f7"></i>GPU %</span><span><i style="background:#ff7a18"></i>CPU %</span>`
+        : `<span><i style="background:#a855f7"></i>FPS médio</span><span><i style="background:#ff7a18"></i>1% low</span>`;
 
       const host = card.querySelector("[data-svg-host]");
       const tip = card.querySelector("[data-svg-tip]");
-      host.innerHTML = buildSvgChart(buildChartPoints(s), sg, `${g.id}-${sIdx}`);
+      host.innerHTML = buildSvgChart(buildChartPoints(s), sg, `${g.id}-${sIdx}`, avg);
+
+      const cross = host.querySelector(".svg-cross");
+      const dotA = host.querySelector(".svg-dot-a");
+      const dotB = host.querySelector(".svg-dot-b");
       host.querySelectorAll(".svg-hit").forEach((hit) => {
         hit.addEventListener("mousemove", (e) => {
           const box = card.querySelector(".chart-box").getBoundingClientRect();
+          const cx = hit.dataset.cx, cy1 = hit.dataset.cy1, cy2 = hit.dataset.cy2;
+          if (cross) { cross.setAttribute("x1", cx); cross.setAttribute("x2", cx); cross.setAttribute("opacity", "1"); }
+          if (dotA) { dotA.setAttribute("cx", cx); dotA.setAttribute("cy", cy1); dotA.setAttribute("opacity", "1"); }
+          if (dotB) { dotB.setAttribute("cx", cx); dotB.setAttribute("cy", cy2); dotB.setAttribute("opacity", "1"); }
           tip.textContent = hit.dataset.tip;
-          tip.style.left = (e.clientX - box.left) + "px";
+          const x = Math.max(88, Math.min(box.width - 88, e.clientX - box.left));
+          tip.style.left = x + "px";
           tip.style.top = (e.clientY - box.top) + "px";
           tip.style.opacity = "1";
         });
-        hit.addEventListener("mouseleave", () => { tip.style.opacity = "0"; });
+      });
+      host.addEventListener("mouseleave", () => {
+        tip.style.opacity = "0";
+        if (cross) cross.setAttribute("opacity", "0");
+        if (dotA) dotA.setAttribute("opacity", "0");
+        if (dotB) dotB.setAttribute("opacity", "0");
       });
 
       card.querySelector("[data-sess-foot]").innerHTML = `
@@ -1188,7 +1654,7 @@ if (!games.length) {
 
       card.dataset.copy = sg
         ? `${g.name}: GPU ${fmtBR(sm.gpu_busy_pct)}% | CPU ${fmtBR(sm.cpu_avg_pct || 0)}% | VRAM ${fmtBR(sm.vram_max_gb || 0, 2)} GB`
-        : `${g.name}: ${fmtBR(avg)} FPS médio (mín ${fmtBR(minF)} / máx ${fmtBR(maxF)}) | 1% Low ${fmtBR(sm.low1_fps || 0)} | ${fmtBR(sm.avg_frametime_ms || 0, 2)} ms`;
+        : `${g.name}: ${fmtBR(avg)} FPS médio (mín ${fmtBR(minF)} / máx ${fmtBR(maxF)}) | 1% low ${fmtBR(sm.low1_fps || 0)} | ${fmtBR(sm.avg_frametime_ms || 0, 2)} ms`;
     }
 
     card.querySelector("[data-copy-btn]").addEventListener("click", () => {
@@ -1201,7 +1667,7 @@ if (!games.length) {
   });
 }
 
-// Leaderboard
+// Leaderboard Table
 let lbFilter = "all", lbSort = "avg";
 const genres = [...new Set(games.map((g) => g.genre))];
 const lbFilters = document.getElementById("lb-filters");
@@ -1209,10 +1675,10 @@ lbFilters.innerHTML = `<button type="button" class="flt-btn on" data-flt="all">T
   genres.map((gn) => `<button type="button" class="flt-btn" data-flt="${esc(gn)}">${esc(gn)}</button>`).join("");
 
 function renderLeaderboard() {
-  const list = document.getElementById("lb-list");
+  const host = document.getElementById("lb-host");
   if (!games.length) {
     document.getElementById("lb-controls").style.display = "none";
-    list.innerHTML = `<div class="empty-box">Meça seus jogos no VONRYX para ver o ranking automático aqui.</div>`;
+    host.innerHTML = `<div class="empty-box">Meça seus jogos no VONRYX para preencher o placar comparativo aqui.</div>`;
     return;
   }
   const items = games
@@ -1227,22 +1693,40 @@ function renderLeaderboard() {
     ? Math.max(1, ...items.map((g) => g.totalFrames))
     : (lbSort === "lat" ? 25 : Math.max(60, ...items.map((g) => g.bestAvg)));
 
-  list.innerHTML = items.map((g) => {
+  const rowsHtml = items.map((g, idx) => {
     const val = lbSort === "avg" ? g.bestAvg : (lbSort === "low1" ? g.bestLow1 : (lbSort === "lat" ? Math.max(2, 25 - g.bestLat) : g.totalFrames));
-    const pct = Math.max(8, Math.min(100, (val / maxRef) * 100));
+    const pct = Math.max(6, Math.min(100, (val / maxRef) * 100));
+    const diffLabel = g.diffPct !== null && Math.abs(g.diffPct) >= 0.5
+      ? ` · ${g.diffPct >= 0 ? "+" : ""}${fmtBR(g.diffPct)}% vs 1ª`
+      : "";
     return `
       <a class="lb-row" href="#${g.id}">
+        <span class="lb-rank">${idx + 1}</span>
         <div class="lb-name">
           <b>${esc(g.name)}</b>
-          <small>${esc(g.genre)}${g.diffPct !== null && Math.abs(g.diffPct) >= 0.5 ? ` · ${g.diffPct >= 0 ? "+" : ""}${fmtBR(g.diffPct)}%` : ""}</small>
+          <small>${esc(g.genre)}${diffLabel}</small>
         </div>
         <div class="lb-bar-wrap"><div class="lb-bar" style="width:${pct.toFixed(1)}%"></div></div>
-        <div class="lb-stat" style="color:var(--pri-tint)">${g.isGpu ? fmtBR(g.bestAvg) + "%" : fmtBR(g.bestAvg) + " FPS"}<small>${g.isGpu ? "GPU" : "Média"}</small></div>
-        <div class="lb-stat" style="color:var(--sec-tint)">${g.isGpu ? fmtBR(g.bestLow1) + "%" : fmtBR(g.bestLow1) + " FPS"}<small>${g.isGpu ? "CPU" : "1% Low"}</small></div>
-        <div class="lb-stat">${g.isGpu ? fmtBR(g.bestLat, 2) + " GB" : fmtBR(g.bestLat) + " ms"}<small>${g.isGpu ? "VRAM" : "Frametime"}</small></div>
+        <div class="lb-stat pri">${g.isGpu ? fmtBR(g.bestAvg) + "% GPU" : fmtBR(g.bestAvg) + " FPS"}</div>
+        <div class="lb-stat sec">${g.isGpu ? fmtBR(g.bestLow1) + "% CPU" : fmtBR(g.bestLow1) + " FPS"}</div>
+        <div class="lb-stat">${g.isGpu ? fmtBR(g.bestLat, 2) + " GB" : fmtBR(g.bestLat, 2) + " ms"}</div>
       </a>
     `;
   }).join("");
+
+  host.innerHTML = `
+    <div class="lb-table">
+      <div class="lb-head">
+        <span>#</span>
+        <span>Jogo</span>
+        <span>Comparativo</span>
+        <span class="r">Média</span>
+        <span class="r">1% low</span>
+        <span class="r">Frametime</span>
+      </div>
+      ${rowsHtml}
+    </div>
+  `;
 }
 
 lbFilters.addEventListener("click", (e) => {
@@ -1265,9 +1749,7 @@ renderLeaderboard();
 document.getElementById("foot-left").innerHTML = `<strong>VONRYX</strong> ${esc(ver)}${userName ? " · PC de " + esc(userName) : ""}`;
 document.getElementById("foot-right").textContent = `Gerado localmente em ${genFull}`;
 
-// Focus spotlight & scroll reveal & top progress
-["#hero-kpis", "#spec-grid", "#health-grid", "#lb-list"].forEach(bindFocus);
-
+// Scroll reveal & active nav link
 const revObs = new IntersectionObserver((entries) => {
   entries.forEach((en) => {
     if (en.isIntersecting) { en.target.classList.add("in"); revObs.unobserve(en.target); }
@@ -1275,7 +1757,6 @@ const revObs = new IntersectionObserver((entries) => {
 }, { threshold: 0.06 });
 document.querySelectorAll(".reveal").forEach((el) => revObs.observe(el));
 
-const progEl = document.getElementById("top-progress");
 const navLinks = Array.from(document.querySelectorAll(".nav-links a"));
 const secEls = ["#topo", "#setup", "#jogos", "#placar"].map((s) => document.querySelector(s)).filter(Boolean);
 let sRaf = 0;
@@ -1283,11 +1764,8 @@ addEventListener("scroll", () => {
   if (sRaf) return;
   sRaf = requestAnimationFrame(() => {
     sRaf = 0;
-    const maxS = document.documentElement.scrollHeight - innerHeight;
-    const ratio = maxS > 0 ? Math.max(0, Math.min(1, scrollY / maxS)) : 0;
-    progEl.style.transform = `scaleX(${ratio.toFixed(4)})`;
     let cur = "#topo";
-    secEls.forEach((el) => { if (el.getBoundingClientRect().top <= 140) cur = "#" + el.id; });
+    secEls.forEach((el) => { if (el.getBoundingClientRect().top <= 120) cur = "#" + el.id; });
     navLinks.forEach((a) => a.classList.toggle("on", a.getAttribute("href") === cur));
   });
 }, { passive: true });

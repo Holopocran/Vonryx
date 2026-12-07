@@ -1,22 +1,38 @@
-//! Atualização automática via `tauri-plugin-updater` (assinatura Ed25519 + GitHub Releases).
+//! Atualização inteligente e automática via `tauri-plugin-updater` (Ed25519 + GitHub Releases).
 //!
 //! Fluxo:
-//! 1. Ao abrir o app (após 6s), verifica em segundo plano se já passaram >= 6h desde a última checagem
-//!    e se não há captura ativa de jogo (evita spam no GitHub e nunca interfere em gameplay).
-//! 2. Se houver nova versão, baixa automaticamente em segundo plano (validando assinatura Ed25519).
-//! 3. Assim que o download termina — se nenhum jogo estiver sendo medido — aplica a atualização
-//!    automaticamente (NSIS silencioso `/S /UPDATE /R`) e reinicia o VONRYX sozinho.
-//!    Se houver uma partida em andamento, aguarda o encerramento da captura para aplicar sem atrapalhar.
+//! 1. Ao abrir o VONRYX (após 5s) e periodicamente a cada 15 minutos em segundo plano
+//!    (e também após o fim de partidas se >= 10 min sem checar), consulta o `latest.json`
+//!    sem exigir ação manual do usuário e sem nunca interferir durante uma captura ativa.
+//! 2. Se uma nova versão foi publicada, baixa e valida a assinatura Ed25519 silenciosamente
+//!    em segundo plano até ficar pronta (`state = "ready"`).
+//! 3. O app NUNCA reinicia de surpresa: apresenta a atualização pronta (banner, barra superior
+//!    e bandeja do sistema) para o usuário aceitar e reiniciar quando quiser.
+//! 4. Se o usuário estiver monitorando um jogo:
+//!    - Pode clicar em "Parar monitoramento e reiniciar": salva a sessão com segurança, limpa
+//!      o OSD do RTSS, oculta o overlay, encerra o PresentMon standby (sem deixar locks),
+//!      aplica o NSIS silencioso (`/S /UPDATE /R`) e reabre o VONRYX atualizado.
+//!    - Ou pode agendar "Ao fechar o jogo" (`install_on_game_exit = true`): assim que a partida
+//!      terminar e a sessão for salva, o VONRYX aplica a atualização e reinicia sozinho.
 
-use crate::{capture, logger, store};
+use crate::{capture, logger, overlay, store};
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-/// Intervalo mínimo entre checagens automáticas em segundo plano (6 horas).
-const AUTO_CHECK_COOLDOWN_SECS: i64 = 6 * 60 * 60;
+/// Atraso inicial após o boot antes da primeira verificação automática.
+const STARTUP_CHECK_DELAY_SECS: u64 = 5;
+/// Intervalo entre verificações automáticas em segundo plano (15 minutos).
+const BACKGROUND_POLL_INTERVAL_SECS: i64 = 15 * 60;
+/// Idade mínima da última checagem para verificar novamente logo após o fim de um jogo (10 minutos).
+const POST_GAME_CHECK_MIN_AGE_SECS: i64 = 10 * 60;
+/// Tick leve do observador em segundo plano (usa relógio de parede — detecta retorno de suspensão).
+const WATCHER_TICK_SECS: u64 = 60;
+/// Timeout HTTP das chamadas de checagem/download do atualizador.
+const UPDATER_HTTP_TIMEOUT_SECS: u64 = 60;
+
 const LAST_CHECK_FILE: &str = "last_update_check.txt";
 const REOPEN_MARKER_FILE: &str = "reopen_after_update";
 
@@ -42,6 +58,8 @@ pub struct UpdateStatus {
     pub pct: u8,
     pub error: Option<String>,
     pub last_checked: Option<String>,
+    /// Quando true, aplica automaticamente assim que a captura/jogo atual encerrar.
+    pub install_on_game_exit: bool,
 }
 
 impl UpdateStatus {
@@ -56,6 +74,7 @@ impl UpdateStatus {
             pct: 0,
             error: None,
             last_checked: load_last_checked_iso(),
+            install_on_game_exit: false,
         }
     }
 }
@@ -94,90 +113,214 @@ impl UpdaterManager {
 
     fn emit_status(&self, app: &AppHandle) {
         let st = self.status();
+        let ready_ver = (st.state == "ready").then(|| st.version.clone()).flatten();
+        crate::sync_tray_for_update(app, ready_ver.as_deref());
         let _ = app.emit("updater-status", st);
     }
 
-    /// Agenda verificação automática única após o boot (respeitando cooldown de 6h e nunca durante captura).
-    pub fn spawn_startup_check(&self, app: AppHandle, cap: capture::Shared) {
+    /// Inicia o observador contínuo em segundo plano:
+    /// - Verifica 5s após abrir o app (sem cooldown longo bloqueando lançamentos recentes).
+    /// - Verifica automaticamente a cada 15 minutos enquanto o app estiver aberto ou na bandeja.
+    /// - Nunca checa nem baixa durante uma captura ativa de jogo.
+    pub fn spawn_background_watcher(&self, app: AppHandle, cap: capture::Shared) {
         let mgr = self.clone();
         std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_secs(6));
-            if cap.lock().unwrap().status().active {
-                return;
+            std::thread::sleep(Duration::from_secs(STARTUP_CHECK_DELAY_SECS));
+
+            // 1. Checagem imediata no boot (se não houver jogo sendo monitorado)
+            if !cap.lock().unwrap().status().active {
+                let mgr_boot = mgr.clone();
+                let app_boot = app.clone();
+                let cap_boot = cap.clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = mgr_boot.check_and_download(&app_boot, &cap_boot, false).await;
+                });
             }
-            if !should_auto_check(chrono::Utc::now().timestamp(), load_last_checked_epoch()) {
-                return;
+
+            // 2. Loop leve em segundo plano: verifica periodicamente a cada 15 min (relógio de parede)
+            loop {
+                std::thread::sleep(Duration::from_secs(WATCHER_TICK_SECS));
+
+                if cap.lock().unwrap().status().active {
+                    continue;
+                }
+                {
+                    let g = mgr.inner.lock().unwrap();
+                    if g.busy || g.status.state == "installing" {
+                        continue;
+                    }
+                    // Se já temos uma atualização pronta aguardando aceitação, não desperdiça banda no polling automático
+                    if g.pending.is_some() && g.status.state == "ready" {
+                        continue;
+                    }
+                }
+
+                let now_epoch = chrono::Utc::now().timestamp();
+                if !should_poll_now(now_epoch, load_last_checked_epoch(), BACKGROUND_POLL_INTERVAL_SECS) {
+                    continue;
+                }
+
+                let mgr_tick = mgr.clone();
+                let app_tick = app.clone();
+                let cap_tick = cap.clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = mgr_tick.check_and_download(&app_tick, &cap_tick, false).await;
+                });
             }
-            tauri::async_runtime::spawn(async move {
-                let _ = mgr.check_and_download(&app, &cap, false).await;
-            });
         });
     }
 
-    /// Verifica se existe atualização; se houver, baixa automaticamente em segundo plano e deixa pronta para reiniciar.
+    /// Verifica se existe atualização; se houver, baixa e valida a assinatura Ed25519 em segundo plano
+    /// deixando-a pronta (`ready`) para o usuário aceitar e reiniciar.
     pub async fn check_and_download(
         &self,
         app: &AppHandle,
         cap: &capture::Shared,
         force: bool,
     ) -> UpdateStatus {
-        {
+        let existing_ready_ver = {
             let mut g = self.inner.lock().unwrap();
-            // Se já existe atualização baixada e pronta para instalar, apenas retorna o estado atual
-            if g.pending.is_some() && g.status.state == "ready" {
+            if g.status.state == "installing" || g.busy {
                 return g.status.clone();
             }
-            if g.busy {
+            if !force && g.pending.is_some() && g.status.state == "ready" {
                 return g.status.clone();
             }
             if !force && cap.lock().unwrap().status().active {
                 return g.status.clone();
             }
+            let prev_ver = g.pending.as_ref().map(|(u, _)| u.version.clone());
             g.busy = true;
-            g.status.state = "checking".to_string();
-            g.status.error = None;
+            if prev_ver.is_none() {
+                g.status.state = "checking".to_string();
+                g.status.error = None;
+            }
+            prev_ver
+        };
+        if existing_ready_ver.is_none() {
+            self.emit_status(app);
         }
-        self.emit_status(app);
 
-        let result = self.run_check_and_download(app, force).await;
+        let result = self
+            .run_check_and_download(app, force, existing_ready_ver.as_deref())
+            .await;
 
-        let should_auto_install = {
+        {
             let mut g = self.inner.lock().unwrap();
             g.busy = false;
             if let Err(err_msg) = result {
                 logger::warn("UPDATER", format!("checagem falhou (force={force}): {err_msg}"));
-                if force {
+                if g.pending.is_some() {
+                    g.status.state = "ready".to_string();
+                    g.status.error = if force { Some(err_msg) } else { None };
+                } else if force {
                     g.status.state = "error".to_string();
                     g.status.error = Some(err_msg);
                 } else {
                     // Em checagem silenciosa em segundo plano, não incomoda o usuário se estiver offline
-                    // ou se ainda não houver release publicado no GitHub.
                     g.status.state = "idle".to_string();
                     g.status.error = None;
                 }
+            }
+        }
+        self.emit_status(app);
+        self.status()
+    }
+
+    /// Ativa ou cancela o agendamento "atualizar ao fechar o jogo".
+    /// Se o jogo acabou de encerrar no momento do clique, já dispara a instalação limpa.
+    pub fn set_install_on_game_exit(
+        &self,
+        app: &AppHandle,
+        cap: &capture::Shared,
+        ov: &overlay::OverlayManager,
+        enabled: bool,
+    ) -> UpdateStatus {
+        let install_now = {
+            let mut g = self.inner.lock().unwrap();
+            if g.pending.is_none() || g.status.state != "ready" {
+                g.status.install_on_game_exit = false;
                 false
-            } else if g.pending.is_some() && !cap.lock().unwrap().status().active {
-                g.status.state = "installing".to_string();
-                true
             } else {
-                false
+                g.status.install_on_game_exit = enabled;
+                g.status.error = None;
+                if enabled && !cap.lock().unwrap().status().active {
+                    g.status.state = "installing".to_string();
+                    true
+                } else {
+                    false
+                }
             }
         };
         self.emit_status(app);
-        let st = self.status();
-        if should_auto_install {
-            self.spawn_auto_install(app.clone(), cap.clone());
+        if install_now {
+            self.spawn_deferred_install(app.clone(), cap.clone(), ov.clone(), 400);
         }
-        st
+        self.status()
     }
 
-    /// Dispara a instalação silenciosa automática após um breve atraso (1,5s) para a UI exibir o aviso.
-    /// Se uma captura de jogo começar nesse intervalo, adia para o final da sessão.
-    fn spawn_auto_install(&self, app: AppHandle, cap: capture::Shared) {
+    /// Chamado quando uma captura/jogo termina:
+    /// 1. Se o usuário agendou "Ao fechar o jogo", aplica a atualização e reinicia automaticamente.
+    /// 2. Caso contrário, se já faz >= 10 min desde a última verificação e não há update pronto,
+    ///    verifica em segundo plano 8s depois para entregar qualquer release publicado durante a partida.
+    pub fn on_capture_ended(
+        &self,
+        app: &AppHandle,
+        cap: &capture::Shared,
+        ov: &overlay::OverlayManager,
+    ) {
+        if cap.lock().unwrap().status().active {
+            return;
+        }
+        let (should_install, should_check) = {
+            let mut g = self.inner.lock().unwrap();
+            if g.pending.is_some() && g.status.state == "ready" && g.status.install_on_game_exit {
+                g.status.state = "installing".to_string();
+                g.status.error = None;
+                (true, false)
+            } else if g.pending.is_none() && !g.busy && g.status.state != "installing" {
+                let due = should_poll_now(
+                    chrono::Utc::now().timestamp(),
+                    load_last_checked_epoch(),
+                    POST_GAME_CHECK_MIN_AGE_SECS,
+                );
+                (false, due)
+            } else {
+                (false, false)
+            }
+        };
+
+        if should_install {
+            self.emit_status(app);
+            self.spawn_deferred_install(app.clone(), cap.clone(), ov.clone(), 1200);
+        } else if should_check {
+            let mgr = self.clone();
+            let app_c = app.clone();
+            let cap_c = cap.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(8));
+                if cap_c.lock().unwrap().status().active {
+                    return;
+                }
+                tauri::async_runtime::spawn(async move {
+                    let _ = mgr.check_and_download(&app_c, &cap_c, false).await;
+                });
+            });
+        }
+    }
+
+    fn spawn_deferred_install(
+        &self,
+        app: AppHandle,
+        cap: capture::Shared,
+        ov: overlay::OverlayManager,
+        delay_ms: u64,
+    ) {
         let mgr = self.clone();
         std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(1500));
+            std::thread::sleep(Duration::from_millis(delay_ms));
             if cap.lock().unwrap().status().active {
+                // Outro jogo abriu no intervalo: volta para "ready" mantendo o agendamento intacto
                 let mut g = mgr.inner.lock().unwrap();
                 if g.pending.is_some() {
                     g.status.state = "ready".to_string();
@@ -186,33 +329,26 @@ impl UpdaterManager {
                 mgr.emit_status(&app);
                 return;
             }
-            let _ = mgr.install_and_restart(&app, &cap);
+            if let Err(e) = mgr.install_and_restart(&app, &cap, &ov) {
+                logger::warn("UPDATER", format!("falha na instalacao agendada: {e}"));
+            }
         });
     }
 
-    /// Se houver atualização adiada durante uma captura de jogo, aplica automaticamente assim que a captura encerrar.
-    pub fn try_install_deferred(&self, app: &AppHandle, cap: &capture::Shared) {
-        if cap.lock().unwrap().status().active {
-            return;
-        }
-        let should_install = {
-            let mut g = self.inner.lock().unwrap();
-            if g.pending.is_some() && g.status.state == "ready" {
-                g.status.state = "installing".to_string();
-                true
-            } else {
-                false
-            }
-        };
-        if should_install {
-            self.emit_status(app);
-            self.spawn_auto_install(app.clone(), cap.clone());
-        }
-    }
-
-    async fn run_check_and_download(&self, app: &AppHandle, force: bool) -> Result<(), String> {
-        let updater = app
-            .updater()
+    async fn run_check_and_download(
+        &self,
+        app: &AppHandle,
+        force: bool,
+        existing_ready_ver: Option<&str>,
+    ) -> Result<(), String> {
+        let builder = app
+            .updater_builder()
+            .timeout(Duration::from_secs(UPDATER_HTTP_TIMEOUT_SECS));
+        let builder = builder
+            .header("Cache-Control", "no-cache")
+            .unwrap_or_else(|_| app.updater_builder().timeout(Duration::from_secs(UPDATER_HTTP_TIMEOUT_SECS)));
+        let updater = builder
+            .build()
             .map_err(|e| format!("Falha ao inicializar atualizador: {e}"))?;
 
         let now_epoch = chrono::Utc::now().timestamp();
@@ -226,7 +362,7 @@ impl UpdaterManager {
                 let raw = e.to_string();
                 let low = raw.to_lowercase();
                 if low.contains("404") || low.contains("not found") || low.contains("valid release json") {
-                    if force {
+                    if force && existing_ready_ver.is_none() {
                         let mut g = self.inner.lock().unwrap();
                         g.status.state = "up_to_date".to_string();
                         g.status.last_checked = Some(now_iso);
@@ -241,16 +377,28 @@ impl UpdaterManager {
 
         let Some(update) = maybe_update else {
             let mut g = self.inner.lock().unwrap();
-            g.status.state = "up_to_date".to_string();
-            g.status.version = None;
-            g.status.notes = None;
+            if g.pending.is_none() {
+                g.status.state = "up_to_date".to_string();
+                g.status.version = None;
+                g.status.notes = None;
+            }
             g.status.last_checked = Some(now_iso);
             g.status.error = None;
             return Ok(());
         };
 
+        // Se já baixamos exatamente esta versão antes, apenas atualiza timestamp e mantém "ready"
+        if existing_ready_ver == Some(update.version.as_str()) {
+            let mut g = self.inner.lock().unwrap();
+            g.status.state = "ready".to_string();
+            g.status.last_checked = Some(now_iso);
+            g.status.error = None;
+            return Ok(());
+        }
+
         let next_ver = update.version.clone();
         let next_notes = update.body.clone();
+        logger::info("UPDATER", format!("nova versao detectada: {next_ver}; baixando em segundo plano"));
         {
             let mut g = self.inner.lock().unwrap();
             g.status.state = "downloading".to_string();
@@ -278,7 +426,8 @@ impl UpdaterManager {
                         .filter(|&t| t > 0)
                         .map(|t| ((acc.0 as f64 / t as f64) * 100.0).round().clamp(0.0, 100.0) as u8)
                         .unwrap_or(0);
-                    let should_emit = acc.1.elapsed() >= Duration::from_millis(160) || pct >= acc.2.saturating_add(3);
+                    let should_emit =
+                        acc.1.elapsed() >= Duration::from_millis(160) || pct >= acc.2.saturating_add(3);
                     if should_emit {
                         acc.1 = Instant::now();
                         acc.2 = pct;
@@ -298,6 +447,10 @@ impl UpdaterManager {
             .await
             .map_err(|e| format!("Falha ao baixar atualização v{next_ver}: {e}"))?;
 
+        logger::info(
+            "UPDATER",
+            format!("atualizacao {next_ver} baixada e verificada ({} bytes); pronta para aceitacao", bytes.len()),
+        );
         {
             let mut g = self.inner.lock().unwrap();
             let sz = bytes.len() as u64;
@@ -314,52 +467,89 @@ impl UpdaterManager {
         Ok(())
     }
 
-    /// Instala a atualização já baixada (NSIS passivo) e reinicia o VONRYX.
-    pub fn install_and_restart(&self, app: &AppHandle, cap: &capture::Shared) -> Result<(), String> {
-        let pending = {
+    /// Para qualquer monitoramento ativo com segurança (salvando a sessão), limpa RTSS/overlay,
+    /// encerra o PresentMon standby e aplica a atualização já baixada reiniciando o VONRYX.
+    pub fn install_and_restart(
+        &self,
+        app: &AppHandle,
+        cap: &capture::Shared,
+        ov: &overlay::OverlayManager,
+    ) -> Result<(), String> {
+        let (update, bytes) = {
             let mut g = self.inner.lock().unwrap();
+            if g.pending.is_none() && g.status.state == "installing" {
+                return Ok(());
+            }
             let Some(p) = g.pending.take() else {
                 return Err("Nenhuma atualização baixada pronta para instalar".to_string());
             };
             g.status.state = "installing".to_string();
+            g.status.error = None;
+            g.status.install_on_game_exit = false;
             p
         };
         self.emit_status(app);
 
-        // Encerra qualquer captura PresentMon limpa antes do instalador substituir os binários
-        capture::shutdown(cap);
-
-        // Se a janela principal estava aberta, garante que o app reabra visível após o instalador reiniciar
-        let main_visible = app
-            .get_webview_window("main")
-            .and_then(|w| w.is_visible().ok())
-            .unwrap_or(true);
-        if main_visible {
-            let _ = std::fs::write(store::root().join(REOPEN_MARKER_FILE), b"1");
+        // 1. Encerra captura em andamento (salvando a sessão), desliga PresentMon standby e pausa o monitor
+        let (session_res, cap_st) = capture::stop_and_shutdown(cap);
+        if let Some(res) = session_res {
+            match res {
+                Ok(s) => {
+                    logger::info(
+                        "UPDATER",
+                        format!(
+                            "sessao salva antes da atualizacao: {} avg={:.1}fps dur={:.0}s",
+                            s.game_name, s.metrics.avg_fps, s.metrics.duration_s
+                        ),
+                    );
+                    let _ = app.emit("session-saved", s);
+                }
+                Err(e) => {
+                    logger::warn("UPDATER", format!("captura encerrada sem salvar sessao: {e}"));
+                }
+            }
         }
-        logger::info("UPDATER", format!("iniciando instalacao da versao {} (main_visible={main_visible})", pending.0.version));
+        let _ = app.emit("capture-status", cap_st);
 
-        let (update, bytes) = pending;
-        if let Err(e) = update.install(bytes) {
+        // 2. Limpa OSD do RTSS e oculta o overlay para não disputar handles/WebView2
+        ov.shutdown_for_update(app);
+
+        // 3. Pequena pausa para a UI pintar "Instalando atualização..." e arquivos fecharem
+        std::thread::sleep(Duration::from_millis(250));
+
+        // 4. Sempre marca reabertura visível porque o usuário aceitou instalar e reiniciar
+        let _ = std::fs::write(store::root().join(REOPEN_MARKER_FILE), b"1");
+        logger::info(
+            "UPDATER",
+            format!("aplicando atualizacao {} e reiniciando o VONRYX", update.version),
+        );
+
+        // 5. Passa referência `&bytes` para que, em caso de erro (ex.: UAC cancelado), a atualização
+        //    continue pronta em memória e o usuário possa tentar novamente sem baixar de novo.
+        if let Err(e) = update.install(&bytes) {
             let _ = std::fs::remove_file(store::root().join(REOPEN_MARKER_FILE));
+            capture::resume_monitor(cap);
             let msg = format!("Falha ao instalar atualização: {e}");
-            let mut g = self.inner.lock().unwrap();
-            g.status.state = "error".to_string();
-            g.status.error = Some(msg.clone());
-            drop(g);
+            logger::error("UPDATER", msg.clone());
+            {
+                let mut g = self.inner.lock().unwrap();
+                g.pending = Some((update, bytes));
+                g.status.state = "ready".to_string();
+                g.status.error = Some(msg.clone());
+            }
             self.emit_status(app);
             return Err(msg);
         }
 
-        // No Windows NSIS (installMode: passive), o instalador costuma encerrar/reabrir o app;
-        // se ainda chegarmos aqui, reinicia explicitamente.
+        // No Windows NSIS, `update.install` já chama `std::process::exit(0)` após iniciar o instalador.
+        // Em outras plataformas, reinicia explicitamente.
         app.restart();
     }
 }
 
-fn should_auto_check(now_epoch: i64, last_epoch: Option<i64>) -> bool {
+fn should_poll_now(now_epoch: i64, last_epoch: Option<i64>, interval_secs: i64) -> bool {
     match last_epoch {
-        Some(prev) => now_epoch.saturating_sub(prev) >= AUTO_CHECK_COOLDOWN_SECS,
+        Some(prev) => now_epoch.saturating_sub(prev) >= interval_secs,
         None => true,
     }
 }
@@ -395,10 +585,46 @@ mod tests {
     use super::*;
 
     #[test]
-    fn auto_check_respects_six_hour_cooldown() {
-        assert!(should_auto_check(100_000, None));
-        assert!(!should_auto_check(100_000, Some(100_000 - 3600)));
-        assert!(!should_auto_check(100_000, Some(100_000 - AUTO_CHECK_COOLDOWN_SECS + 1)));
-        assert!(should_auto_check(100_000, Some(100_000 - AUTO_CHECK_COOLDOWN_SECS)));
+    fn background_poll_respects_fifteen_minute_interval() {
+        assert!(should_poll_now(100_000, None, BACKGROUND_POLL_INTERVAL_SECS));
+        assert!(!should_poll_now(
+            100_000,
+            Some(100_000 - 300),
+            BACKGROUND_POLL_INTERVAL_SECS
+        ));
+        assert!(!should_poll_now(
+            100_000,
+            Some(100_000 - BACKGROUND_POLL_INTERVAL_SECS + 1),
+            BACKGROUND_POLL_INTERVAL_SECS
+        ));
+        assert!(should_poll_now(
+            100_000,
+            Some(100_000 - BACKGROUND_POLL_INTERVAL_SECS),
+            BACKGROUND_POLL_INTERVAL_SECS
+        ));
+    }
+
+    #[test]
+    fn post_game_check_respects_ten_minute_threshold() {
+        assert!(should_poll_now(100_000, None, POST_GAME_CHECK_MIN_AGE_SECS));
+        assert!(!should_poll_now(
+            100_000,
+            Some(100_000 - POST_GAME_CHECK_MIN_AGE_SECS + 1),
+            POST_GAME_CHECK_MIN_AGE_SECS
+        ));
+        assert!(should_poll_now(
+            100_000,
+            Some(100_000 - POST_GAME_CHECK_MIN_AGE_SECS),
+            POST_GAME_CHECK_MIN_AGE_SECS
+        ));
+    }
+
+    #[test]
+    fn initial_status_starts_idle_without_deferred_install() {
+        let mgr = UpdaterManager::new();
+        let st = mgr.status();
+        assert_eq!(st.state, "idle");
+        assert!(!st.install_on_game_exit);
+        assert_eq!(st.current_version, env!("CARGO_PKG_VERSION"));
     }
 }

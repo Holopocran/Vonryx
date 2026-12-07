@@ -522,6 +522,20 @@ impl OverlayManager {
         self.sync_window(app, game_pid);
     }
 
+    /// Esconde o overlay e limpa o slot RTSS imediatamente antes de aplicar uma atualização.
+    pub fn shutdown_for_update(&self, app: &AppHandle) {
+        shared_mem::clear_rtss_osd();
+        let _wg = self.win_lock.lock().unwrap();
+        {
+            let mut g = self.inner.lock().unwrap();
+            g.overlay_active = false;
+            g.visible = false;
+        }
+        if let Some(win) = app.get_webview_window("overlay") {
+            hide_window(&win);
+        }
+    }
+
     pub fn apply_config(&self, app: &AppHandle, game_pid: Option<u32>) {
         let cfg = store::load_config().overlay;
         if !cfg.enabled || !cfg.rtss_bridge {

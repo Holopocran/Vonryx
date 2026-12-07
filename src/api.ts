@@ -280,6 +280,7 @@ export type UpdateStatus = {
   pct: number;
   error: string | null;
   last_checked: string | null;
+  install_on_game_exit: boolean;
 };
 
 export const api = {
@@ -335,6 +336,7 @@ export const api = {
   getUpdateStatus: () => invoke<UpdateStatus>("get_update_status"),
   checkForUpdates: (force = false) => invoke<UpdateStatus>("check_for_updates", { force }),
   installPendingUpdate: () => invoke<void>("install_pending_update"),
+  setUpdateOnGameExit: (enabled: boolean) => invoke<UpdateStatus>("set_update_on_game_exit", { enabled }),
   saveShareCard: (filename: string, pngBytes: number[]) =>
     invoke<string>("save_share_card", { filename, pngBytes }),
 };
@@ -346,4 +348,16 @@ export const fmt = (n: number, d = 0) =>
 export function formatVersionBuild(ver?: string | null): string {
   const clean = (ver || "0.3.2").replace(/^v/i, "").replace(/[-+].*$/, "").trim();
   return `v${clean}`;
+}
+
+/** Rótulo claro para uma atualização disponível: destaca o build quando a versão base coincide (ex.: `v0.3.2 · build 19`). */
+export function formatUpdateLabel(current?: string | null, next?: string | null): string {
+  const cleanNext = (next || "0.3.2").replace(/^v/i, "").trim();
+  const cleanCur = (current || "0.3.2").replace(/^v/i, "").trim();
+  const [nextBase, nextPre] = cleanNext.split(/[-+]/);
+  const [curBase] = cleanCur.split(/[-+]/);
+  if (nextPre && nextBase === curBase && /^\d+$/.test(nextPre)) {
+    return `v${nextBase} · build ${Number(nextPre)}`;
+  }
+  return `v${nextBase}`;
 }

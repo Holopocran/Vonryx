@@ -2,7 +2,7 @@ import { CSSProperties, ReactNode, RefObject, useCallback, useEffect, useMemo, u
 import { createPortal, flushSync } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { api, fmt, formatVersionBuild, CaptureStatus, Check, Config, Diagnosis, Game, GameMetadataInput, GameOptimizationPlan, LibraryIntegrationsConfig, MetadataCandidate, MetadataSourcesConfig, Metrics, normalizeTheme, OptimizedGameProfile, OverlayConfig, OverlayPosition, OverlayStyle, Session, ThemeId, TweakBackup, UpdateStatus } from "./api";
+import { api, fmt, formatUpdateLabel, formatVersionBuild, CaptureStatus, Check, Config, Diagnosis, Game, GameMetadataInput, GameOptimizationPlan, LibraryIntegrationsConfig, MetadataCandidate, MetadataSourcesConfig, Metrics, normalizeTheme, OptimizedGameProfile, OverlayConfig, OverlayPosition, OverlayStyle, Session, ThemeId, TweakBackup, UpdateStatus } from "./api";
 import { MonolithLoader, MonolithMark, SplashScreen, ThemeContext } from "./MonolithMark";
 import { exportFpsShareCard } from "./shareCard";
 import "./App.css";
@@ -220,6 +220,26 @@ function formatSavedSession(s: Session): string {
     return `Sessão salva (anti-cheat): ${s.game_name} — ${parts.join(" · ")}`;
   }
   return `Sessão salva: ${s.game_name} — ${fmt(m.avg_fps, 1)} FPS médio · 1% low ${fmt(m.low1_fps, 1)}`;
+}
+
+/** Extrai até `max` destaques limpos das notas da release (removendo markdown de títulos/negrito/código). */
+function extractReleaseHighlights(notes?: string | null, max = 3): string[] {
+  if (!notes) return [];
+  const items: string[] = [];
+  for (const rawLine of notes.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const stripped = line
+      .replace(/^[-*•]\s+/, "")
+      .replace(/\*\*(.*?)\*\*/g, "$1")
+      .replace(/`([^`]+)`/g, "$1")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .trim();
+    if (stripped.length < 6) continue;
+    items.push(stripped.length > 140 ? `${stripped.slice(0, 137)}…` : stripped);
+    if (items.length >= max) break;
+  }
+  return items;
 }
 
 type DocWithVT = Document & {
@@ -456,6 +476,7 @@ export default function App() {
   const [splash, setSplash] = useState<"in" | "out" | "gone">("in");
   const [upd, setUpd] = useState<UpdateStatus | null>(null);
   const [updDismissed, setUpdDismissed] = useState(false);
+  const [installingUpd, setInstallingUpd] = useState(false);
   const [stoppingCap, setStoppingCap] = useState(false);
 
   const mainRef = useRef<HTMLElement>(null);
@@ -690,6 +711,7 @@ export default function App() {
         refreshOptimizedGames();
       }),
       listen<UpdateStatus>("updater-status", (e) => {
+        setInstallingUpd(e.payload.state === "installing");
         setUpd((prev) => {
           if (e.payload.state === "ready" && prev?.state !== "ready") {
             setUpdDismissed(false);
@@ -729,11 +751,9 @@ export default function App() {
       setUpd(st);
       if (st.state === "up_to_date") {
         notify(`VONRYX ${formatVersionBuild(st.current_version)} já está na versão mais recente`);
-      } else if (st.state === "installing" && st.version) {
-        notify(`Atualização v${st.version} baixada — aplicando automaticamente…`);
       } else if (st.state === "ready" && st.version) {
         setUpdDismissed(false);
-        notify(`Atualização v${st.version} baixada — será aplicada automaticamente ao fechar o jogo`);
+        notify(`Atualização ${formatUpdateLabel(st.current_version, st.version)} pronta para instalar`);
       } else if (st.state === "error" && st.error) {
         notify(st.error, true);
       }
@@ -743,12 +763,30 @@ export default function App() {
   };
 
   const installUpdate = async () => {
-    if (cap?.active) {
-      notify("Pare a captura em andamento antes de reiniciar para atualizar", true);
-      return;
-    }
+    if (installingUpd || upd?.state === "installing") return;
+    setInstallingUpd(true);
     try {
       await api.installPendingUpdate();
+    } catch (e) {
+      setInstallingUpd(false);
+      notify(String(e), true);
+      api.getUpdateStatus().then(setUpd).catch(() => {});
+      api.captureStatus().then(setCap).catch(() => {});
+    }
+  };
+
+  const toggleUpdateOnGameExit = async (enabled: boolean) => {
+    try {
+      const st = await api.setUpdateOnGameExit(enabled);
+      setUpd(st);
+      if (st.state === "installing") {
+        setInstallingUpd(true);
+        notify("Aplicando atualização e reiniciando…");
+      } else if (enabled) {
+        notify(`Atualização agendada para quando ${cap?.game_name || "o jogo"} fechar`);
+      } else {
+        notify("Agendamento ao fechar o jogo cancelado");
+      }
     } catch (e) {
       notify(String(e), true);
     }
@@ -788,6 +826,11 @@ export default function App() {
         busy={diagBusy}
         upd={upd}
         onUpdateClick={() => {
+          if (upd?.state === "ready" && updDismissed) {
+            setUpdDismissed(false);
+            mainRef.current?.scrollTo({ top: 0, behavior: animations ? "smooth" : "auto" });
+            return;
+          }
           if (upd?.state === "ready") setUpdDismissed(false);
           navigate("config", null);
         }}
@@ -821,29 +864,58 @@ export default function App() {
           </div>
         </aside>
         <main ref={mainRef}>
-          {upd?.state === "installing" && (
-            <div className="upd-banner">
+          {(upd?.state === "installing" || installingUpd) && (
+            <div className="upd-banner installing">
               <div className="upd-banner-info">
-                <span className="upd-dot" />
+                <span className="upd-ic">
+                  <span className="spin" style={{ display: "inline-flex" }}>{Ui.refresh}</span>
+                </span>
                 <div>
-                  <b>Aplicando atualização {formatVersionBuild(upd.version)} automaticamente…</b>
-                  <small>O VONRYX vai instalar em segundo plano e reiniciar em instantes</small>
+                  <b>
+                    {cap?.active
+                      ? `Parando monitoramento e aplicando ${formatUpdateLabel(upd?.current_version, upd?.version)}…`
+                      : `Aplicando atualização ${formatUpdateLabel(upd?.current_version, upd?.version)}…`}
+                  </b>
+                  <small>Sua sessão é salva com segurança e o VONRYX reinicia em instantes</small>
                 </div>
               </div>
             </div>
           )}
-          {upd?.state === "ready" && !updDismissed && (
+          {upd?.state === "ready" && !installingUpd && !updDismissed && (
             <div className="upd-banner">
               <div className="upd-banner-info">
-                <span className="upd-dot" />
+                <span className="upd-ic">{Ui.download}</span>
                 <div>
-                  <b>Atualização {formatVersionBuild(upd.version)} baixada — aguardando fim da captura</b>
-                  <small>Será aplicada automaticamente ao fechar o jogo, ou reinicie agora</small>
+                  <b>
+                    {cap?.active && upd.install_on_game_exit
+                      ? `Atualização ${formatUpdateLabel(upd.current_version, upd.version)} agendada para o fim de ${cap.game_name}`
+                      : `Atualização ${formatUpdateLabel(upd.current_version, upd.version)} pronta para instalar`}
+                  </b>
+                  <small>
+                    {cap?.active && upd.install_on_game_exit
+                      ? "Será aplicada automaticamente ao fechar o jogo · ou pare o monitoramento agora"
+                      : cap?.active
+                        ? `Monitorando ${cap.game_name} agora · sua sessão será salva antes de reiniciar`
+                        : extractReleaseHighlights(upd.notes, 1)[0] ||
+                          "Baixada e verificada em segundo plano · reinicia em poucos segundos"}
+                  </small>
                 </div>
               </div>
-              <div className="row" style={{ gap: 8 }}>
-                <button className="btn ghost sm" onClick={() => setUpdDismissed(true)}>Depois</button>
-                <button className="btn primary sm" onClick={installUpdate}>Reiniciar agora</button>
+              <div className="upd-actions">
+                {cap?.active && (
+                  <button
+                    className="btn ghost sm"
+                    onClick={() => toggleUpdateOnGameExit(!upd.install_on_game_exit)}
+                  >
+                    {upd.install_on_game_exit ? "Cancelar agendamento" : "Ao fechar o jogo"}
+                  </button>
+                )}
+                <button className="btn ghost sm" onClick={() => setUpdDismissed(true)}>
+                  Depois
+                </button>
+                <button className="btn primary sm" onClick={installUpdate}>
+                  {cap?.active ? "Parar monitoramento e reiniciar" : "Aceitar e reiniciar"}
+                </button>
               </div>
             </div>
           )}
@@ -923,8 +995,11 @@ export default function App() {
                 setGames={setGames}
                 notify={notify}
                 upd={upd}
+                cap={cap}
+                installingUpd={installingUpd}
                 onCheckUpdates={() => checkUpdates(true)}
                 onInstallUpdate={installUpdate}
+                onToggleUpdateOnGameExit={toggleUpdateOnGameExit}
               />
             )}
           </div>
@@ -965,27 +1040,35 @@ function Titlebar({
       <div className="tb-brand" data-tauri-drag-region>
         <MonolithMark size={20} mode={markMode} className="tb-mark" />
         <span className="tb-name" data-tauri-drag-region>VON<b>RYX</b></span>
-        <span className="tb-ver" data-tauri-drag-region title="Atualização automática silenciosa ativa">{formatVersionBuild(upd?.current_version ?? "0.3.1")}</span>
+        <span className="tb-ver" data-tauri-drag-region title="Atualizações automáticas em segundo plano ativas">{formatVersionBuild(upd?.current_version ?? "0.3.2")}</span>
       </div>
 
       <div className="tb-drag" data-tauri-drag-region />
 
       {upd?.state === "downloading" && (
-        <button className="tb-pill upd" onClick={onUpdateClick} title="Baixando atualização em segundo plano">
+        <button className="tb-pill upd" onClick={onUpdateClick} title="Recebendo atualização em segundo plano">
           <i />
-          <span>Baixando {formatVersionBuild(upd.version)} · {upd.pct}%</span>
+          <span>Baixando · {upd.pct}%</span>
         </button>
       )}
       {upd?.state === "installing" && (
-        <button className="tb-pill upd ready" onClick={onUpdateClick} title="Aplicando atualização automaticamente">
+        <button className="tb-pill upd ready" onClick={onUpdateClick} title="Aplicando atualização e reiniciando">
           <i />
-          <span>Atualizando para {formatVersionBuild(upd.version)}…</span>
+          <span>Atualizando…</span>
         </button>
       )}
       {upd?.state === "ready" && (
-        <button className="tb-pill upd ready" onClick={onUpdateClick} title="Será aplicada ao encerrar o jogo">
+        <button
+          className="tb-pill upd ready"
+          onClick={onUpdateClick}
+          title={
+            upd.install_on_game_exit && cap?.active
+              ? `Atualização ${formatUpdateLabel(upd.current_version, upd.version)} agendada para ao fechar ${cap.game_name}`
+              : `Atualização ${formatUpdateLabel(upd.current_version, upd.version)} pronta para aceitar e reiniciar`
+          }
+        >
           <i />
-          <span>{formatVersionBuild(upd.version)} pronta</span>
+          <span>{upd.install_on_game_exit && cap?.active ? "Atualiza ao sair" : "Atualização pronta"}</span>
         </button>
       )}
 
@@ -1513,6 +1596,7 @@ function gameMetaLine(g: Game): string {
 type LibStatusTab = "installed" | "all" | "uninstalled" | "optimized" | "favorites";
 type LibSort = "name_asc" | "name_desc" | "last_session" | "fps_desc" | "playtime_desc" | "year_desc" | "year_asc" | "launcher";
 type LibGroup = "none" | "launcher" | "install" | "genre" | "letter" | "optimized";
+type CardSize = "sm" | "md" | "lg";
 
 type FilterPreset = {
   id: string;
@@ -1581,6 +1665,10 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
   const [presetDraft, setPresetDraft] = useState("");
   const [visibleLimit, setVisibleLimit] = useState(60);
   const [view, setView] = useState<"grid" | "list">(() => (localStorage.getItem("vonryx-games-view") === "list" ? "list" : "grid"));
+  const [cardSize, setCardSize] = useState<CardSize>(() => {
+    const saved = localStorage.getItem("vonryx-card-size");
+    return saved === "sm" || saved === "lg" ? saved : "md";
+  });
   const [morphed, setMorphed] = useState(false);
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
@@ -1595,6 +1683,7 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
   useEffect(() => { sessionStorage.setItem("vonryx-lib-genres", JSON.stringify(selGenres)); }, [selGenres]);
   useEffect(() => { localStorage.setItem("vonryx-lib-sort", sort); }, [sort]);
   useEffect(() => { localStorage.setItem("vonryx-lib-group", group); }, [group]);
+  useEffect(() => { localStorage.setItem("vonryx-card-size", cardSize); }, [cardSize]);
 
   const byGame = useMemo(() => {
     const map: Record<string, Session[]> = {};
@@ -1904,7 +1993,7 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
 
   const renderItems = (items: Game[]) =>
     view === "grid" ? (
-      <div className="games">
+      <div className={`games size-${cardSize}`}>
         {items.map((g, idx) => {
           const inst = isGameInstalled(g);
           const live = cap?.active && cap.game_name === g.name;
@@ -1912,13 +2001,7 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
           const fav = favIds.has(g.id);
           const meta = gameMetaLine(g);
           const gSess = byGame[g.id] || [];
-          const last = gSess[0]?.metrics;
           const pt = fmtPlaytime(g.playtime_mins);
-          const pillText = last
-            ? isGpuOnly(last)
-              ? `${fmt(last.gpu_busy_pct!, 0)}% GPU`
-              : `${fmt(gameplayStats(last).avg, 0)} FPS`
-            : null;
           return (
             <div
               key={g.id}
@@ -1937,11 +2020,7 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
                 ) : !inst ? (
                   <span className="cover-uninst">Não instalado</span>
                 ) : null}
-                {pillText ? (
-                  <span className="cover-fps">{pillText}</span>
-                ) : (
-                  g.release_year && <span className="cover-year">{g.release_year}</span>
-                )}
+                {g.release_year && <span className="cover-year">{g.release_year}</span>}
                 <button
                   type="button"
                   className={`cover-fav ${fav ? "on" : ""}`}
@@ -2183,6 +2262,31 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
               <option value="letter">Agrupar: Letra (A–Z)</option>
               <option value="optimized">Agrupar: Otimização</option>
             </select>
+
+            {view === "grid" && (
+              <div className={`size-seg size-${cardSize}`} role="group" aria-label="Tamanho dos cards">
+                <span className="size-seg-slider" />
+                {(
+                  [
+                    ["sm", "P", "Cards pequenos"],
+                    ["md", "M", "Cards médios"],
+                    ["lg", "G", "Cards grandes"],
+                  ] as const
+                ).map(([sz, shortLbl, tip]) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    className={cardSize === sz ? "on" : ""}
+                    title={tip}
+                    aria-label={tip}
+                    aria-pressed={cardSize === sz}
+                    onClick={() => setCardSize(sz)}
+                  >
+                    {shortLbl}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div className={`seg ${view === "list" ? "is-list" : ""}`} role="group" aria-label="Modo de exibição">
               <span className="seg-slider" />
@@ -3760,8 +3864,11 @@ function Ajustes({
   setGames,
   notify,
   upd,
+  cap,
+  installingUpd,
   onCheckUpdates,
   onInstallUpdate,
+  onToggleUpdateOnGameExit,
 }: {
   cfg: Config;
   setCfg: (c: Config) => void;
@@ -3770,8 +3877,11 @@ function Ajustes({
   setGames: (g: Game[]) => void;
   notify: (m: string, e?: boolean) => void;
   upd: UpdateStatus | null;
+  cap: CaptureStatus | null;
+  installingUpd: boolean;
   onCheckUpdates: () => Promise<void>;
   onInstallUpdate: () => Promise<void>;
+  onToggleUpdateOnGameExit: (enabled: boolean) => Promise<void>;
 }) {
   const [autostart, setAutostart] = useState(false);
   const [autoBusy, setAutoBusy] = useState(false);
@@ -4344,22 +4454,31 @@ function Ajustes({
         <div className="upd-status-row">
           <div className="grow">
             <b>
-              {upd?.state === "checking" && "Verificando atualizações…"}
-              {upd?.state === "downloading" && `Baixando ${formatVersionBuild(upd.version)} em segundo plano (${upd.pct}%)…`}
-              {upd?.state === "ready" && `Nova atualização ${formatVersionBuild(upd.version)} pronta (aguardando fim do jogo)`}
-              {upd?.state === "installing" && `Aplicando ${formatVersionBuild(upd.version)} automaticamente e reiniciando…`}
+              {upd?.state === "checking" && "Verificando novas versões…"}
+              {upd?.state === "downloading" &&
+                `Recebendo ${formatUpdateLabel(upd.current_version, upd.version)} em segundo plano (${upd.pct}%)`}
+              {upd?.state === "ready" &&
+                (cap?.active && upd.install_on_game_exit
+                  ? `${formatUpdateLabel(upd.current_version, upd.version)} agendada para ao fechar ${cap.game_name}`
+                  : `${formatUpdateLabel(upd.current_version, upd.version)} pronta para instalar`)}
+              {(upd?.state === "installing" || installingUpd) &&
+                `Aplicando ${formatUpdateLabel(upd?.current_version, upd?.version)} e reiniciando…`}
               {upd?.state === "up_to_date" && "Você está usando a versão mais recente"}
               {upd?.state === "error" && "Não foi possível verificar agora"}
-              {(!upd || upd.state === "idle") && "Atualização automática ativa"}
+              {(!upd || upd.state === "idle") && "Atualizações automáticas ativas"}
             </b>
             <small>
-              {upd?.state === "error" && upd.error
+              {upd?.error && (upd.state === "error" || upd.state === "ready")
                 ? upd.error
-                : upd?.state === "installing"
-                  ? "O VONRYX vai aplicar a atualização silenciosamente e reabrir em seguida"
+                : upd?.state === "installing" || installingUpd
+                  ? "Encerrando monitoramento com segurança, salvando sessão e reiniciando o VONRYX"
                   : upd?.state === "ready"
-                    ? "Será aplicada automaticamente assim que você fechar o jogo"
-                    : "Mantém o VONRYX atualizado em segundo plano, nunca durante partidas"}
+                    ? cap?.active && upd.install_on_game_exit
+                      ? "Será instalada automaticamente quando o jogo fechar — ou clique ao lado para parar agora"
+                      : cap?.active
+                        ? `Monitorando ${cap.game_name} · parar agora salva sua sessão antes de reiniciar`
+                        : "Já baixada e verificada em segundo plano. Basta aceitar para instalar e reiniciar."
+                    : "Novas versões chegam e são baixadas sozinhas em segundo plano, nunca durante partidas. Quando prontas, você só aceita e reinicia."}
             </small>
             {upd?.last_checked && (
               <small style={{ display: "block", marginTop: 4, opacity: 0.72 }}>
@@ -4368,26 +4487,56 @@ function Ajustes({
             )}
           </div>
 
-          <div className="row" style={{ gap: 8 }}>
+          <div className="upd-actions">
             {upd?.state === "ready" ? (
-              <button className="btn primary" onClick={onInstallUpdate}>
-                Reiniciar e atualizar
-              </button>
+              <>
+                {cap?.active && (
+                  <button
+                    className="btn ghost sm"
+                    disabled={installingUpd}
+                    onClick={() => onToggleUpdateOnGameExit(!upd.install_on_game_exit)}
+                  >
+                    {upd.install_on_game_exit ? "Cancelar agendamento" : "Ao fechar o jogo"}
+                  </button>
+                )}
+                <button className="btn primary" disabled={installingUpd} onClick={onInstallUpdate}>
+                  {installingUpd
+                    ? "Reiniciando…"
+                    : cap?.active
+                      ? "Parar monitoramento e reiniciar"
+                      : "Aceitar e reiniciar"}
+                </button>
+              </>
             ) : (
               <button
                 className="btn ghost"
-                disabled={upd?.state === "checking" || upd?.state === "downloading" || upd?.state === "installing"}
+                disabled={
+                  installingUpd ||
+                  upd?.state === "checking" ||
+                  upd?.state === "downloading" ||
+                  upd?.state === "installing"
+                }
                 onClick={onCheckUpdates}
               >
                 {upd?.state === "checking"
                   ? "Verificando…"
                   : upd?.state === "downloading"
                     ? `Baixando ${upd.pct}%`
-                    : "Verificar agora"}
+                    : upd?.state === "installing" || installingUpd
+                      ? "Atualizando…"
+                      : "Verificar agora"}
               </button>
             )}
           </div>
         </div>
+
+        {upd?.state === "ready" && extractReleaseHighlights(upd.notes, 3).length > 0 && (
+          <ul className="upd-notes">
+            {extractReleaseHighlights(upd.notes, 3).map((line, i) => (
+              <li key={i}>{line}</li>
+            ))}
+          </ul>
+        )}
 
         {upd?.state === "downloading" && (
           <div className="upd-bar">

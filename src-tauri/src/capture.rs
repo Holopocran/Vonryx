@@ -1020,6 +1020,8 @@ pub struct Capture {
     skip_pid: Option<u32>,
     /// Intenção explícita do usuário ao clicar em "Jogar" ou "Jogar e medir"
     launch_intent: Option<LaunchIntent>,
+    /// Pausa o monitor em segundo plano durante encerramento/atualização (evita rearmar PresentMon enquanto NSIS grava)
+    shutting_down: bool,
 }
 
 pub type Shared = Arc<Mutex<Capture>>;
@@ -1678,14 +1680,30 @@ pub fn note_launched(cap: &Shared, game_id: &str, measure: bool) {
 
 /// Encerra qualquer captura ativa e a sessão standby do PresentMon ao sair ou atualizar o aplicativo.
 pub fn shutdown(cap: &Shared) {
+    let _ = stop_and_shutdown(cap);
+}
+
+/// Para o monitoramento com segurança (salvando a sessão em andamento), desliga o PresentMon standby
+/// e pausa o loop de monitor até o processo reiniciar — ideal antes de aplicar uma atualização.
+pub fn stop_and_shutdown(cap: &Shared) -> (Option<Result<Session, String>>, CaptureStatus) {
     let mut c = cap.lock().unwrap();
-    if c.active.is_some() {
-        let _ = c.finish();
+    c.shutting_down = true;
+    if let Some(pid) = c.active.as_ref().map(|a| a.pid) {
+        c.skip_pid = Some(pid);
     }
+    let session = if c.active.is_some() { c.finish() } else { None };
     if let Some(daemon) = c.daemon.take() {
         let pm = presentmon_path();
         daemon.stop(&pm);
     }
+    let st = c.status();
+    (session, st)
+}
+
+/// Retoma o monitor em segundo plano caso uma tentativa de atualização seja cancelada ou falhe.
+pub fn resume_monitor(cap: &Shared) {
+    let mut c = cap.lock().unwrap();
+    c.shutting_down = false;
 }
 
 /// Loop leve em segundo plano: mantém a sessão ETW standby pronta (quando elevado) e a cada 3 s verifica jogos.
@@ -1717,7 +1735,13 @@ where
             .with_memory();
         loop {
             std::thread::sleep(Duration::from_secs(3));
-            let active_pid = cap.lock().unwrap().active.as_ref().map(|a| a.pid);
+            let (shutting_down, active_pid) = {
+                let c = cap.lock().unwrap();
+                (c.shutting_down, c.active.as_ref().map(|a| a.pid))
+            };
+            if shutting_down {
+                continue;
+            }
 
             if let Some(pid) = active_pid {
                 // Captura ativa: encerra quando o jogo fecha; se o PresentMon sair (ex.: anti-cheat),
@@ -1789,6 +1813,9 @@ where
             // Ocioso em modo elevado: garante que a sessão ETW standby volte a ficar pronta caso tenha caído antes
             if elevated() {
                 let mut c = cap.lock().unwrap();
+                if c.shutting_down {
+                    continue;
+                }
                 let _ = c.reap_dead_daemon();
                 if c.daemon.is_none() {
                     if let Err(e) = c.ensure_daemon(false) {
@@ -2081,5 +2108,17 @@ mod tests {
             r"c:\program files\java\jdk-21\bin\javaw.exe",
             &mc_cmd,
         ));
+    }
+
+    #[test]
+    fn stop_and_shutdown_pauses_monitor_and_resume_restores_it() {
+        let cap: Shared = Arc::new(Mutex::new(Capture::default()));
+        assert!(!cap.lock().unwrap().shutting_down);
+        let (sess, st) = stop_and_shutdown(&cap);
+        assert!(sess.is_none());
+        assert!(!st.active);
+        assert!(cap.lock().unwrap().shutting_down);
+        resume_monitor(&cap);
+        assert!(!cap.lock().unwrap().shutting_down);
     }
 }
