@@ -5,6 +5,9 @@
     CreateShortcut "$SMPROGRAMS\VONRYX.lnk" "$INSTDIR\vonryx.exe" "" "$INSTDIR\vonryx.exe" 0
     !insertmacro SetLnkAppUserModelId "$SMPROGRAMS\VONRYX.lnk"
   ${EndIf}
+  ; Concede permissão nativa ETW (grupo Performance Log Users / S-1-5-32-559) via Win32 NetLocalGroupAddMembers
+  ; para que o PresentMon funcione sem pedir UAC repetido (zero PowerShell, zero schtasks)
+  nsExec::ExecToLog '"$INSTDIR\vonryx.exe" --grant-etw-access'
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL

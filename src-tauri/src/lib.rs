@@ -1021,10 +1021,12 @@ pub fn run() {
     logger::info(
         "BOOT",
         format!(
-            "iniciando VONRYX {} (semver={}, elevado={}, minimized={}, post_update={})",
+            "iniciando VONRYX {} (semver={}, elevado={}, perf_log_users={}, etw_ok={}, minimized={}, post_update={})",
             format_internal_build(env!("CARGO_PKG_VERSION")),
             env!("CARGO_PKG_VERSION"),
             capture::elevated(),
+            capture::in_perf_log_users(),
+            capture::can_trace_etw(),
             start_minimized,
             reopened_after_update
         ),

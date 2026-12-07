@@ -456,7 +456,7 @@ impl CsvPidRouter {
         }
         if let Some(w) = s.writer.as_mut() {
             let _ = writeln!(w, "{line}");
-            if s.last_flush.elapsed() >= Duration::from_secs(1) {
+            if s.last_flush.elapsed() >= Duration::from_millis(250) {
                 let _ = w.flush();
                 s.last_flush = Instant::now();
             }
@@ -665,6 +665,7 @@ struct Active {
     stop_file: Option<PathBuf>,
     done_file: Option<PathBuf>,
     daemon_attached: bool,
+    relay_attached: bool,
     live_tracker: Option<Arc<Mutex<LiveTracker>>>,
     sampler: Option<SysSampler>,
     _boost: Option<ActiveGameBoost>,
@@ -783,6 +784,324 @@ impl Drop for ActiveGameBoost {
 }
 
 const RELAY_FLAG: &str = "--capture-relay";
+const STANDBY_RELAY_FLAG: &str = "--standby-relay";
+const GRANT_ETW_FLAG: &str = "--grant-etw-access";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct StandbyRelayArgs {
+    dir: PathBuf,
+    parent_pid: u32,
+}
+
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
+struct RelayCommand {
+    seq: u64,
+    action: String,
+    #[serde(default)]
+    pid: u32,
+    #[serde(default)]
+    csv: String,
+}
+
+fn build_standby_relay_cli_args(dir: &std::path::Path, parent_pid: u32) -> Vec<String> {
+    vec![
+        STANDBY_RELAY_FLAG.into(),
+        "--dir".into(),
+        dir.to_string_lossy().into_owned(),
+        "--parent".into(),
+        parent_pid.to_string(),
+    ]
+}
+
+fn parse_standby_relay_cli_args<I, S>(iter: I) -> Option<StandbyRelayArgs>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let raw: Vec<String> = iter.into_iter().map(|s| s.as_ref().to_string()).collect();
+    if !raw.iter().any(|a| a == STANDBY_RELAY_FLAG) {
+        return None;
+    }
+    let mut dir: Option<PathBuf> = None;
+    let mut parent_pid: Option<u32> = None;
+    let mut i = 0;
+    while i < raw.len() {
+        match raw[i].as_str() {
+            "--dir" if i + 1 < raw.len() => {
+                dir = Some(PathBuf::from(&raw[i + 1]));
+                i += 2;
+            }
+            "--parent" if i + 1 < raw.len() => {
+                parent_pid = raw[i + 1].parse::<u32>().ok();
+                i += 2;
+            }
+            _ => i += 1,
+        }
+    }
+    Some(StandbyRelayArgs {
+        dir: dir?,
+        parent_pid: parent_pid?,
+    })
+}
+
+#[repr(C)]
+struct SidIdentifierAuthority {
+    value: [u8; 6],
+}
+
+#[repr(C)]
+struct TokenUserBuf {
+    sid: *mut std::ffi::c_void,
+    attributes: u32,
+}
+
+#[repr(C)]
+struct LocalGroupMembersInfo0 {
+    sid: *mut std::ffi::c_void,
+}
+
+const SECURITY_BUILTIN_DOMAIN_RID: u32 = 32;
+const DOMAIN_ALIAS_RID_LOGGING_USERS: u32 = 559; // S-1-5-32-559 (Performance Log Users)
+const TOKEN_QUERY_ACCESS: u32 = 0x0008;
+const TOKEN_USER_INFO_CLASS: u32 = 1;
+const PROCESS_QUERY_LIMITED_INFO: u32 = 0x1000;
+const ERROR_MEMBER_IN_ALIAS: u32 = 1378;
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn GetCurrentProcess() -> *mut std::ffi::c_void;
+}
+
+#[link(name = "advapi32")]
+unsafe extern "system" {
+    fn AllocateAndInitializeSid(
+        auth: *const SidIdentifierAuthority,
+        sub_auth_count: u8,
+        sub0: u32,
+        sub1: u32,
+        sub2: u32,
+        sub3: u32,
+        sub4: u32,
+        sub5: u32,
+        sub6: u32,
+        sub7: u32,
+        sid: *mut *mut std::ffi::c_void,
+    ) -> i32;
+    fn FreeSid(sid: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
+    fn CheckTokenMembership(
+        token_handle: *mut std::ffi::c_void,
+        sid_to_check: *mut std::ffi::c_void,
+        is_member: *mut i32,
+    ) -> i32;
+    fn LookupAccountSidW(
+        system_name: *const u16,
+        sid: *mut std::ffi::c_void,
+        name: *mut u16,
+        cch_name: *mut u32,
+        referenced_domain: *mut u16,
+        cch_domain: *mut u32,
+        pe_use: *mut u32,
+    ) -> i32;
+    fn OpenProcessToken(
+        process_handle: *mut std::ffi::c_void,
+        desired_access: u32,
+        token_handle: *mut *mut std::ffi::c_void,
+    ) -> i32;
+    fn GetTokenInformation(
+        token_handle: *mut std::ffi::c_void,
+        token_information_class: u32,
+        token_information: *mut std::ffi::c_void,
+        token_information_length: u32,
+        return_length: *mut u32,
+    ) -> i32;
+    fn GetLengthSid(sid: *mut std::ffi::c_void) -> u32;
+}
+
+#[link(name = "netapi32")]
+unsafe extern "system" {
+    fn NetLocalGroupAddMembers(
+        servername: *const u16,
+        groupname: *const u16,
+        level: u32,
+        buf: *const std::ffi::c_void,
+        totalentries: u32,
+    ) -> u32;
+}
+
+/// Verifica (com cache em memória) se o token do processo atual pertence ao grupo oficial do Windows
+/// `Performance Log Users` (`S-1-5-32-559`), que permite rodar o Intel PresentMon/ETW sem UAC.
+pub fn in_perf_log_users() -> bool {
+    static CACHED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *CACHED.get_or_init(|| unsafe {
+        let auth = SidIdentifierAuthority {
+            value: [0, 0, 0, 0, 0, 5],
+        };
+        let mut sid: *mut std::ffi::c_void = std::ptr::null_mut();
+        if AllocateAndInitializeSid(
+            &auth,
+            2,
+            SECURITY_BUILTIN_DOMAIN_RID,
+            DOMAIN_ALIAS_RID_LOGGING_USERS,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            &mut sid,
+        ) == 0
+            || sid.is_null()
+        {
+            return false;
+        }
+        let mut is_member: i32 = 0;
+        let ok = CheckTokenMembership(std::ptr::null_mut(), sid, &mut is_member) != 0 && is_member != 0;
+        FreeSid(sid);
+        ok
+    })
+}
+
+/// True quando este processo pode abrir sessões ETW do PresentMon diretamente sem solicitar UAC.
+pub fn can_trace_etw() -> bool {
+    elevated() || in_perf_log_users()
+}
+
+fn read_process_user_sid(proc_handle: *mut std::ffi::c_void) -> Option<Vec<u8>> {
+    unsafe {
+        let mut tok: *mut std::ffi::c_void = std::ptr::null_mut();
+        if OpenProcessToken(proc_handle, TOKEN_QUERY_ACCESS, &mut tok) == 0 || tok.is_null() {
+            return None;
+        }
+        let mut needed: u32 = 0;
+        GetTokenInformation(tok, TOKEN_USER_INFO_CLASS, std::ptr::null_mut(), 0, &mut needed);
+        if needed == 0 || needed > 4096 {
+            CloseHandle(tok);
+            return None;
+        }
+        let mut buf = vec![0u8; needed as usize];
+        let ok = GetTokenInformation(
+            tok,
+            TOKEN_USER_INFO_CLASS,
+            buf.as_mut_ptr() as *mut std::ffi::c_void,
+            needed,
+            &mut needed,
+        );
+        CloseHandle(tok);
+        if ok == 0 {
+            return None;
+        }
+        let tu = &*(buf.as_ptr() as *const TokenUserBuf);
+        if tu.sid.is_null() {
+            return None;
+        }
+        let sid_len = GetLengthSid(tu.sid) as usize;
+        if sid_len == 0 || sid_len > 256 {
+            return None;
+        }
+        Some(std::slice::from_raw_parts(tu.sid as *const u8, sid_len).to_vec())
+    }
+}
+
+/// Concede permissão nativa ETW (uma única vez) adicionando o usuário atual (e o dono do `explorer.exe`
+/// quando elevado por outra conta) ao grupo local `Performance Log Users` (`S-1-5-32-559`) via Win32.
+/// Zero PowerShell, zero `net.exe`, zero `schtasks`.
+pub fn grant_current_user_etw_access() -> Result<bool, String> {
+    unsafe {
+        let auth = SidIdentifierAuthority {
+            value: [0, 0, 0, 0, 0, 5],
+        };
+        let mut group_sid: *mut std::ffi::c_void = std::ptr::null_mut();
+        if AllocateAndInitializeSid(
+            &auth,
+            2,
+            SECURITY_BUILTIN_DOMAIN_RID,
+            DOMAIN_ALIAS_RID_LOGGING_USERS,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            &mut group_sid,
+        ) == 0
+            || group_sid.is_null()
+        {
+            return Err("Falha ao construir SID S-1-5-32-559".into());
+        }
+
+        let mut name_buf = vec![0u16; 256];
+        let mut name_len = name_buf.len() as u32;
+        let mut dom_buf = vec![0u16; 256];
+        let mut dom_len = dom_buf.len() as u32;
+        let mut pe_use: u32 = 0;
+        let resolved = LookupAccountSidW(
+            std::ptr::null(),
+            group_sid,
+            name_buf.as_mut_ptr(),
+            &mut name_len,
+            dom_buf.as_mut_ptr(),
+            &mut dom_len,
+            &mut pe_use,
+        );
+        FreeSid(group_sid);
+        if resolved == 0 || name_len == 0 {
+            return Err("Falha ao resolver nome do grupo Performance Log Users".into());
+        }
+        name_buf.truncate(name_len as usize);
+        name_buf.push(0);
+
+        // Coleta o SID do usuário atual e também do dono do `explorer.exe` (caso UAC tenha usado outra conta admin)
+        let mut target_sids: Vec<Vec<u8>> = Vec::new();
+        if let Some(sid) = read_process_user_sid(GetCurrentProcess()) {
+            target_sids.push(sid);
+        }
+        if let Ok(mut sys) = System::new() {
+            sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+            for (pid, p) in sys.processes() {
+                if p.name().to_string_lossy().eq_ignore_ascii_case("explorer.exe") {
+                    let h = OpenProcess(PROCESS_QUERY_LIMITED_INFO, 0, pid.as_u32());
+                    if !h.is_null() {
+                        if let Some(esid) = read_process_user_sid(h) {
+                            if !target_sids.iter().any(|s| s == &esid) {
+                                target_sids.push(esid);
+                            }
+                        }
+                        CloseHandle(h);
+                    }
+                    break;
+                }
+            }
+        }
+        if target_sids.is_empty() {
+            return Err("Não foi possível identificar o SID do usuário".into());
+        }
+
+        let mut any_ok = false;
+        let mut last_err = 0u32;
+        for mut sid_bytes in target_sids {
+            let member = LocalGroupMembersInfo0 {
+                sid: sid_bytes.as_mut_ptr() as *mut std::ffi::c_void,
+            };
+            let rc = NetLocalGroupAddMembers(
+                std::ptr::null(),
+                name_buf.as_ptr(),
+                0,
+                &member as *const LocalGroupMembersInfo0 as *const std::ffi::c_void,
+                1,
+            );
+            if rc == 0 || rc == ERROR_MEMBER_IN_ALIAS {
+                any_ok = true;
+            } else {
+                last_err = rc;
+            }
+        }
+        if any_ok {
+            Ok(true)
+        } else {
+            Err(format!("NetLocalGroupAddMembers retornou código {last_err}"))
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct RelayArgs {
@@ -792,6 +1111,7 @@ struct RelayArgs {
     done_file: PathBuf,
 }
 
+#[cfg(test)]
 fn build_relay_cli_args(
     pid: u32,
     csv: &std::path::Path,
@@ -854,14 +1174,93 @@ where
     })
 }
 
-/// Modo auxiliar nativo elevado (`vonryx.exe --capture-relay ...`) acionado via Win32 `ShellExecuteExW("runas")`
-/// quando o app principal não está elevado. Substitui qualquer script PowerShell temporário.
+/// Modos auxiliares nativos sem janela:
+/// - `--grant-etw-access`: adiciona o usuário ao grupo `Performance Log Users` (`S-1-5-32-559`) durante o instalador.
+/// - `--standby-relay`: helper elevado único reutilizado por toda a sessão do VONRYX (pede UAC no máximo 1 vez).
+/// - `--capture-relay`: modo legado de captura avulsa.
 pub fn try_run_relay_from_args() -> bool {
-    let Some(cfg) = parse_relay_cli_args(std::env::args().skip(1)) else {
-        return false;
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == GRANT_ETW_FLAG) {
+        match grant_current_user_etw_access() {
+            Ok(_) => logger::info("ETW", "permissao Performance Log Users garantida para o usuario"),
+            Err(e) => logger::warn("ETW", format!("nao foi possivel conceder Performance Log Users: {e}")),
+        }
+        return true;
+    }
+    if let Some(cfg) = parse_standby_relay_cli_args(&args) {
+        run_standby_relay_worker(cfg);
+        return true;
+    }
+    if let Some(cfg) = parse_relay_cli_args(&args) {
+        run_relay_worker(cfg);
+        return true;
+    }
+    false
+}
+
+fn run_standby_relay_worker(cfg: StandbyRelayArgs) {
+    // Aproveita a elevação única da sessão para conceder Performance Log Users permanentemente (próximo login = 0 UAC)
+    if let Err(e) = grant_current_user_etw_access() {
+        logger::warn("RELAY", format!("grant_current_user_etw_access: {e}"));
+    }
+    let _ = std::fs::create_dir_all(&cfg.dir);
+    let pm = presentmon_path();
+    let mut daemon = match PmDaemon::start(&pm) {
+        Ok(d) => d,
+        Err(e) => {
+            let _ = std::fs::write(cfg.dir.join("failed"), e);
+            return;
+        }
     };
-    run_relay_worker(cfg);
-    true
+    let _ = std::fs::write(cfg.dir.join("ready"), std::process::id().to_string());
+
+    let cmd_path = cfg.dir.join("cmd.json");
+    let mut last_seq = 0u64;
+
+    loop {
+        std::thread::sleep(Duration::from_millis(80));
+        if !is_pid_alive_fast(cfg.parent_pid) {
+            break;
+        }
+        if let Some((_st, _err)) = daemon.poll_exited() {
+            // Tenta rearmar o PresentMon standby caso o processo tenha caído
+            if let Ok(restarted) = PmDaemon::start(&pm) {
+                daemon = restarted;
+            } else {
+                break;
+            }
+        }
+        let Ok(raw) = std::fs::read_to_string(&cmd_path) else {
+            continue;
+        };
+        let Ok(cmd) = serde_json::from_str::<RelayCommand>(&raw) else {
+            continue;
+        };
+        if cmd.seq <= last_seq {
+            continue;
+        }
+        last_seq = cmd.seq;
+        match cmd.action.as_str() {
+            "attach" => {
+                if cmd.pid > 0 && !cmd.csv.is_empty() {
+                    let tr = Arc::new(Mutex::new(LiveTracker::default()));
+                    daemon.attach(cmd.pid, std::path::Path::new(&cmd.csv), tr);
+                }
+                let _ = std::fs::write(cfg.dir.join(format!("ack_{}", cmd.seq)), b"ok");
+            }
+            "detach" => {
+                let _ = daemon.detach();
+                let _ = std::fs::write(cfg.dir.join(format!("ack_{}", cmd.seq)), b"ok");
+            }
+            "shutdown" => {
+                let _ = daemon.detach();
+                let _ = std::fs::write(cfg.dir.join(format!("ack_{}", cmd.seq)), b"ok");
+                break;
+            }
+            _ => {}
+        }
+    }
+    daemon.stop(&pm);
 }
 
 fn run_relay_worker(cfg: RelayArgs) {
@@ -1010,11 +1409,56 @@ struct LaunchIntent {
     restore_on_exit: bool,
 }
 
+struct RelayClient {
+    ctrl_dir: PathBuf,
+    relay_pid: u32,
+    seq: u64,
+}
+
+impl RelayClient {
+    fn alive(&self) -> bool {
+        is_pid_alive_fast(self.relay_pid)
+    }
+
+    fn send_cmd(&mut self, action: &str, pid: u32, csv: &str, wait_ack_ms: u64) -> Result<(), String> {
+        self.seq += 1;
+        let seq = self.seq;
+        let cmd = RelayCommand {
+            seq,
+            action: action.into(),
+            pid,
+            csv: csv.into(),
+        };
+        let body = serde_json::to_string(&cmd).map_err(|e| e.to_string())?;
+        let tmp = self.ctrl_dir.join("cmd.tmp");
+        let dst = self.ctrl_dir.join("cmd.json");
+        std::fs::write(&tmp, body).map_err(|e| e.to_string())?;
+        std::fs::rename(&tmp, &dst).map_err(|e| e.to_string())?;
+        if wait_ack_ms > 0 {
+            let ack = self.ctrl_dir.join(format!("ack_{seq}"));
+            let deadline = Instant::now() + Duration::from_millis(wait_ack_ms);
+            while Instant::now() < deadline {
+                if ack.exists() {
+                    let _ = std::fs::remove_file(&ack);
+                    break;
+                }
+                if !self.alive() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(40));
+            }
+        }
+        Ok(())
+    }
+}
+
 #[derive(Default)]
 pub struct Capture {
     active: Option<Active>,
-    /// Sessão standby do PresentMon (modo elevado) mantida aberta desde a inicialização do app
+    /// Sessão standby do PresentMon (quando elevado ou em Performance Log Users)
     daemon: Option<PmDaemon>,
+    /// Helper standby elevado reutilizado na 1ª sessão antes do reinício (pede UAC no máximo 1 vez)
+    relay: Option<RelayClient>,
     last_daemon_attempt: Option<Instant>,
     last_error: String,
     /// Jogos ignorados até fecharem (usuário parou a captura manualmente ou escolheu "Jogar" sem medir)
@@ -1113,7 +1557,12 @@ impl Capture {
         self.snapshot_inner(false)
     }
 
+    fn relay_alive(&self) -> bool {
+        self.relay.as_ref().is_some_and(|r| r.alive())
+    }
+
     pub fn status(&self) -> CaptureStatus {
+        let ready = can_trace_etw() || self.relay_alive();
         match &self.active {
             Some(a) => CaptureStatus {
                 active: true,
@@ -1121,12 +1570,12 @@ impl Capture {
                 exe: a.exe.clone(),
                 pid: a.pid,
                 elapsed_s: a.started.elapsed().as_secs(),
-                elevated: elevated(),
+                elevated: ready,
                 last_error: self.last_error.clone(),
                 fallback_active: a.fallback_active,
                 ad_hoc: !a.save_session,
             },
-            None => CaptureStatus { elevated: elevated(), last_error: self.last_error.clone(), ..Default::default() },
+            None => CaptureStatus { elevated: ready, last_error: self.last_error.clone(), ..Default::default() },
         }
     }
 
@@ -1149,10 +1598,10 @@ impl Capture {
         None
     }
 
-    /// Garante que o daemon standby do PresentMon esteja rodando em modo elevado.
+    /// Garante que o daemon standby do PresentMon esteja rodando (quando elevado ou em Performance Log Users).
     /// Retorna `Ok(reused)` onde `reused == true` indica que a sessão ETW já estava ativa antes do jogo.
     fn ensure_daemon(&mut self, force: bool) -> Result<bool, String> {
-        if !elevated() {
+        if !can_trace_etw() {
             return Ok(false);
         }
         let _ = self.reap_dead_daemon();
@@ -1184,6 +1633,48 @@ impl Capture {
         self.start_inner(game, exe, pid, true, restore_on_exit)
     }
 
+    /// Garante o helper standby elevado da sessão (pede UAC apenas 1 única vez enquanto o usuário ainda não reiniciou após o grant ETW).
+    fn ensure_standby_relay(&mut self) -> Result<bool, String> {
+        if let Some(ref r) = self.relay {
+            if r.alive() {
+                return Ok(true);
+            }
+            let _ = std::fs::remove_dir_all(&r.ctrl_dir);
+            self.relay = None;
+        }
+        let self_exe = std::env::current_exe()
+            .map_err(|e| format!("Falha ao localizar executável do VONRYX: {e}"))?;
+        let ctrl_dir = store::dir("captures").join(format!("relay_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ctrl_dir);
+        std::fs::create_dir_all(&ctrl_dir).map_err(|e| e.to_string())?;
+        let args = build_standby_relay_cli_args(&ctrl_dir, std::process::id());
+        crate::win_elevate::run_elevated(&self_exe, &args, false)?;
+
+        let ready_p = ctrl_dir.join("ready");
+        let failed_p = ctrl_dir.join("failed");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            if let Ok(txt) = std::fs::read_to_string(&ready_p) {
+                if let Ok(rpid) = txt.trim().parse::<u32>() {
+                    self.relay = Some(RelayClient {
+                        ctrl_dir,
+                        relay_pid: rpid,
+                        seq: 0,
+                    });
+                    logger::info("CAPTURE", format!("standby relay elevado pronto pid={rpid}"));
+                    return Ok(false);
+                }
+            }
+            if let Ok(err) = std::fs::read_to_string(&failed_p) {
+                let _ = std::fs::remove_dir_all(&ctrl_dir);
+                return Err(format!("Falha ao iniciar telemetria: {}", err.trim()));
+            }
+            std::thread::sleep(Duration::from_millis(60));
+        }
+        let _ = std::fs::remove_dir_all(&ctrl_dir);
+        Err("Tempo esgotado aguardando o helper de telemetria".into())
+    }
+
     fn start_inner(&mut self, game: Game, exe: String, pid: u32, save_session: bool, restore_on_exit: bool) -> Result<(), String> {
         if self.active.is_some() {
             return Err("Já existe uma captura em andamento".into());
@@ -1194,14 +1685,13 @@ impl Capture {
         }
         let csv = store::dir("captures").join(format!("{}_{}.csv", pid, chrono::Local::now().format("%Y%m%d_%H%M%S")));
 
-        let (daemon_attached, live_tracker, stop_file, done_file, uac_declined) = if elevated() {
-            // Modo elevado: reutiliza a sessão ETW standby (criada antes do jogo abrir — imune ao bloqueio
-            // de StartTraceW do EA AntiCheat/Javelin) e roteia em tempo real somente os frames do PID alvo.
+        let (daemon_attached, relay_attached, live_tracker, stop_file, done_file, uac_declined) = if can_trace_etw() {
+            // Zero UAC (elevado ou membro de Performance Log Users): reutiliza sessão ETW standby local
             let reused = self.ensure_daemon(true)?;
             logger::info(
                 "CAPTURE",
                 format!(
-                    "iniciando captura game={} exe={} pid={} elevated=true daemon_reused={reused} save_session={save_session}",
+                    "iniciando captura game={} exe={} pid={} etw_direct=true daemon_reused={reused} save_session={save_session}",
                     game.name, exe, pid
                 ),
             );
@@ -1209,27 +1699,29 @@ impl Capture {
             if let Some(d) = self.daemon.as_ref() {
                 d.attach(pid, &csv, tracker.clone());
             }
-            (true, Some(tracker), None, None, false)
+            (true, false, Some(tracker), None, None, false)
         } else {
-            logger::info(
-                "CAPTURE",
-                format!(
-                    "iniciando captura game={} exe={} pid={} elevated=false save_session={save_session}",
-                    game.name, exe, pid
-                ),
-            );
-            // Sem privilégio: pede elevação nativa via Win32 ShellExecuteExW("runas") para o próprio binário
-            // em modo `--capture-relay` (zero PowerShell, zero scripts temporários em disco).
-            let stop_p = csv.with_extension("stop");
-            let done_p = csv.with_extension("done");
-            let self_exe = std::env::current_exe()
-                .map_err(|e| format!("Falha ao localizar executável do VONRYX: {e}"))?;
-            let relay_args = build_relay_cli_args(pid, &csv, &stop_p, &done_p);
-            match crate::win_elevate::run_elevated(&self_exe, &relay_args, false) {
-                Ok(_) => (false, None, Some(stop_p), Some(done_p), false),
+            // 1ª sessão antes de reiniciar o Windows após o grant ETW: usa helper standby único na sessão (pede UAC 1 só vez)
+            match self.ensure_standby_relay() {
+                Ok(reused) => {
+                    logger::info(
+                        "CAPTURE",
+                        format!(
+                            "iniciando captura via standby relay game={} exe={} pid={} relay_reused={reused} save_session={save_session}",
+                            game.name, exe, pid
+                        ),
+                    );
+                    let csv_str = csv.to_string_lossy().into_owned();
+                    let attached = self
+                        .relay
+                        .as_mut()
+                        .and_then(|r| r.send_cmd("attach", pid, &csv_str, 1500).ok())
+                        .is_some();
+                    (false, attached, None, None, None, !attached)
+                }
                 Err(e) => {
                     logger::warn("CAPTURE", format!("elevacao UAC recusada ou falhou: {e}"));
-                    (false, None, None, None, true)
+                    (false, false, None, None, None, true)
                 }
             }
         };
@@ -1247,6 +1739,7 @@ impl Capture {
             stop_file,
             done_file,
             daemon_attached,
+            relay_attached,
             live_tracker,
             sampler: Some(SysSampler::start()),
             _boost: boost,
@@ -1271,7 +1764,7 @@ impl Capture {
         };
         let restore_on_exit = a.restore_on_exit;
         if a.daemon_attached {
-            // Modo elevado: desconecta e faz flush do CSV mantendo a sessão ETW standby pronta para o próximo jogo
+            // Modo ETW direto: desconecta e faz flush do CSV mantendo a sessão standby pronta para o próximo jogo
             if let Some(d) = self.daemon.as_ref() {
                 let frames = d.detach();
                 logger::info(
@@ -1280,6 +1773,11 @@ impl Capture {
                 );
             }
             let _ = self.reap_dead_daemon();
+        } else if a.relay_attached {
+            // Standby relay da sessão: apenas desconecta o CSV mantendo o helper vivo para os próximos jogos (0 UAC!)
+            if let Some(r) = self.relay.as_mut() {
+                let _ = r.send_cmd("detach", 0, "", 2500);
+            }
         } else if let Some(stop_p) = &a.stop_file {
             // Modo não-elevado: sinaliza o helper PowerShell elevado para encerrar o PresentMon e fechar o CSV
             let _ = std::fs::write(stop_p, b"stop");
@@ -1316,7 +1814,7 @@ impl Capture {
                 .share_mode(FILE_SHARE_ALL)
                 .open(&a.csv)
                 .map_err(|_| {
-                    if elevated() {
+                    if can_trace_etw() || self.relay_alive() {
                         "Nenhum dado capturado".to_string()
                     } else {
                         "Nenhum dado capturado — o PresentMon precisa de permissão de administrador".to_string()
@@ -1726,6 +2224,10 @@ pub fn stop_and_shutdown(cap: &Shared) -> (Option<Result<Session, String>>, Capt
         let pm = presentmon_path();
         daemon.stop(&pm);
     }
+    if let Some(mut relay) = c.relay.take() {
+        let _ = relay.send_cmd("shutdown", 0, "", 1500);
+        let _ = std::fs::remove_dir_all(&relay.ctrl_dir);
+    }
     let st = c.status();
     (session, st)
 }
@@ -1750,8 +2252,8 @@ where
     R: Fn() + Send + 'static,
 {
     std::thread::spawn(move || {
-        // Inicia a sessão ETW standby imediatamente ao abrir o VONRYX (antes de qualquer jogo/anti-cheat carregar)
-        if elevated() {
+        // Inicia a sessão ETW standby imediatamente ao abrir o VONRYX (elevado ou em Performance Log Users)
+        if can_trace_etw() {
             if let Err(e) = cap.lock().unwrap().ensure_daemon(true) {
                 logger::warn("CAPTURE", format!("não foi possível iniciar PresentMon standby no boot: {e}"));
             }
@@ -1783,7 +2285,7 @@ where
                     let (r, restore_win) = c.finish_with_restore();
                     // Se o daemon standby estava caído (jogo abriu antes do VONRYX), agenda retomada em ~6s
                     // (tempo suficiente para o serviço anti-cheat descarregar após fechar o jogo).
-                    if c.daemon.is_none() && elevated() {
+                    if c.daemon.is_none() && can_trace_etw() {
                         c.last_daemon_attempt = Instant::now().checked_sub(Duration::from_secs(24));
                     }
                     let st = c.status();
@@ -1840,8 +2342,8 @@ where
                 continue;
             }
 
-            // Ocioso em modo elevado: garante que a sessão ETW standby volte a ficar pronta caso tenha caído antes
-            if elevated() {
+            // Ocioso com permissão ETW direta: garante que a sessão standby volte a ficar pronta caso tenha caído antes
+            if can_trace_etw() {
                 let mut c = cap.lock().unwrap();
                 if c.shutting_down {
                     continue;
@@ -1894,8 +2396,9 @@ where
                 continue;
             }
 
-            // Monitora se (auto_monitor ligado e elevado) OU se o usuário clicou em "Jogar" / "Jogar e medir"
-            let auto_allowed = store::load_config().auto_monitor && elevated();
+            // Monitora automaticamente quando auto_monitor está ligado e já há permissão ETW (ou relay ativo na sessão)
+            let auto_allowed = store::load_config().auto_monitor
+                && (can_trace_etw() || cap.lock().unwrap().relay_alive());
             let has_launch_intent = {
                 let mut c = cap.lock().unwrap();
                 if let Some(intent) = &c.launch_intent {
@@ -2150,5 +2653,17 @@ mod tests {
         assert!(cap.lock().unwrap().shutting_down);
         resume_monitor(&cap);
         assert!(!cap.lock().unwrap().shutting_down);
+    }
+
+    #[test]
+    fn standby_relay_cli_roundtrip_and_etw_group_check() {
+        let dir = PathBuf::from(r"C:\Users\Teste\AppData\Local\VONRYX\captures\relay_4242");
+        let args = build_standby_relay_cli_args(&dir, 4242);
+        let parsed = parse_standby_relay_cli_args(args).expect("parse standby relay args");
+        assert_eq!(parsed.dir, dir);
+        assert_eq!(parsed.parent_pid, 4242);
+        assert!(parse_standby_relay_cli_args(["--other"]).is_none());
+        // Garante que a verificação Win32 do grupo S-1-5-32-559 executa sem falhas
+        let _ = can_trace_etw();
     }
 }
