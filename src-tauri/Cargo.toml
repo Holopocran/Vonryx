@@ -1,8 +1,8 @@
 [package]
 name = "vonryx"
-version = "0.3.2-20"
-description = "A Tauri App"
-authors = ["you"]
+version = "0.3.2-21"
+description = "VONRYX — PC Performance Diagnostics, Game Library & FPS Telemetry"
+authors = ["VONRYX Project"]
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

@@ -18,15 +18,14 @@ mod tweaks;
 mod updater;
 mod win_elevate;
 
-use std::os::windows::process::CommandExt;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-const AUTOSTART_TASK: &str = "VONRYX";
+const AUTOSTART_RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+const AUTOSTART_VALUE_NAME: &str = "VONRYX";
 
 /// Formata a versão interna SemVer (`0.3.2-1`) como `v0.3.2(001)` para rastreamento em `vonryx.log`.
 /// Na UI e no site, o número de build é ocultado e exibe apenas `v0.3.2`.
@@ -753,53 +752,35 @@ fn open_game_folder(state: State<'_, AppState>, game_id: String) -> Result<(), S
     tauri_plugin_opener::open_path(dir, None::<&str>).map_err(|e| e.to_string())
 }
 
+fn format_autostart_value(exe: &std::path::Path) -> String {
+    format!("\"{}\" --minimized", exe.display())
+}
+
 #[tauri::command]
 fn get_autostart() -> bool {
-    Command::new("schtasks")
-        .args(["/Query", "/TN", AUTOSTART_TASK])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW)
-        .status()
-        .map(|s| s.success())
+    let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+    hkcu.open_subkey(AUTOSTART_RUN_KEY)
+        .and_then(|k| k.get_value::<String, _>(AUTOSTART_VALUE_NAME))
+        .map(|v| !v.trim().is_empty())
         .unwrap_or(false)
 }
 
 #[tauri::command]
 async fn set_autostart(enabled: bool) -> Result<bool, String> {
     blocking(move || {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let tr = format!("\"{}\" --minimized", exe.display());
-        let args: Vec<String> = if enabled {
-            vec![
-                "/Create".into(), "/TN".into(), AUTOSTART_TASK.into(),
-                "/TR".into(), tr,
-                "/SC".into(), "ONLOGON".into(),
-                "/RL".into(), "HIGHEST".into(),
-                "/F".into(),
-            ]
+        let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+        let (key, _) = hkcu
+            .create_subkey(AUTOSTART_RUN_KEY)
+            .map_err(|e| format!("Falha ao acessar inicialização do Windows: {e}"))?;
+        if enabled {
+            let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            let val = format_autostart_value(&exe);
+            key.set_value(AUTOSTART_VALUE_NAME, &val)
+                .map_err(|e| format!("Falha ao ativar inicialização com o Windows: {e}"))?;
         } else {
-            vec!["/Delete".into(), "/TN".into(), AUTOSTART_TASK.into(), "/F".into()]
-        };
-        if capture::elevated() {
-            let st = Command::new("schtasks")
-                .args(&args)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .creation_flags(CREATE_NO_WINDOW)
-                .status()
-                .map_err(|e| format!("Falha ao configurar inicialização: {e}"))?;
-            if !st.success() && enabled {
-                return Err("Não foi possível criar a tarefa de inicialização no Windows".into());
-            }
-        } else {
-            let _ = win_elevate::run_elevated(std::path::Path::new("schtasks.exe"), &args, true)?;
+            let _ = key.delete_value(AUTOSTART_VALUE_NAME);
         }
-        let now = get_autostart();
-        if now != enabled {
-            return Err("Permissão cancelada ou não foi possível alterar a inicialização".into());
-        }
-        Ok(now)
+        Ok(get_autostart())
     })
     .await
 }
@@ -1219,5 +1200,14 @@ mod tests {
         );
         assert_eq!(super::format_tray_update_label("0.4.0-1"), "v0.4.0");
         assert_eq!(super::format_tray_update_label("0.4.0"), "v0.4.0");
+    }
+
+    #[test]
+    fn autostart_registry_value_quotes_path_with_minimized_flag() {
+        let p = std::path::Path::new(r"C:\Program Files\VONRYX\vonryx.exe");
+        assert_eq!(
+            super::format_autostart_value(p),
+            r#""C:\Program Files\VONRYX\vonryx.exe" --minimized"#
+        );
     }
 }

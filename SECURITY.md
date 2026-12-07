@@ -3,7 +3,7 @@
 ## Code Signing Policy
 - Official releases of **VONRYX** are built exclusively from this public GitHub repository (`https://github.com/Holopocran/Vonryx`) via GitHub-hosted Actions runners (`.github/workflows/release.yml`).
 - Update packages are cryptographically verified using Ed25519 signatures via `tauri-plugin-updater`.
-- Elevation on Windows uses native Win32 `ShellExecuteExW("runas")` with zero PowerShell spawns (`PowerShell spawns: 0`).
+- Elevation on Windows uses native Win32 `ShellExecuteExW("runas")` with zero PowerShell spawns and zero `schtasks.exe` persistence calls (optional autostart uses the standard user `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` registry key visible in Windows Task Manager).
 - Free code signing (when enabled) is provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 - **Team roles:**
   - **Committers & Reviewers:** Repository maintainers (`@Holopocran`).

@@ -220,9 +220,10 @@
           <span class="tag pri">Atual</span>
           <span class="rel-date">07/12/2026</span>
         </div>
-        <a class="btn sm" href="https://github.com/Holopocran/Vonryx/releases/download/v0.3.2-20/VONRYX_0.3.2-20_x64-setup.exe" download>Baixar .exe</a>
+        <a class="btn sm" href="https://github.com/Holopocran/Vonryx/releases/download/v0.3.2-21/VONRYX_0.3.2-21_x64-setup.exe" download>Baixar .exe</a>
       </div>
       <ul class="chg-list">
+        <li class="chg-item" data-cat="fix"><span class="cat-tag fix">Correção</span><div><strong>Fim do alerta <code>Behavior:Win32/Persistence.A!ml</code> no Windows Defender:</strong> eliminadas 100% das chamadas a <code>schtasks.exe</code> no instalador e no app — <strong>Iniciar com o Windows</strong> agora usa o registro padrão <code>HKCU\...\Run</code> (gerenciável no Gerenciador de Tarefas, sem UAC), atualizações rodam em modo <code>passive</code> (barra rápida sem cliques) e o binário inclui metadados PE oficiais.</div></li>
         <li class="chg-item" data-cat="new"><span class="cat-tag new">Novidade</span><div><strong>Mapa Interativo do App + site oficial reformulados (Unslop):</strong> nova página <a href="mapa.html" style="color:var(--pri-tint);text-decoration:none;">Mapa do App</a> reproduzindo fielmente as 5 telas, detalhes com gráfico de FPS, otimizador, simulador de atualização e os 6 overlays, além de todo o site unificado no padrão grafite fosco.</div></li>
         <li class="chg-item" data-cat="imp"><span class="cat-tag imp">Melhoria</span><div><strong>Biblioteca adaptada a qualquer tela e proporção (16:9, 21:9 ultrawide, 32:9):</strong> removida a limitação fixa de largura na aba <strong>Jogos</strong> para preencher toda a área útil com colunas automáticas nos tamanhos <strong>P / M / G</strong> e modo lista em 2 colunas em monitores largos.</div></li>
         <li class="chg-item" data-cat="fix"><span class="cat-tag fix">Correção</span><div><strong>Mira do gráfico de FPS alinhada ao cursor em qualquer monitor:</strong> corrigido o desalinhamento em telas largas usando <code>ResizeObserver</code> e <code>getScreenCTM()</code>; rótulo do filtro simplificado para <strong>in-game</strong>.</div></li>

@@ -1,6 +1,6 @@
 # VONRYX — Arquitetura Técnica
 
-Documento de referência técnica da versão **`v0.3.2` (`0.3.2-20`)** em `C:\Dev\VONRYX`.
+Documento de referência técnica da versão **`v0.3.2` (`0.3.2-21`)** em `C:\Dev\VONRYX`.
 
 ---
 
@@ -13,7 +13,7 @@ Documento de referência técnica da versão **`v0.3.2` (`0.3.2-20`)** em `C:\De
 | **Frontend Principal** | React 19 + TypeScript + Vite 8 | Interface em grafite fosco (`App.tsx` + `App.css`, sistema Unslop), tema oficial único Roxo & Laranja, biblioteca estilo Playnite responsiva (16:9 a 32:9), `MonolithMark.tsx` e gráficos SVG precisos (`ResizeObserver` + `getScreenCTM`) |
 | **Frontend Overlay** | React 19 (`OverlayApp.tsx` + `overlay.css`) | HUD transparente click-through (6 estilos incluindo `06 · Pro Telemetry`) renderizado em janela WebView2 lazy (`index.html#overlay`) |
 | **Motor de Frames** | Intel PresentMon 2.6.0 (`externalBin`, MIT) | Captura ETW standby de frames/frametimes sem injeção de DLL (100% compatível com anti-cheats) |
-| **Instalador & Release** | NSIS (`perMachine`, PT-BR / EN, `icon.ico` DIB32 + `header.bmp` + `sidebar.bmp`) + GitHub Actions (`release.yml`) | Instala em `Program Files`, empacota PresentMon, garante atalho no Menu Iniciar e registra tarefa agendada elevada via `hooks.nsh`; publica artefatos assinados (`latest.json` + `.sig`, `releaseDraft: false`) |
+| **Instalador & Release** | NSIS (`perMachine`, PT-BR / EN, `icon.ico` DIB32 + `header.bmp` + `sidebar.bmp`) + GitHub Actions (`release.yml`) | Instala em `Program Files`, empacota PresentMon, garante atalho no Menu Iniciar via `hooks.nsh` (sem `schtasks.exe`) e publica artefatos assinados (`latest.json` + `.sig`, `installMode: "passive"`, `releaseDraft: false`) |
 
 ### Dependências Rust (`src-tauri/Cargo.toml`)
 Mantido deliberadamente enxuto (**10 crates** diretos) — rede HTTP (`winhttp.dll`), seletor de arquivos (`comdlg32.dll`), ReBAR PCIe (`cfgmgr32.dll`), display Hz (`user32.dll`), PDH (`pdh.dll`), elevação (`shell32.dll`), SQLite somente leitura (`winsqlite3.dll`), sensores AMD ADL2 / NVIDIA NVML e hotkeys (`user32.dll`) usam APIs nativas via FFI sem dependências pesadas e com **zero spawns de PowerShell**:

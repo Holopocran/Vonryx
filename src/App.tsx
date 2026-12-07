@@ -4319,7 +4319,7 @@ function Ajustes({
         <label className="switch-row">
           <div>
             <b>Iniciar com o Windows</b>
-            <small>Abre direto na bandeja do sistema já com permissão, sem pedir confirmação</small>
+            <small>Abre discretamente na bandeja ao ligar o PC (gerenciável no Gerenciador de Tarefas)</small>
           </div>
           <input className="switch" type="checkbox" checked={autostart} disabled={autoBusy} onChange={(e) => toggleAutostart(e.target.checked)} />
         </label>
