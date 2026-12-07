@@ -530,9 +530,22 @@ main::-webkit-scrollbar-thumb:hover {
 }
 
 .content {
-  max-width: 1240px;
+  max-width: 1520px;
   margin: 0 auto;
   width: 100%;
+}
+.content.is-library {
+  max-width: none;
+}
+@media (max-width: 1080px) {
+  main {
+    padding: 20px 20px 40px;
+  }
+}
+@media (min-width: 2000px) {
+  main {
+    padding: 28px 40px 56px;
+  }
 }
 
 /* Unified Page Header */
@@ -1057,22 +1070,22 @@ input:focus {
 .search { width: 224px; }
 .label { width: 180px; height: 32px; font-size: 12.5px; }
 
-/* Games Grid */
+/* Games Grid — adaptável a telas 4:3, 16:10, 16:9, 21:9 ultrawide e 32:9 */
 .games {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(clamp(164px, 12vw, 204px), 1fr));
   gap: 16px;
 }
 .games.size-sm {
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(clamp(124px, 8.8vw, 152px), 1fr));
   gap: 12px;
 }
 .games.size-md {
-  grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(clamp(164px, 12vw, 204px), 1fr));
   gap: 16px;
 }
 .games.size-lg {
-  grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(clamp(220px, 16vw, 276px), 1fr));
   gap: 20px;
 }
 .games.size-sm .ginfo {
@@ -1416,9 +1429,15 @@ input:focus {
 
 /* Games List View */
 .games-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+}
+@media (min-width: 1840px) {
+  .content.is-library .games-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
 }
 .grow-row {
   display: flex;
@@ -3192,10 +3211,13 @@ input:focus {
   gap: 16px;
   padding: 12px 16px;
   margin: 0 auto 20px;
-  max-width: 1240px;
+  max-width: 1520px;
   border-radius: 12px;
   background: var(--bg-panel);
   border: 1px solid rgba(var(--red-rgb), 0.36);
+}
+.upd-banner.is-library {
+  max-width: none;
 }
 .upd-banner.installing {
   border-color: rgba(var(--cyan-rgb), 0.38);

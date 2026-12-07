@@ -488,6 +488,7 @@ export default function App() {
 
   const animations = cfg.animations ?? true;
   const activeTheme: ThemeId = normalizeTheme(cfg.theme);
+  const isLibraryView = page === "jogos" && !selectedGameId;
 
   useSmoothScroll(mainRef, animations);
   useSmoothScroll(navRef, animations);
@@ -865,7 +866,7 @@ export default function App() {
         </aside>
         <main ref={mainRef}>
           {(upd?.state === "installing" || installingUpd) && (
-            <div className="upd-banner installing">
+            <div className={`upd-banner installing${isLibraryView ? " is-library" : ""}`}>
               <div className="upd-banner-info">
                 <span className="upd-ic">
                   <span className="spin" style={{ display: "inline-flex" }}>{Ui.refresh}</span>
@@ -882,7 +883,7 @@ export default function App() {
             </div>
           )}
           {upd?.state === "ready" && !installingUpd && !updDismissed && (
-            <div className="upd-banner">
+            <div className={`upd-banner${isLibraryView ? " is-library" : ""}`}>
               <div className="upd-banner-info">
                 <span className="upd-ic">{Ui.download}</span>
                 <div>
@@ -919,7 +920,10 @@ export default function App() {
               </div>
             </div>
           )}
-          <div key={page === "jogos" && selectedGameId ? `game:${selectedGameId}` : page} className="content page-stage">
+          <div
+            key={page === "jogos" && selectedGameId ? `game:${selectedGameId}` : page}
+            className={`content page-stage${isLibraryView ? " is-library" : ""}`}
+          >
             {page === "painel" && (
               <Painel
                 diag={diag}
@@ -1663,7 +1667,7 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
   const [showHidden, setShowHidden] = useState(false);
   const [presets, setPresets] = useState<FilterPreset[]>(() => loadFilterPresets());
   const [presetDraft, setPresetDraft] = useState("");
-  const [visibleLimit, setVisibleLimit] = useState(60);
+  const [visibleLimit, setVisibleLimit] = useState(80);
   const [view, setView] = useState<"grid" | "list">(() => (localStorage.getItem("vonryx-games-view") === "list" ? "list" : "grid"));
   const [cardSize, setCardSize] = useState<CardSize>(() => {
     const saved = localStorage.getItem("vonryx-card-size");
@@ -1794,7 +1798,7 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
 
   // Reseta janela de renderização quando filtros mudam
   useEffect(() => {
-    setVisibleLimit(60);
+    setVisibleLimit(80);
   }, [tab, q, selLaunchers, selGenres, onlyMeasured, onlyOptimized, onlyWithCover, showHidden, sort, group]);
 
   // Carregamento progressivo suave via IntersectionObserver ao rolar bibliotecas grandes (1000+ jogos)
@@ -1804,10 +1808,10 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
     const obs = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
-          setVisibleLimit((v) => Math.min(list.length, v + 60));
+          setVisibleLimit((v) => Math.min(list.length, v + 80));
         }
       },
-      { rootMargin: "320px" },
+      { rootMargin: "360px" },
     );
     obs.observe(el);
     return () => obs.disconnect();
@@ -2534,6 +2538,23 @@ function pctDelta(cur: number, base: number): number | null {
 function TelemetryChart({ primary, baseline }: { primary: Session; baseline: Session | null }) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [inGameOnly, setInGameOnly] = useState(true);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [chartW, setChartW] = useState(900);
+
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return;
+    const measure = () => {
+      const w = Math.round(el.getBoundingClientRect().width);
+      if (w >= 320) setChartW(w);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   const gpuMode = isGpuOnly(primary.metrics);
   const pStats = gameplayStats(primary.metrics);
   const bStats = baseline && baseline.id !== primary.id ? gameplayStats(baseline.metrics) : null;
@@ -2548,7 +2569,7 @@ function TelemetryChart({ primary, baseline }: { primary: Session; baseline: Ses
   if (pData.length < 2) return null;
 
   const unit = gpuMode ? "% GPU" : "FPS";
-  const W = 900, H = 256, PX = 16, PY = 20;
+  const W = chartW, H = 256, PX = 16, PY = 20;
   const all = [...pData, ...bData];
   const maxV = gpuMode ? Math.min(100, Math.max(...all, 80) * 1.1) : Math.max(...all) * 1.12;
   const minV = gpuMode ? 0 : Math.max(0, Math.min(...all) * 0.78);
@@ -2591,10 +2612,13 @@ function TelemetryChart({ primary, baseline }: { primary: Session; baseline: Ses
               type="button"
               className={`tag clickable ${inGameOnly ? "auto" : ""}`}
               style={{ cursor: "pointer" }}
-              onClick={() => setInGameOnly((v) => !v)}
+              onClick={() => {
+                setHoverIdx(null);
+                setInGameOnly((v) => !v);
+              }}
               title="Alterna entre apenas gameplay (sem picos de menu/loading) e a sessão bruta inteira"
             >
-              {inGameOnly ? "Só in-game (sem menus)" : "Sessão completa (com menus)"}
+              {inGameOnly ? "in-game" : "Sessão completa"}
             </button>
           )}
         </div>
@@ -2611,11 +2635,24 @@ function TelemetryChart({ primary, baseline }: { primary: Session; baseline: Ses
       </div>
 
       <svg
+        ref={svgRef}
         className="tchart"
         viewBox={`0 0 ${W} ${H}`}
         onMouseMove={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect();
-          const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+          const svg = e.currentTarget;
+          const ctm = svg.getScreenCTM();
+          let svgX: number;
+          if (ctm) {
+            const pt = svg.createSVGPoint();
+            pt.x = e.clientX;
+            pt.y = e.clientY;
+            svgX = pt.matrixTransform(ctm.inverse()).x;
+          } else {
+            const rect = svg.getBoundingClientRect();
+            svgX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * W;
+          }
+          const innerW = Math.max(1, W - PX * 2);
+          const ratio = Math.max(0, Math.min(1, (svgX - PX) / innerW));
           setHoverIdx(Math.round(ratio * (pData.length - 1)));
         }}
         onMouseLeave={() => setHoverIdx(null)}
