@@ -14,6 +14,7 @@ mod shared_mem;
 mod single_instance;
 mod sqlite_ro;
 mod store;
+mod store_connectors;
 mod telemetry;
 mod tweaks;
 mod updater;
@@ -816,6 +817,41 @@ fn detect_library_sources() -> library_sync::DetectedLibrarySources {
 }
 
 #[tauri::command]
+fn list_store_connectors() -> Vec<store_connectors::StoreConnectorStatus> {
+    store_connectors::list_statuses()
+}
+
+#[tauri::command]
+async fn connect_store_account(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    store: String,
+    force_login: Option<bool>,
+) -> Result<(), String> {
+    let shared = state.games.clone();
+    let force = force_login.unwrap_or(false);
+    blocking(move || store_connectors::open_store_auth(app, shared, store, force)).await
+}
+
+#[tauri::command]
+async fn disconnect_store_account(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    store: String,
+) -> Result<Vec<games::Game>, String> {
+    let shared = state.games.clone();
+    let list = blocking(move || {
+        store_connectors::disconnect_store(&store)?;
+        let refreshed = games::detect_all();
+        *shared.lock().unwrap() = refreshed.clone();
+        Ok(refreshed)
+    })
+    .await?;
+    let _ = app.emit("games-updated", &list);
+    Ok(list)
+}
+
+#[tauri::command]
 fn open_game_folder(state: State<'_, AppState>, game_id: String) -> Result<(), String> {
     let dir = state
         .games
@@ -1173,13 +1209,16 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                // Fechar = esconder na bandeja (libera a interface, mantém o núcleo leve)
-                api.prevent_close();
-                let _ = window.hide();
                 if window.label() == "main" {
+                    // Fechar = esconder na bandeja (libera a interface, mantém o núcleo leve)
+                    api.prevent_close();
+                    let _ = window.hide();
                     let st = window.state::<AppState>();
                     let cap_st = st.capture.lock().unwrap().status();
                     st.overlay.clear_preview(window.app_handle(), cap_st.active.then_some(cap_st.pid));
+                } else if window.label() == "store-auth" {
+                    // Permite fechar normalmente a janela de login da loja e avisa o frontend
+                    let _ = window.app_handle().emit("store-auth-closed", ());
                 }
             }
         })
@@ -1227,6 +1266,9 @@ pub fn run() {
             sync_libraries,
             detect_steam_account,
             detect_library_sources,
+            list_store_connectors,
+            connect_store_account,
+            disconnect_store_account,
             open_game_folder,
             get_autostart,
             set_autostart,

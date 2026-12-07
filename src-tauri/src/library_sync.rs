@@ -1740,13 +1740,14 @@ fn enrich_game_from_catalog(dst: &mut Game, src: &Game) {
     }
 }
 
-/// Mescla jogos não instalados vindos dos catálogos locais (Steam, Epic, EA, GOG Galaxy, Playnite, Amazon, itch.io)
+/// Mescla jogos não instalados vindos das contas conectadas nativamente e dos catálogos locais
+/// (Steam, Epic, GOG, EA, Ubisoft, Xbox, Battle.net, Amazon, itch.io e Playnite opcional)
 /// com os jogos já instalados sem duplicar — enriquecendo capas/banners/gêneros dos já detectados.
 pub fn merge_uninstalled_catalog(installed_games: &mut Vec<Game>, cfg: &LibraryIntegrationsConfig) {
     if !cfg.import_uninstalled {
         return;
     }
-    let mut catalog = Vec::new();
+    let mut catalog = crate::store_connectors::load_all_cached_games(cfg);
     if cfg.steam {
         catalog.extend(steam_uninstalled());
     }

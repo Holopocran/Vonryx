@@ -2,7 +2,7 @@ import { CSSProperties, ReactNode, RefObject, useCallback, useEffect, useMemo, u
 import { createPortal, flushSync } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { api, fmt, formatUpdateLabel, formatVersionBuild, CaptureStatus, Check, Config, Diagnosis, Game, GameMetadataInput, GameOptimizationPlan, LibraryIntegrationsConfig, MetadataCandidate, MetadataSourcesConfig, Metrics, normalizeTheme, OptimizedGameProfile, OverlayConfig, OverlayPosition, OverlayStyle, Session, ThemeId, TweakBackup, UpdateStatus } from "./api";
+import { api, fmt, formatUpdateLabel, formatVersionBuild, CaptureStatus, Check, Config, Diagnosis, Game, GameMetadataInput, GameOptimizationPlan, LibraryIntegrationsConfig, MetadataCandidate, MetadataSourcesConfig, Metrics, normalizeTheme, OptimizedGameProfile, OverlayConfig, OverlayPosition, OverlayStyle, Session, StoreConnectorEvent, StoreConnectorStatus, ThemeId, TweakBackup, UpdateStatus } from "./api";
 import { MonolithLoader, MonolithMark, SplashScreen, ThemeContext } from "./MonolithMark";
 import { exportFpsShareCard } from "./shareCard";
 import "./App.css";
@@ -4162,9 +4162,15 @@ function Ajustes({
   const [syncBusy, setSyncBusy] = useState(false);
   const [autoSteamId, setAutoSteamId] = useState<string | null>(null);
   const [playniteDetected, setPlayniteDetected] = useState(false);
+  const [connectors, setConnectors] = useState<StoreConnectorStatus[]>([]);
+  const [connBusy, setConnBusy] = useState<string | null>(null);
   const ov: OverlayConfig = { ...DEFAULT_OVERLAY, ...cfg.overlay };
   const metaSrc: MetadataSourcesConfig = { ...DEFAULT_METADATA_SOURCES, ...cfg.metadata_sources };
   const libInt: LibraryIntegrationsConfig = { ...DEFAULT_LIBRARY_INTEGRATIONS, ...cfg.library_integrations };
+
+  const reloadConnectors = useCallback(() => {
+    api.listStoreConnectors().then(setConnectors).catch(() => {});
+  }, []);
 
   useEffect(() => {
     api
@@ -4176,7 +4182,60 @@ function Ajustes({
       .catch(() => {
         api.detectSteamAccount().then(setAutoSteamId).catch(() => {});
       });
-  }, []);
+    reloadConnectors();
+  }, [reloadConnectors]);
+
+  useEffect(() => {
+    let alive = true;
+    const unsubs: Array<() => void> = [];
+    listen<StoreConnectorEvent>("store-connector-updated", (e) => {
+      if (!alive) return;
+      const ev = e.payload;
+      setConnBusy((cur) => (cur === ev.store ? null : cur));
+      reloadConnectors();
+      api.getConfig().then(setCfg).catch(() => {});
+      notify(ev.message, !ev.ok);
+    }).then((fn) => {
+      if (alive) unsubs.push(fn);
+      else fn();
+    });
+    listen("store-auth-closed", () => {
+      if (!alive) return;
+      setConnBusy(null);
+    }).then((fn) => {
+      if (alive) unsubs.push(fn);
+      else fn();
+    });
+    return () => {
+      alive = false;
+      unsubs.forEach((fn) => fn());
+    };
+  }, [notify, reloadConnectors, setCfg]);
+
+  const handleConnectStore = async (storeId: string, forceLogin = false) => {
+    setConnBusy(storeId);
+    try {
+      await api.connectStoreAccount(storeId, forceLogin);
+    } catch (e) {
+      setConnBusy(null);
+      notify(String(e), true);
+    }
+  };
+
+  const handleDisconnectStore = async (storeId: string, label: string) => {
+    setConnBusy(storeId);
+    try {
+      const updated = await api.disconnectStoreAccount(storeId);
+      setGames(updated);
+      reloadConnectors();
+      api.getConfig().then(setCfg).catch(() => {});
+      notify(`Conta ${label} desconectada`);
+    } catch (e) {
+      notify(String(e), true);
+    } finally {
+      setConnBusy(null);
+    }
+  };
 
   const storeStats = useMemo(() => {
     const map: Record<string, { inst: number; uninst: number }> = {};
@@ -4353,6 +4412,84 @@ function Ajustes({
             })}
           </div>
         </div>
+
+        {libInt.import_uninstalled && connectors.length > 0 && (
+          <>
+            <div className="sep" />
+            <div className="field">
+              <div className="row between" style={{ gap: 12 }}>
+                <div>
+                  <label style={{ marginBottom: 0 }}>Contas conectadas (opcional)</label>
+                  <small className="mut" style={{ display: "block", marginTop: 2 }}>
+                    Conecte diretamente pelo login oficial de cada loja para ver 100% dos seus jogos não instalados sem precisar de Playnite ou GOG Galaxy. Nenhuma senha é salva — apenas o catálogo local.
+                  </small>
+                </div>
+              </div>
+              <div className="store-conn-grid">
+                {connectors.map((c) => {
+                  const busy = connBusy === c.store;
+                  const syncDate = c.synced_at
+                    ? new Date(c.synced_at).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })
+                    : null;
+                  const sub = c.connected
+                    ? [
+                        c.account_name || "Conta conectada",
+                        c.game_count > 0 ? `${fmt(c.game_count)} jogos` : null,
+                        syncDate ? `sync ${syncDate}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : c.store === "xbox"
+                      ? "Conecte para importar PC e Game Pass"
+                      : "Leitura local ativa · conecte para catálogo completo";
+                  return (
+                    <div key={c.store} className={`store-conn-card ${c.connected ? "on" : ""}`}>
+                      <div className="store-conn-meta">
+                        <div className="store-conn-head">
+                          <span className="store-conn-dot" />
+                          <b>{c.label}</b>
+                        </div>
+                        <small title={sub}>{sub}</small>
+                      </div>
+                      <div className="store-conn-actions">
+                        <button
+                          type="button"
+                          className="btn ghost sm"
+                          disabled={syncBusy || connBusy !== null}
+                          onClick={() => handleConnectStore(c.store, false)}
+                          title={c.connected ? "Atualizar catálogo desta conta" : `Abrir login oficial ${c.label}`}
+                        >
+                          {busy ? (
+                            <>
+                              <span className="spin" style={{ display: "inline-flex" }}>{Ui.refresh}</span>
+                              {c.connected ? "Atualizando…" : "Conectando…"}
+                            </>
+                          ) : c.connected ? (
+                            "Atualizar"
+                          ) : (
+                            "Conectar"
+                          )}
+                        </button>
+                        {c.connected && (
+                          <button
+                            type="button"
+                            className="btn ghost icon-btn"
+                            disabled={syncBusy || connBusy !== null}
+                            title={`Desconectar ${c.label}`}
+                            aria-label={`Desconectar ${c.label}`}
+                            onClick={() => handleDisconnectStore(c.store, c.label)}
+                          >
+                            {Ui.close}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
 
         <div className="sep" />
 
@@ -4736,65 +4873,6 @@ function Ajustes({
             onChange={(e) => updateMetaSources({ cheapshark: e.target.checked })}
           />
         </label>
-
-        <div className="sep" />
-
-        <div className="field">
-          <div className="row between" style={{ gap: 12 }}>
-            <div>
-              <label style={{ marginBottom: 0 }}>Pastas extras de jogos e emuladores</label>
-              <small className="mut" style={{ display: "block", marginTop: 2 }}>
-                PCSX2 (PS2), RPCS3 (PS3), shadPS4 (PS4), Cemu (Wii U), Switch, jogos portáteis e pastas padrão já são detectados automaticamente
-              </small>
-            </div>
-            <button
-              type="button"
-              className="btn ghost sm"
-              disabled={syncBusy}
-              onClick={async () => {
-                try {
-                  const picked = await api.pickFolder();
-                  if (!picked) return;
-                  const cur = libInt.custom_scan_dirs || [];
-                  if (cur.some((d) => d.toLowerCase() === picked.toLowerCase())) {
-                    notify("Esta pasta já está na lista de varredura");
-                    return;
-                  }
-                  updateLibInt({ custom_scan_dirs: [...cur, picked] });
-                } catch (e) {
-                  notify(String(e), true);
-                }
-              }}
-            >
-              {Ui.plus}
-              Adicionar pasta
-            </button>
-          </div>
-
-          {(libInt.custom_scan_dirs || []).length > 0 && (
-            <div className="scan-dirs-list">
-              {(libInt.custom_scan_dirs || []).map((dir) => (
-                <div key={dir} className="scan-dir-row">
-                  <span className="mono" title={dir}>{dir}</span>
-                  <button
-                    type="button"
-                    className="btn ghost icon-btn"
-                    disabled={syncBusy}
-                    title="Remover pasta"
-                    aria-label="Remover pasta"
-                    onClick={() =>
-                      updateLibInt({
-                        custom_scan_dirs: (libInt.custom_scan_dirs || []).filter((d) => d !== dir),
-                      })
-                    }
-                  >
-                    {Ui.close}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
 
         <div className="sep" />
 

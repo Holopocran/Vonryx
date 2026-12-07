@@ -241,6 +241,24 @@ export type DetectedLibrarySources = {
   steam_id: string | null;
 };
 
+export type StoreConnectorStatus = {
+  store: string;
+  label: string;
+  connected: boolean;
+  account_name: string | null;
+  game_count: number;
+  synced_at: string | null;
+  can_silent_refresh: boolean;
+};
+
+export type StoreConnectorEvent = {
+  store: string;
+  ok: boolean;
+  message: string;
+  game_count: number;
+  account_name: string | null;
+};
+
 export type LibraryIntegrationsConfig = {
   import_uninstalled: boolean;
   steam: boolean;
@@ -341,6 +359,10 @@ export const api = {
   syncLibraries: () => invoke<Game[]>("sync_libraries"),
   detectSteamAccount: () => invoke<string | null>("detect_steam_account"),
   detectLibrarySources: () => invoke<DetectedLibrarySources>("detect_library_sources"),
+  listStoreConnectors: () => invoke<StoreConnectorStatus[]>("list_store_connectors"),
+  connectStoreAccount: (store: string, forceLogin = false) =>
+    invoke<void>("connect_store_account", { store, forceLogin }),
+  disconnectStoreAccount: (store: string) => invoke<Game[]>("disconnect_store_account", { store }),
   openGameFolder: (gameId: string) => invoke<void>("open_game_folder", { gameId }),
   getAutostart: () => invoke<boolean>("get_autostart"),
   setAutostart: (enabled: boolean) => invoke<boolean>("set_autostart", { enabled }),
