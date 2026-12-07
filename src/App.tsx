@@ -1657,6 +1657,13 @@ function fmtPlaytime(mins?: number): string | null {
   return h >= 10 ? `${Math.round(h)} h` : `${h.toFixed(1).replace(".", ",")} h`;
 }
 
+function buildPageTokens(cur: number, total: number): (number | "dots")[] {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  if (cur <= 4) return [1, 2, 3, 4, 5, "dots", total];
+  if (cur >= total - 3) return [1, "dots", total - 4, total - 3, total - 2, total - 1, total];
+  return [1, "dots", cur - 1, cur, cur + 1, "dots", total];
+}
+
 function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedGames, favIds, hiddenIds, onToggleFav, cap, animations, notify, onStop, onOpen }: {
   games: Game[]; setGames: (g: Game[]) => void; sessions: Session[]; optimizedProfiles: Record<string, OptimizedGameProfile>;
   refreshOptimizedGames: () => void; favIds: Set<string>; hiddenIds: Set<string>; onToggleFav: (id: string) => void;
@@ -1683,7 +1690,12 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
   const [showHidden, setShowHidden] = useState(false);
   const [presets, setPresets] = useState<FilterPreset[]>(() => loadFilterPresets());
   const [presetDraft, setPresetDraft] = useState("");
-  const [visibleLimit, setVisibleLimit] = useState(80);
+  const [page, setPage] = useState<number>(() => {
+    const saved = Number(sessionStorage.getItem("vonryx-lib-page") || "1");
+    return Number.isFinite(saved) && saved >= 1 ? Math.floor(saved) : 1;
+  });
+  const [pageDir, setPageDir] = useState<"next" | "prev">("next");
+  const [pageAnimKey, setPageAnimKey] = useState(0);
   const [view, setView] = useState<"grid" | "list">(() => (localStorage.getItem("vonryx-games-view") === "list" ? "list" : "grid"));
   const [cardSize, setCardSize] = useState<CardSize>(() => {
     const saved = localStorage.getItem("vonryx-card-size");
@@ -1695,12 +1707,13 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
   const [newPath, setNewPath] = useState("");
   const [picking, setPicking] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const filterSigRef = useRef<string | null>(null);
 
   useEffect(() => { sessionStorage.setItem("vonryx-lib-q", q); }, [q]);
   useEffect(() => { sessionStorage.setItem("vonryx-lib-tab", tab); }, [tab]);
   useEffect(() => { sessionStorage.setItem("vonryx-lib-launchers", JSON.stringify(selLaunchers)); }, [selLaunchers]);
   useEffect(() => { sessionStorage.setItem("vonryx-lib-genres", JSON.stringify(selGenres)); }, [selGenres]);
+  useEffect(() => { sessionStorage.setItem("vonryx-lib-page", String(page)); }, [page]);
   useEffect(() => { localStorage.setItem("vonryx-lib-sort", sort); }, [sort]);
   useEffect(() => { localStorage.setItem("vonryx-lib-group", group); }, [group]);
   useEffect(() => { localStorage.setItem("vonryx-card-size", cardSize); }, [cardSize]);
@@ -1825,28 +1838,68 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
     return sorted;
   }, [q, games, list, sortGames]);
 
-  // Reseta janela de renderização quando filtros mudam
-  useEffect(() => {
-    setVisibleLimit(80);
-  }, [tab, q, selLaunchers, selGenres, onlyMeasured, onlyOptimized, onlyWithCover, showHidden, sort, group]);
+  // Paginação fixa adaptada à densidade (mantém a tela enxuta sem rolagem infinita)
+  const pageSize = view === "list" ? 24 : cardSize === "sm" ? 40 : cardSize === "lg" ? 18 : 28;
+  const activePool = list.length > 0 ? list : outsideMatches;
+  const totalPages = Math.max(1, Math.ceil(activePool.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pageStart = (safePage - 1) * pageSize;
+  const pageEnd = Math.min(activePool.length, pageStart + pageSize);
 
-  // Carregamento progressivo suave via IntersectionObserver ao rolar bibliotecas grandes (1000+ jogos)
+  // Volta para a página 1 apenas quando os filtros mudam de fato (preserva a página ao voltar dos detalhes)
+  const filterSig = `${tab}|${q}|${selLaunchers.join(",")}|${selGenres.join(",")}|${onlyMeasured}|${onlyOptimized}|${onlyWithCover}|${showHidden}|${sort}|${group}`;
   useEffect(() => {
-    const el = sentinelRef.current;
-    if (!el || visibleLimit >= list.length) return;
-    const obs = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setVisibleLimit((v) => Math.min(list.length, v + 80));
-        }
-      },
-      { rootMargin: "360px" },
-    );
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, [visibleLimit, list.length]);
+    if (filterSigRef.current !== null && filterSigRef.current !== filterSig) {
+      setPage(1);
+    }
+    filterSigRef.current = filterSig;
+  }, [filterSig]);
 
-  const displayed = useMemo(() => list.slice(0, visibleLimit), [list, visibleLimit]);
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  const goToPage = useCallback(
+    (next: number) => {
+      const clamped = Math.max(1, Math.min(totalPages, next));
+      if (clamped === safePage) return;
+      setPageDir(clamped > safePage ? "next" : "prev");
+      setMorphed(false);
+      setPage(clamped);
+      setPageAnimKey((k) => k + 1);
+    },
+    [safePage, totalPages],
+  );
+
+  // Atalhos PageDown / PageUp para trocar de página rapidamente sem rolar a tela
+  useEffect(() => {
+    if (totalPages <= 1 || adding) return;
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (document.activeElement?.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      if (e.key === "PageDown") {
+        e.preventDefault();
+        goToPage(safePage + 1);
+      } else if (e.key === "PageUp") {
+        e.preventDefault();
+        goToPage(safePage - 1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [totalPages, adding, safePage, goToPage]);
+
+  const displayed = useMemo(
+    () => (list.length > 0 ? list.slice(pageStart, pageStart + pageSize) : []),
+    [list, pageStart, pageSize],
+  );
+  const displayedOutside = useMemo(
+    () =>
+      list.length === 0
+        ? outsideMatches.slice(pageStart, pageStart + pageSize)
+        : outsideMatches.slice(0, 28),
+    [list.length, outsideMatches, pageStart, pageSize],
+  );
 
   const groupedSections = useMemo(() => {
     if (group === "none") return null;
@@ -1944,7 +1997,7 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
     if (next === view) return;
     localStorage.setItem("vonryx-games-view", next);
     const doc = document as DocWithVT;
-    if (animations && list.length <= 80 && typeof doc.startViewTransition === "function") {
+    if (animations && displayed.length <= 48 && typeof doc.startViewTransition === "function") {
       doc.startViewTransition(() => {
         flushSync(() => {
           setMorphed(true);
@@ -1961,7 +2014,7 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
     if (next === cardSize) return;
     localStorage.setItem("vonryx-card-size", next);
     const doc = document as DocWithVT;
-    if (animations && view === "grid" && list.length <= 80 && typeof doc.startViewTransition === "function") {
+    if (animations && view === "grid" && displayed.length <= 48 && typeof doc.startViewTransition === "function") {
       doc.startViewTransition(() => {
         flushSync(() => {
           setMorphed(true);
@@ -2041,13 +2094,15 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
   };
 
   const itemStyle = (g: Game, idx: number): CSSProperties => ({
-    ...(!morphed && idx < 16 ? stagger(idx) : {}),
-    ...(animations && idx < 24 && list.length <= 80 ? ({ viewTransitionName: vtId(g.id) } as CSSProperties) : {}),
+    ...(!morphed && idx < 48 ? ({ "--i": Math.min(idx, 18) } as CSSProperties) : {}),
+    ...(animations && idx < 24 && displayed.length <= 48 ? ({ viewTransitionName: vtId(g.id) } as CSSProperties) : {}),
   });
 
-  const renderItems = (items: Game[]) =>
+  const stageSwapClass = !morphed && pageAnimKey > 0 ? `lib-stage-swap dir-${pageDir}` : "";
+
+  const renderItems = (items: Game[], stageKey?: string) =>
     view === "grid" ? (
-      <div className={`games size-${cardSize}`}>
+      <div key={stageKey} className={`games size-${cardSize} ${stageSwapClass}`}>
         {items.map((g, idx) => {
           const inst = isGameInstalled(g);
           const live = cap?.active && cap.game_name === g.name;
@@ -2059,7 +2114,7 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
           return (
             <div
               key={g.id}
-              className={`gcard clickable ${!morphed && idx < 16 ? "stagger" : ""} ${live ? "live" : ""} ${opt ? "optimized" : ""} ${!inst ? "uninstalled" : ""}`}
+              className={`gcard clickable ${!morphed && idx < 48 ? (pageAnimKey > 0 ? "swap-in" : "stagger") : ""} ${live ? "live" : ""} ${opt ? "optimized" : ""} ${!inst ? "uninstalled" : ""}`}
               style={itemStyle(g, idx)}
               onClick={() => onOpen(g.id)}
             >
@@ -2116,7 +2171,7 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
         })}
       </div>
     ) : (
-      <div className="games-list">
+      <div key={stageKey} className={`games-list ${stageSwapClass}`}>
         {items.map((g, idx) => {
           const inst = isGameInstalled(g);
           const live = cap?.active && cap.game_name === g.name;
@@ -2134,7 +2189,7 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
           return (
             <div
               key={g.id}
-              className={`card grow-row clickable ${!morphed && idx < 16 ? "stagger" : ""} ${live ? "live" : ""} ${opt ? "optimized" : ""} ${!inst ? "uninstalled" : ""}`}
+              className={`card grow-row clickable ${!morphed && idx < 48 ? (pageAnimKey > 0 ? "swap-in" : "stagger") : ""} ${live ? "live" : ""} ${opt ? "optimized" : ""} ${!inst ? "uninstalled" : ""}`}
               style={itemStyle(g, idx)}
               onClick={() => onOpen(g.id)}
             >
@@ -2358,6 +2413,36 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
                 </svg>
               </button>
             </div>
+
+            {totalPages > 1 && (
+              <div className="mini-pager" role="navigation" aria-label="Paginação rápida">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  title="Página anterior (PageUp)"
+                  aria-label="Página anterior"
+                  onClick={() => goToPage(safePage - 1)}
+                >
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M9.75 3.75L5.5 8l4.25 4.25" />
+                  </svg>
+                </button>
+                <span className="mini-pager-pos" title={`Exibindo ${pageStart + 1}–${pageEnd} de ${activePool.length}`}>
+                  <b>{safePage}</b>/{totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  title="Próxima página (PageDown)"
+                  aria-label="Próxima página"
+                  onClick={() => goToPage(safePage + 1)}
+                >
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M6.25 3.75L10.5 8l-4.25 4.25" />
+                  </svg>
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -2498,7 +2583,7 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
         <>
           {list.length > 0 &&
             (groupedSections ? (
-              <div className="lib-groups">
+              <div key={`grp-${safePage}-${pageAnimKey}`} className={`lib-groups ${stageSwapClass}`}>
                 {groupedSections.map(([heading, items]) => (
                   <section key={heading}>
                     <div className="lib-group-head">
@@ -2510,7 +2595,7 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
                 ))}
               </div>
             ) : (
-              renderItems(displayed)
+              renderItems(displayed, `pg-${safePage}-${pageAnimKey}`)
             ))}
 
           {outsideMatches.length > 0 && (
@@ -2543,33 +2628,62 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
                   Ver todos os jogos
                 </button>
               </div>
-              {renderItems(outsideMatches.slice(0, list.length === 0 ? visibleLimit : 48))}
-              {list.length === 0 && visibleLimit < outsideMatches.length && (
-                <div className="lib-more">
-                  <button
-                    type="button"
-                    className="btn ghost"
-                    onClick={() => setVisibleLimit((v) => Math.min(outsideMatches.length, v + 80))}
-                  >
-                    Carregar mais ({outsideMatches.length - visibleLimit} restantes)
-                  </button>
-                </div>
-              )}
+              {renderItems(displayedOutside, list.length === 0 ? `out-${safePage}-${pageAnimKey}` : undefined)}
             </div>
           )}
         </>
       )}
 
-      {visibleLimit < list.length && (
-        <div ref={sentinelRef} className="lib-more">
-          <button
-            type="button"
-            className="btn ghost"
-            onClick={() => setVisibleLimit((v) => Math.min(list.length, v + 80))}
-          >
-            Carregar mais ({list.length - visibleLimit} restantes)
-          </button>
-        </div>
+      {totalPages > 1 && (
+        <nav className="lib-pager" aria-label="Navegação por páginas da biblioteca">
+          <div className="lib-pager-info">
+            Mostrando <b>{fmt(pageStart + 1)}–{fmt(pageEnd)}</b> de <b>{fmt(activePool.length)}</b> jogos
+          </div>
+
+          <div className="lib-pager-controls">
+            <button
+              type="button"
+              className="btn ghost sm"
+              disabled={safePage <= 1}
+              onClick={() => goToPage(safePage - 1)}
+            >
+              <svg className="ui-ic sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9.75 3.75L5.5 8l4.25 4.25" />
+              </svg>
+              Anterior
+            </button>
+
+            <div className="lib-pager-nums">
+              {buildPageTokens(safePage, totalPages).map((tok, i) =>
+                tok === "dots" ? (
+                  <span key={`d-${i}`} className="lib-pager-dots">…</span>
+                ) : (
+                  <button
+                    key={tok}
+                    type="button"
+                    className={`lib-pager-num ${tok === safePage ? "on" : ""}`}
+                    aria-current={tok === safePage ? "page" : undefined}
+                    onClick={() => goToPage(tok)}
+                  >
+                    {tok}
+                  </button>
+                ),
+              )}
+            </div>
+
+            <button
+              type="button"
+              className="btn primary sm"
+              disabled={safePage >= totalPages}
+              onClick={() => goToPage(safePage + 1)}
+            >
+              Próxima
+              <svg className="ui-ic sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M6.25 3.75L10.5 8l-4.25 4.25" />
+              </svg>
+            </button>
+          </div>
+        </nav>
       )}
 
       {adding &&
