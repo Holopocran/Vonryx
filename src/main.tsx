@@ -54,40 +54,43 @@ class ErrorBoundary extends React.Component<
           flexDirection: "column",
           alignItems: "center",
           justifyContent: "center",
-          gap: 14,
+          gap: 16,
           padding: 32,
-          background: "#07050c",
-          color: "#f2effa",
+          background: "#141415",
+          color: "#ededed",
           fontFamily: "Inter, Segoe UI, sans-serif",
           textAlign: "center",
         }}
       >
-        <div style={{ fontSize: 11, letterSpacing: "0.2em", color: "#ff7a18", fontWeight: 700 }}>
-          VONRYX · RELATÓRIO DE ERRO
+        <div style={{ fontSize: 12, color: "#a855f7", fontWeight: 500 }}>
+          Relatório de erro · VONRYX
         </div>
-        <h1 style={{ fontSize: 24, margin: 0 }}>A interface encontrou um erro inesperado</h1>
-        <p style={{ maxWidth: 520, color: "#9a91b3", fontSize: 13.5, margin: 0 }}>
-          O erro já foi gravado automaticamente em <code>%LOCALAPPDATA%\VONRYX\logs\vonryx.log</code>. Você pode
-          copiar os logs abaixo para enviar ao suporte ou recarregar o aplicativo.
+        <h1 style={{ fontSize: 24, fontWeight: 600, letterSpacing: "-0.02em", margin: 0 }}>
+          A interface encontrou um erro inesperado
+        </h1>
+        <p style={{ maxWidth: 520, color: "#a1a1a6", fontSize: 14, lineHeight: 1.5, margin: 0 }}>
+          O erro foi gravado em <code>%LOCALAPPDATA%\VONRYX\logs\vonryx.log</code>. Você pode copiar os logs abaixo
+          para enviar ao suporte ou recarregar o aplicativo.
         </p>
         <pre
           style={{
             maxWidth: 620,
             width: "100%",
             textAlign: "left",
-            background: "#141022",
-            border: "1px solid #2a2142",
-            borderRadius: 10,
-            padding: 12,
-            fontSize: 11.5,
-            color: "#e9d5ff",
+            background: "#19191b",
+            border: "1px solid rgba(237, 237, 237, 0.08)",
+            borderRadius: 12,
+            padding: 16,
+            fontSize: 12,
+            fontFamily: "JetBrains Mono, Consolas, monospace",
+            color: "#ededed",
             overflow: "auto",
             maxHeight: 160,
           }}
         >
           {this.state.error.message}
         </pre>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
           <button
             onClick={async () => {
               const logs = await api.getRecentLogs(120).catch(() => this.state.error?.stack || "");
@@ -95,27 +98,31 @@ class ErrorBoundary extends React.Component<
               this.setState({ copied: true });
             }}
             style={{
-              padding: "9px 14px",
+              height: 36,
+              padding: "0 16px",
               borderRadius: 8,
-              border: "1px solid #a855f7",
-              background: "rgba(168,85,247,0.2)",
-              color: "#fff",
+              border: "1px solid rgba(237, 237, 237, 0.14)",
+              background: "#232325",
+              color: "#ededed",
               cursor: "pointer",
-              fontWeight: 600,
+              fontWeight: 500,
+              fontSize: 13,
             }}
           >
-            {this.state.copied ? "✓ Logs copiados!" : "Copiar últimos logs"}
+            {this.state.copied ? "Logs copiados" : "Copiar últimos logs"}
           </button>
           <button
             onClick={() => api.openLogsFolder()}
             style={{
-              padding: "9px 14px",
+              height: 36,
+              padding: "0 16px",
               borderRadius: 8,
-              border: "1px solid #44366b",
-              background: "#141022",
-              color: "#f2effa",
+              border: "1px solid rgba(237, 237, 237, 0.08)",
+              background: "#19191b",
+              color: "#a1a1a6",
               cursor: "pointer",
-              fontWeight: 600,
+              fontWeight: 500,
+              fontSize: 13,
             }}
           >
             Abrir pasta de logs
@@ -123,13 +130,15 @@ class ErrorBoundary extends React.Component<
           <button
             onClick={() => window.location.reload()}
             style={{
-              padding: "9px 14px",
+              height: 36,
+              padding: "0 16px",
               borderRadius: 8,
               border: 0,
-              background: "linear-gradient(135deg,#a855f7,#ff7a18)",
-              color: "#fff",
+              background: "#9333ea",
+              color: "#ffffff",
               cursor: "pointer",
-              fontWeight: 700,
+              fontWeight: 500,
+              fontSize: 13,
             }}
           >
             Recarregar VONRYX

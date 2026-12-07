@@ -11,7 +11,7 @@ type Page = "painel" | "diagnostico" | "jogos" | "sessoes" | "config";
 
 const Icons: Record<Page, ReactNode> = {
   painel: (
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
       <rect x="2.5" y="2.5" width="6" height="6" rx="1.4" />
       <rect x="11.5" y="2.5" width="6" height="6" rx="1.4" />
       <rect x="2.5" y="11.5" width="6" height="6" rx="1.4" />
@@ -19,28 +19,118 @@ const Icons: Record<Page, ReactNode> = {
     </svg>
   ),
   diagnostico: (
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <path d="M2.5 10h3l2-5.5 3.5 11 2.2-5.5H17.5" />
     </svg>
   ),
   jogos: (
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
       <path d="M5.5 4.2L15.8 10 5.5 15.8V4.2z" />
     </svg>
   ),
   sessoes: (
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
       <path d="M3.5 15.5V10.5M8 15.5V6.5M12.5 15.5V9M17 15.5V4.5" />
     </svg>
   ),
   config: (
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
       <path d="M3 5.5h14M3 10h14M3 14.5h14" />
-      <circle cx="7" cy="5.5" r="1.8" fill="var(--bg-carbon)" />
-      <circle cx="13" cy="10" r="1.8" fill="var(--bg-carbon)" />
-      <circle cx="8.5" cy="14.5" r="1.8" fill="var(--bg-carbon)" />
+      <circle cx="7" cy="5.5" r="1.8" fill="var(--bg-chrome)" />
+      <circle cx="13" cy="10" r="1.8" fill="var(--bg-chrome)" />
+      <circle cx="8.5" cy="14.5" r="1.8" fill="var(--bg-chrome)" />
     </svg>
   ),
+};
+
+const Ui = {
+  zap: (
+    <svg className="ui-ic sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 1.75L3.5 9h4.25L7 14.25 12.5 7H8.25L9 1.75z" />
+    </svg>
+  ),
+  zapXs: (
+    <svg className="ui-ic xs" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 1.75L3.5 9h4.25L7 14.25 12.5 7H8.25L9 1.75z" />
+    </svg>
+  ),
+  check: (
+    <svg className="ui-ic sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3.25 8.5l3 3 6.5-6.5" />
+    </svg>
+  ),
+  checkXs: (
+    <svg className="ui-ic xs" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3.25 8.5l3 3 6.5-6.5" />
+    </svg>
+  ),
+  alert: (
+    <svg className="ui-ic sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M8 5v3.5M8 11.25h.01" />
+      <circle cx="8" cy="8" r="6" />
+    </svg>
+  ),
+  info: (
+    <svg className="ui-ic sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="8" cy="8" r="6" />
+      <path d="M8 7.5V11M8 5.25h.01" />
+    </svg>
+  ),
+  starXs: (
+    <svg className="ui-ic xs" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M8 2.2l1.8 3.65 4.02.58-2.91 2.84.69 4.01L8 11.38l-3.6 1.9.69-4.01-2.91-2.84 4.02-.58L8 2.2z" />
+    </svg>
+  ),
+  refresh: (
+    <svg className="ui-ic sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M13.25 8a5.25 5.25 0 11-1.54-3.71L13.25 5.8M13.25 2.75V5.8H10.2" />
+    </svg>
+  ),
+  arrowLeft: (
+    <svg className="ui-ic sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12.5 8h-9M7 4.25L3.25 8 7 11.75" />
+    </svg>
+  ),
+  arrowRight: (
+    <svg className="ui-ic sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3.5 8h9M9 4.25L12.75 8 9 11.75" />
+    </svg>
+  ),
+  chevronDown: (
+    <svg className="ui-ic sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4.25 6.25L8 10l3.75-3.75" />
+    </svg>
+  ),
+  close: (
+    <svg className="ui-ic sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+      <path d="M4.25 4.25l7.5 7.5M11.75 4.25l-7.5 7.5" />
+    </svg>
+  ),
+  plus: (
+    <svg className="ui-ic sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+      <path d="M8 3.25v9.5M3.25 8h9.5" />
+    </svg>
+  ),
+  play: (
+    <svg className="ui-ic xs" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <path d="M4 2.8L13 8 4 13.2V2.8z" />
+    </svg>
+  ),
+  external: (
+    <svg className="ui-ic sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5M12 9.5v3a1 1 0 01-1 1H3.5a1 1 0 01-1-1V5a1 1 0 011-1h3" />
+    </svg>
+  ),
+  corner: (pos: OverlayPosition) => {
+    const cx = pos.endsWith("left") ? 5.25 : 10.75;
+    const cy = pos.startsWith("top") ? 5.25 : 10.75;
+    return (
+      <svg className="ui-ic sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+        <rect x="2.25" y="2.25" width="11.5" height="11.5" rx="2" />
+        <rect x={cx - 1.5} y={cy - 1.5} width="3" height="3" rx="0.75" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  },
 };
 
 const NAV: { id: Page; label: string }[] = [
@@ -244,19 +334,19 @@ function useSmoothScroll(ref: RefObject<HTMLElement | null>, enabled: boolean) {
 }
 
 const OVERLAY_STYLES: { id: OverlayStyle; name: string; tag: string; desc: string }[] = [
-  { id: "01", name: "Laser Pill", tag: "Ultra-slim", desc: "Pílula fina de 1 linha no canto com FPS, 1% Low, frametime e GPU." },
-  { id: "02", name: "Telemetry Strip", tag: "Equilibrado", desc: "Barra compacta com FPS, 1% Low, sensores e gráfico de frametime." },
-  { id: "03", name: "Cockpit Card", tag: "Entusiasta", desc: "HUD vertical completo: 1%/0,1% Low, temp/watts, RAM e stutters." },
-  { id: "04", name: "Stealth Floating", tag: "Zero caixa", desc: "Sem fundo nem borda — só números nítidos flutuando sobre o jogo." },
-  { id: "05", name: "Dynamic Pulse Dock", tag: "Inteligente", desc: "Discreto no dia a dia e expande alerta na hora de um stutter." },
-  { id: "06", name: "Pro Telemetry", tag: "Afterburner", desc: "Linhas técnicas completas (GPU °C/MHz/W, VRAM, CPU, RAM, API e gráfico)." },
+  { id: "01", name: "Laser Pill", tag: "Ultra-slim", desc: "Pílula fina de 1 linha no canto com FPS, 1% Low, frametime e GPU" },
+  { id: "02", name: "Telemetry Strip", tag: "Equilibrado", desc: "Barra compacta com FPS, 1% Low, sensores e gráfico de frametime" },
+  { id: "03", name: "Cockpit Card", tag: "Entusiasta", desc: "HUD vertical completo com 1%/0,1% Low, temp/watts, RAM e stutters" },
+  { id: "04", name: "Stealth Floating", tag: "Zero caixa", desc: "Sem fundo nem borda — apenas números nítidos sobre o jogo" },
+  { id: "05", name: "Dynamic Pulse Dock", tag: "Inteligente", desc: "Discreto no dia a dia e expande alerta ao detectar stutter" },
+  { id: "06", name: "Pro Telemetry", tag: "Afterburner", desc: "Linhas técnicas completas com GPU °C/MHz/W, VRAM, CPU, RAM, API e gráfico" },
 ];
 
 const OVERLAY_POSITIONS: { id: OverlayPosition; label: string }[] = [
-  { id: "top-left", label: "↖ Topo Esq" },
-  { id: "top-right", label: "↗ Topo Dir" },
-  { id: "bottom-left", label: "↙ Base Esq" },
-  { id: "bottom-right", label: "↘ Base Dir" },
+  { id: "top-left", label: "Topo esq." },
+  { id: "top-right", label: "Topo dir." },
+  { id: "bottom-left", label: "Base esq." },
+  { id: "bottom-right", label: "Base dir." },
 ];
 
 export default function App() {
@@ -603,7 +693,6 @@ export default function App() {
   return (
     <ThemeContext.Provider value={activeTheme}>
       <div className="window" data-motion={animations ? "on" : "off"} data-theme={activeTheme}>
-        <div className="laser-bar" />
       <Titlebar
         cap={cap}
         busy={diagBusy}
@@ -636,9 +725,7 @@ export default function App() {
           <div className="aside-foot">
             <CaptureBadge cap={cap} stopping={stoppingCap} onStop={stopActiveCapture} />
             <button className="btn primary full" onClick={report}>
-              <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M11 3h6v6M17 3l-8 8M15 11.5V16a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 013 16V7A1.5 1.5 0 014.5 5.5H9" />
-              </svg>
+              {Ui.external}
               Gerar minha página
             </button>
           </div>
@@ -650,7 +737,7 @@ export default function App() {
                 <span className="upd-dot" />
                 <div>
                   <b>Aplicando atualização {formatVersionBuild(upd.version)} automaticamente…</b>
-                  <small>O VONRYX vai instalar em segundo plano e reiniciar sozinho em instantes.</small>
+                  <small>O VONRYX vai instalar em segundo plano e reiniciar em instantes</small>
                 </div>
               </div>
             </div>
@@ -661,7 +748,7 @@ export default function App() {
                 <span className="upd-dot" />
                 <div>
                   <b>Atualização {formatVersionBuild(upd.version)} baixada — aguardando fim da captura</b>
-                  <small>Será aplicada automaticamente assim que você fechar o jogo (ou clique para reiniciar agora).</small>
+                  <small>Será aplicada automaticamente ao fechar o jogo, ou reinicie agora</small>
                 </div>
               </div>
               <div className="row" style={{ gap: 8 }}>
@@ -773,12 +860,12 @@ function Titlebar({
   }, [win]);
 
   const toggleMax = () => win.toggleMaximize().then(() => win.isMaximized().then(setMaxed));
-  const markMode = cap?.active || busy ? "pulse" : "hover";
+  const markMode = cap?.active || busy ? "pulse" : "static";
 
   return (
     <header className="titlebar" data-tauri-drag-region onDoubleClick={toggleMax}>
-      <div className="tb-brand hover-trigger" data-tauri-drag-region>
-        <MonolithMark size={22} mode={markMode} className="tb-mark" />
+      <div className="tb-brand" data-tauri-drag-region>
+        <MonolithMark size={20} mode={markMode} className="tb-mark" />
         <span className="tb-name" data-tauri-drag-region>VON<b>RYX</b></span>
         <span className="tb-ver" data-tauri-drag-region title="Atualização automática silenciosa ativa">{formatVersionBuild(upd?.current_version ?? "0.3.1")}</span>
       </div>
@@ -910,27 +997,18 @@ function ScoreRing({ score, size = 148 }: { score: number; size?: number }) {
   }, [score]);
   return (
     <div className="ring" style={{ width: size, height: size }}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ overflow: "visible" }}>
-        <defs>
-          <filter id="ringGlow" x="-45%" y="-45%" width="190%" height="190%">
-            <feGaussianBlur stdDeviation="5.5" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-        <circle cx={size / 2} cy={size / 2} r={r} stroke="var(--ring-track)" strokeWidth="10" fill="none" />
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        <circle cx={size / 2} cy={size / 2} r={r} stroke="var(--ring-track)" strokeWidth="8" fill="none" />
         <circle
           cx={size / 2} cy={size / 2} r={r}
-          stroke={col} strokeWidth="10" fill="none" strokeLinecap="round"
+          stroke={col} strokeWidth="8" fill="none" strokeLinecap="round"
           strokeDasharray={C} strokeDashoffset={C * (1 - shown / 100)}
-          className="arc" filter="url(#ringGlow)"
+          className="arc"
         />
       </svg>
       <div className="val">
         <b>{score}</b>
-        <span>nota do PC</span>
+        <span>Nota do PC</span>
       </div>
     </div>
   );
@@ -956,7 +1034,10 @@ function Painel({
             {hw ? `${hw.motherboard} · ${hw.os}` : "Coletando hardware e verificações do sistema…"}
           </p>
         </div>
-        <button className="btn ghost" onClick={() => go("diagnostico")}>Ver diagnóstico →</button>
+        <button className="btn ghost" onClick={() => go("diagnostico")}>
+          Ver diagnóstico
+          {Ui.arrowRight}
+        </button>
       </div>
 
       <div className="hero-grid">
@@ -964,7 +1045,8 @@ function Painel({
           {diag && !busy ? (
             <>
               <ScoreRing score={diag.score} />
-              <span className="score-pill" style={{ color: scoreColor(diag.score), borderColor: scoreColor(diag.score) }}>
+              <span className="score-pill">
+                <i style={{ background: scoreColor(diag.score) }} />
                 {scoreTag(diag.score)}
               </span>
             </>
@@ -1005,7 +1087,10 @@ function Painel({
         <section className="sec">
           <div className="sec-head">
             <h3>Maiores ganhos agora</h3>
-            <button className="btn link" onClick={() => go("diagnostico")}>Ver todos →</button>
+            <button className="btn link" onClick={() => go("diagnostico")}>
+              Ver todos
+              {Ui.arrowRight}
+            </button>
           </div>
           <div className="grid">
             {problems.sort((a, b) => b.penalty - a.penalty).slice(0, 3).map((c, idx) => (
@@ -1030,10 +1115,15 @@ function Painel({
           <button className="card stat-card clickable stagger" style={stagger(5)} onClick={() => go("jogos")}>
             <small>Jogos detectados</small>
             <b>{games.length}</b>
-            <span className={optimizedCount > 0 ? "c-grn" : undefined}>
-              {optimizedCount > 0
-                ? `⚡ ${optimizedCount} ${optimizedCount === 1 ? "otimizado pelo VONRYX" : "otimizados pelo VONRYX"}`
-                : "Steam, Ubisoft, EA, GOG, Rockstar e Xbox"}
+            <span className={optimizedCount > 0 ? "inline-stat c-grn" : undefined}>
+              {optimizedCount > 0 ? (
+                <>
+                  {Ui.zapXs}
+                  {optimizedCount} {optimizedCount === 1 ? "otimizado pelo VONRYX" : "otimizados pelo VONRYX"}
+                </>
+              ) : (
+                "Steam, Ubisoft, EA, GOG, Rockstar e Xbox"
+              )}
             </span>
           </button>
           <button className="card stat-card clickable stagger" style={stagger(6)} onClick={() => go("sessoes")}>
@@ -1120,7 +1210,7 @@ function CheckCard({
 }) {
   const showManualSteps = !c.fixable && c.how_to.length > 0;
   const [open, setOpen] = useState(!compact && c.status === "problema" && showManualSteps);
-  const icon = { problema: "!", ok: "✓", info: "i" }[c.status];
+  const icon = { problema: Ui.alert, ok: Ui.check, info: Ui.info }[c.status];
   const canApply = c.status === "problema" && !!c.fixable && !!onApply;
   const canRevert = !!backup && !!onRevert;
   const busyHere = tweakBusy === c.id || tweakBusy === `revert:${c.id}` || tweakBusy === "all" || tweakBusy === "revert-all";
@@ -1138,9 +1228,9 @@ function CheckCard({
         <div className="chk-top">
           <b>{title}</b>
           <span className="tag">{c.category}</span>
-          {c.status === "problema" && <span className="tag hot">impacto {c.impact}</span>}
+          {c.status === "problema" && <span className="tag hot">Impacto {c.impact}</span>}
           {canApply && <span className="tag auto">{c.requires_reboot ? "1 clique · reinício" : "1 clique"}</span>}
-          {backup && <span className="tag applied">✓ otimizado pelo VONRYX</span>}
+          {backup && <span className="tag applied">{Ui.checkXs} Otimizado pelo VONRYX</span>}
         </div>
         <div className="mut sm">{detail}</div>
         {open && showManualSteps && <ol className="steps-in">{c.how_to.map((h, i) => <li key={i}>{h}</li>)}</ol>}
@@ -1169,7 +1259,7 @@ function CheckCard({
           )}
         </div>
       )}
-      {showManualSteps && <span className={`chev ${open ? "open" : ""}`}>▾</span>}
+      {showManualSteps && <span className={`chev ${open ? "open" : ""}`}>{Ui.chevronDown}</span>}
     </div>
   );
 }
@@ -1217,8 +1307,8 @@ function Diagnostico({
         <div className="card tweak-backup-box stagger" style={stagger(0)}>
           <div className="row between" style={{ gap: 12, marginBottom: 8 }}>
             <div>
-              <div className="kicker" style={{ fontSize: 10 }}>Otimizador do Windows · Reversível</div>
-              <b style={{ fontSize: 14 }}>
+              <div className="kicker">Otimizações ativas</div>
+              <b style={{ fontSize: 14, fontWeight: 500 }}>
                 {appliedTweaks.length} {appliedTweaks.length === 1 ? "otimização ativa" : "otimizações ativas"} pelo VONRYX
               </b>
               {hasRebootPending && (
@@ -1247,15 +1337,15 @@ function Diagnostico({
 
       {diag && appliedTweaks.length === 0 && (
         <div className="card tweak-strip stagger" style={stagger(0)}>
-          <span className="tweak-strip-ic">⚡</span>
+          <span className="tweak-strip-ic">{Ui.zap}</span>
           <div className="grow sm">
             {fixableProblems.length > 0 ? (
               <>
-                <b>Otimizador do Windows pronto:</b> {fixableProblems.length} {fixableProblems.length === 1 ? "melhoria disponível" : "melhorias disponíveis"} em 1 clique — 100% reversível quando quiser.
+                <b>Otimizador do Windows pronto:</b> {fixableProblems.length} {fixableProblems.length === 1 ? "melhoria disponível" : "melhorias disponíveis"} em 1 clique, reversível quando quiser
               </>
             ) : (
               <>
-                <b>Otimizador do Windows em dia:</b> seu sistema já está calibrado para desempenho máximo em jogos.
+                <b>Sistema calibrado:</b> nenhuma otimização pendente para jogos
               </>
             )}
           </div>
@@ -1439,17 +1529,18 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
           <p className="page-sub">
             {optCount > 0 && (
               <>
-                <span className="c-grn" style={{ fontWeight: 600 }}>
-                  ⚡ {optCount} {optCount === 1 ? "jogo otimizado" : "jogos otimizados"}
+                <span className="inline-stat c-grn" style={{ fontWeight: 500 }}>
+                  {Ui.zapXs}
+                  {optCount} {optCount === 1 ? "jogo otimizado" : "jogos otimizados"}
                 </span>
-                {" · "}
+                <span>·</span>
               </>
             )}
-            Clique em um jogo para abrir, otimizar e acompanhar métricas de FPS.
+            <span>Selecione um jogo para otimizar ou acompanhar FPS</span>
           </p>
         </div>
         <div className="row">
-          <input className="search" placeholder="Buscar jogo…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="search" placeholder="Buscar jogo" value={q} onChange={(e) => setQ(e.target.value)} />
           <div className={`seg ${view === "list" ? "is-list" : ""}`} role="group" aria-label="Modo de exibição">
             <span className="seg-slider" />
             <button className={view === "grid" ? "on" : ""} title="Visualizar em grade" onClick={() => switchView("grid")}>
@@ -1466,11 +1557,12 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
               </svg>
             </button>
           </div>
-          <button className="btn accent" onClick={() => setAdding(true)}>+ Adicionar</button>
+          <button className="btn accent" onClick={() => setAdding(true)}>
+            {Ui.plus}
+            Adicionar
+          </button>
           <button className="btn ghost" title="Procurar jogos instalados e atualizar sessões" onClick={rescan} disabled={busy}>
-            <svg className={busy ? "spin" : ""} width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M16.5 10a6.5 6.5 0 11-1.9-4.6L16.5 7.3M16.5 3.5v3.8h-3.8" />
-            </svg>
+            <span className={busy ? "spin" : ""} style={{ display: "inline-flex" }}>{Ui.refresh}</span>
             {busy ? "Atualizando…" : "Atualizar"}
           </button>
         </div>
@@ -1500,7 +1592,8 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
                   <span className="cover-badge">{g.launcher}</span>
                   {opt && (
                     <span className="cover-opt" title={`Otimizado pelo VONRYX · Perfil ${presetName(opt.preset)}`}>
-                      ⚡ {presetName(opt.preset)}
+                      {Ui.zapXs}
+                      {presetName(opt.preset)}
                     </span>
                   )}
                   {pillText ? (
@@ -1515,12 +1608,17 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
                   <span className="gmeta" title={meta || g.launcher}>
                     {meta || (g.release_year ? `${g.launcher} · ${g.release_year}` : g.launcher)}
                   </span>
-                  <small className={live ? "c-red" : undefined}>
-                    {live
-                      ? "● Gravando agora · abrir →"
-                      : gSess.length
-                        ? `${gSess.length} sessão(ões) · ver detalhes →`
-                        : "Nenhuma medição"}
+                  <small className={live ? "c-cyan" : undefined}>
+                    {live ? (
+                      <>
+                        <span className="live-dot" />
+                        Gravando agora
+                      </>
+                    ) : gSess.length ? (
+                      `${gSess.length} ${gSess.length === 1 ? "sessão" : "sessões"}`
+                    ) : (
+                      "Sem medições"
+                    )}
                   </small>
                 </div>
               </div>
@@ -1554,7 +1652,7 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
                   <div className="row" style={{ gap: 8 }}>
                     <b className="grow-name">{g.name}</b>
                     <span className="tag">{g.launcher}</span>
-                    {opt && <span className="tag applied">⚡ {presetName(opt.preset)}</span>}
+                    {opt && <span className="tag applied">{Ui.zapXs} {presetName(opt.preset)}</span>}
                     {g.release_year && <span className="tag year">{g.release_year}</span>}
                   </div>
                   <div className="mut sm grow-path" title={g.exe_path || g.install_dir}>
@@ -1565,7 +1663,7 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
                   {mainStat ? (
                     <>
                       <b className="c-cyan">{mainStat}</b>
-                      <small>{gSess.length} sessão(ões)</small>
+                      <small>{gSess.length} {gSess.length === 1 ? "sessão" : "sessões"}</small>
                     </>
                   ) : (
                     <span className="grow-sess">Sem medições</span>
@@ -1573,7 +1671,10 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
                 </div>
                 {live && (
                   <div className="row">
-                    <span className="tag auto">● Gravando</span>
+                    <span className="tag auto">
+                      <span className="live-dot" />
+                      Gravando
+                    </span>
                   </div>
                 )}
               </div>
@@ -1596,9 +1697,9 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
                   <div className="kicker">Biblioteca</div>
                   <h2>Adicionar jogo</h2>
                 </div>
-                <button className="btn ghost icon-btn" disabled={saveBusy || picking} onClick={() => setAdding(false)}>✕</button>
+                <button className="btn ghost icon-btn" aria-label="Fechar" title="Fechar (Esc)" disabled={saveBusy || picking} onClick={() => setAdding(false)}>{Ui.close}</button>
               </div>
-              <p className="mut sm">Escolha o arquivo executável (.exe) do jogo ou cole o caminho da pasta de instalação.</p>
+              <p className="mut sm">Escolha o executável (.exe) do jogo ou cole o caminho da pasta de instalação</p>
 
               <div className="field">
                 <label htmlFor="gpath">Executável (.exe) ou pasta do jogo</label>
@@ -1662,7 +1763,7 @@ function TelemetryChart({ primary, baseline }: { primary: Session; baseline: Ses
   if (pData.length < 2) return null;
 
   const unit = gpuMode ? "% GPU" : "FPS";
-  const W = 900, H = 210, PX = 14, PY = 18;
+  const W = 900, H = 256, PX = 16, PY = 20;
   const all = [...pData, ...bData];
   const maxV = gpuMode ? Math.min(100, Math.max(...all, 80) * 1.1) : Math.max(...all) * 1.12;
   const minV = gpuMode ? 0 : Math.max(0, Math.min(...all) * 0.78);
@@ -1736,8 +1837,8 @@ function TelemetryChart({ primary, baseline }: { primary: Session; baseline: Ses
       >
         <defs>
           <linearGradient id="tgArea" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--cyan)" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="var(--cyan)" stopOpacity="0.01" />
+            <stop offset="0%" stopColor="var(--cyan)" stopOpacity="0.18" />
+            <stop offset="100%" stopColor="var(--cyan)" stopOpacity="0" />
           </linearGradient>
         </defs>
 
@@ -1746,8 +1847,8 @@ function TelemetryChart({ primary, baseline }: { primary: Session; baseline: Ses
           const val = maxV - f * span;
           return (
             <g key={idx}>
-              <line x1={PX} x2={W - PX} y1={y} y2={y} stroke="var(--chart-grid)" strokeDasharray="4 4" />
-              <text x={PX + 4} y={y - 5} fill="var(--chart-axis)" fontSize="11" fontFamily="JetBrains Mono, monospace">
+              <line x1={PX} x2={W - PX} y1={y} y2={y} stroke="var(--chart-grid)" />
+              <text x={PX + 4} y={y - 6} fill="var(--chart-axis)" fontSize="11" fontFamily="JetBrains Mono, monospace">
                 {Math.round(val)} {unit}
               </text>
             </g>
@@ -1755,15 +1856,15 @@ function TelemetryChart({ primary, baseline }: { primary: Session; baseline: Ses
         })}
 
         {bPts.length > 0 && (
-          <path d={line(bPts)} fill="none" stroke="var(--chart-base)" strokeWidth="1.7" strokeDasharray="5 4" vectorEffect="non-scaling-stroke" />
+          <path d={line(bPts)} fill="none" stroke="var(--chart-base)" strokeWidth="1.5" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
         )}
         <path d={pArea} fill="url(#tgArea)" />
-        <path d={pLine} fill="none" stroke="var(--cyan)" strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
+        <path d={pLine} fill="none" stroke="var(--cyan)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
 
         {hPt && (
           <g>
-            <line x1={hPt.x} x2={hPt.x} y1={PY} y2={H - PY} stroke="rgba(var(--cyan-rgb), 0.45)" strokeDasharray="3 3" />
-            <circle cx={hPt.x} cy={hPt.y} r="5" fill="var(--cyan)" stroke="var(--bg-void)" strokeWidth="2" />
+            <line x1={hPt.x} x2={hPt.x} y1={PY} y2={H - PY} stroke="var(--line-hi)" strokeDasharray="3 3" />
+            <circle cx={hPt.x} cy={hPt.y} r="4.5" fill="var(--cyan)" stroke="var(--bg-chrome)" strokeWidth="2" />
           </g>
         )}
       </svg>
@@ -1795,9 +1896,9 @@ function fmtOptDate(iso?: string | null): string | null {
 }
 
 const PRESET_BENEFIT: Record<OptPresetId, string> = {
-  quality: "Prioriza fidelidade visual mantendo o frametime mais estável e menos engasgos.",
-  recommended: "Calibrado para o seu hardware buscando alta fluidez sem abrir mão da qualidade visual.",
-  fps: "Foco máximo em taxa de quadros (FPS) e menor tempo de resposta para partidas competitivas.",
+  quality: "Prioriza fidelidade visual com frametime estável",
+  recommended: "Calibrado para o seu hardware buscando alta fluidez e qualidade visual",
+  fps: "Prioriza taxa de quadros e menor tempo de resposta",
 };
 
 function GameOptimizerCard({
@@ -1878,42 +1979,44 @@ function GameOptimizerCard({
   const savedAtLabel = fmtOptDate(plan.applied_at ?? appliedProfile?.applied_at);
 
   const summaryText = !plan.supported
-    ? "Perfil dedicado em preparação — clique em Jogar e medir para acompanhar seu FPS real em jogo."
+    ? "Perfil dedicado em preparação — clique em Jogar e medir para acompanhar seu FPS real em jogo"
     : viewingBest && plan.recommended_reason
       ? plan.recommended_reason
       : PRESET_BENEFIT[activePreset];
 
   const actionNote = !plan.config_found
-    ? "100% reversível em 1 clique · feche o jogo antes de aplicar"
+    ? "Reversível em 1 clique · feche o jogo antes de aplicar"
     : viewingSaved && pending.length === 0
-      ? "Backup original guardado · 100% reversível em 1 clique"
+      ? "Backup original guardado · reversível em 1 clique"
       : viewingSaved && pending.length > 0
         ? `${pending.length} ajuste(s) alterado(s) pelo jogo · 1 clique para reaplicar`
         : savedPreset
           ? `Perfil ativo agora: ${presetName(savedPreset)} · feche o jogo antes de trocar`
           : !viewingBest
-            ? `Melhor opção para este jogo: ${presetName(bestPreset)} · 100% reversível`
-            : "100% reversível em 1 clique · feche o jogo antes de aplicar";
+            ? `Melhor opção para este jogo: ${presetName(bestPreset)} · reversível`
+            : "Reversível em 1 clique · feche o jogo antes de aplicar";
 
   return (
     <div className={`card opt-card stagger ${plan.has_backup ? "is-optimized" : ""}`} style={stagger(1)}>
       <div className="opt-head">
         <div className="grow">
           <div className="row" style={{ gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
-            <span className="kicker" style={{ fontSize: 10 }}>
-              {plan.supported ? "⚡ Otimização inteligente · 1 clique" : "⚡ Monitoramento ativo"}
+            <span className="kicker">
+              {plan.supported ? "Otimizador" : "Monitoramento"}
             </span>
             {plan.has_backup ? (
               <>
                 <span className="tag applied">
-                  ✓ Perfil salvo · {presetName(plan.applied_preset)}
+                  {Ui.checkXs}
+                  Perfil salvo · {presetName(plan.applied_preset)}
                 </span>
                 {savedAtLabel && <span className="opt-saved-at">salvo em {savedAtLabel}</span>}
               </>
             ) : (
               plan.supported && (
                 <span className="tag best">
-                  ★ Melhor opção · {presetName(bestPreset)}
+                  {Ui.starXs}
+                  Melhor opção · {presetName(bestPreset)}
                 </span>
               )
             )}
@@ -1946,9 +2049,9 @@ function GameOptimizerCard({
                     if (p.id !== activePreset) setRequestedPreset(p.id);
                   }}
                 >
-                  {isSaved && <span className="opt-preset-chk" aria-hidden="true">✓</span>}
+                  {isSaved && <span className="opt-preset-chk" aria-hidden="true">{Ui.checkXs}</span>}
                   {p.label}
-                  {isBest && <span className="opt-preset-star" aria-hidden="true">★</span>}
+                  {isBest && <span className="opt-preset-star" aria-hidden="true">{Ui.starXs}</span>}
                 </button>
               );
             })}
@@ -1960,30 +2063,39 @@ function GameOptimizerCard({
         <div className="opt-actions-bar">
           {!plan.config_found ? (
             <div className="mut sm">
-              Abra <b>{game.name}</b> uma vez para calibrar o perfil e liberar a otimização em 1 clique.
+              Abra <b>{game.name}</b> uma vez para calibrar o perfil e liberar a otimização em 1 clique
             </div>
           ) : (
-            <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
               {viewingSaved && pending.length === 0 ? (
-                <span className="opt-done-pill">✓ Perfil {presetName(activePreset)} ativo e salvo</span>
+                <span className="opt-done-pill">
+                  {Ui.check}
+                  Perfil {presetName(activePreset)} ativo e salvo
+                </span>
               ) : viewingSaved ? (
                 <button className="btn primary" disabled={!!busy} onClick={apply}>
-                  {busy === "apply" ? "Reaplicando…" : `↻ Reaplicar ${presetName(activePreset)}`}
+                  {Ui.refresh}
+                  {busy === "apply" ? "Reaplicando…" : `Reaplicar ${presetName(activePreset)}`}
                 </button>
               ) : savedPreset ? (
                 <button className="btn primary" disabled={!!busy} onClick={apply}>
-                  {busy === "apply" ? "Aplicando perfil…" : `⚡ Trocar para ${presetName(activePreset)}`}
+                  {Ui.zap}
+                  {busy === "apply" ? "Aplicando perfil…" : `Trocar para ${presetName(activePreset)}`}
                 </button>
               ) : pending.length > 0 ? (
                 <button className="btn primary" disabled={!!busy} onClick={apply}>
+                  {Ui.zap}
                   {busy === "apply"
                     ? "Otimizando jogo…"
                     : viewingBest
-                      ? `⚡ Aplicar melhor opção (${presetName(activePreset)})`
-                      : `⚡ Otimizar (${presetName(activePreset)})`}
+                      ? `Aplicar melhor opção (${presetName(activePreset)})`
+                      : `Otimizar (${presetName(activePreset)})`}
                 </button>
               ) : (
-                <span className="opt-done-pill">✓ Já está no padrão {presetName(activePreset)}</span>
+                <span className="opt-done-pill">
+                  {Ui.check}
+                  Já está no padrão {presetName(activePreset)}
+                </span>
               )}
               {plan.has_backup && (
                 <button className="btn ghost" disabled={!!busy} onClick={revert}>
@@ -1992,7 +2104,7 @@ function GameOptimizerCard({
               )}
             </div>
           )}
-          <span className="mut sm" style={{ fontSize: 11.5 }}>
+          <span className="mut sm" style={{ fontSize: 12 }}>
             {actionNote}
           </span>
         </div>
@@ -2208,7 +2320,7 @@ function GameMetadataModal({
             <div className="kicker">Metadados · {game.name}</div>
             <h2>Capa, banner e informações</h2>
           </div>
-          <button className="btn ghost icon-btn" disabled={saving} onClick={onClose}>✕</button>
+          <button className="btn ghost icon-btn" aria-label="Fechar" title="Fechar (Esc)" disabled={saving} onClick={onClose}>{Ui.close}</button>
         </div>
 
         <div className="field">
@@ -2304,9 +2416,10 @@ function GameMetadataModal({
                       className="btn ghost sm"
                       disabled={saving}
                       title="Remover capa selecionada"
+                      aria-label="Remover capa selecionada"
                       onClick={() => { setCoverUrl(""); setManualDirty(true); }}
                     >
-                      ✕
+                      {Ui.close}
                     </button>
                   )}
                 </div>
@@ -2360,9 +2473,10 @@ function GameMetadataModal({
                       className="btn ghost sm"
                       disabled={saving}
                       title="Remover banner selecionado"
+                      aria-label="Remover banner selecionado"
                       onClick={() => { setHeroUrl(""); setManualDirty(true); }}
                     >
-                      ✕
+                      {Ui.close}
                     </button>
                   )}
                 </div>
@@ -2384,7 +2498,8 @@ function GameMetadataModal({
 
         <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
           <button type="button" className="btn link sm" onClick={() => setShowManual((v) => !v)}>
-            {showManual ? "Ocultar URLs e detalhes ▴" : "Editar URLs e detalhes ▾"}
+            {showManual ? "Ocultar URLs e detalhes" : "Editar URLs e detalhes"}
+            <span className={`chev ${showManual ? "open" : ""}`} style={{ paddingTop: 0 }}>{Ui.chevronDown}</span>
           </button>
           <div className="row" style={{ gap: 8 }}>
             <button className="btn ghost sm" disabled={saving} onClick={onClose}>Fechar</button>
@@ -2509,8 +2624,8 @@ function GameDetail({ game, appliedProfile, setGames, sessions, diag, theme, cap
       const res = await exportFpsShareCard({ game, session: active, compare, diag, theme });
       notify(
         res.copied
-          ? "Card PNG copiado! Aperte Ctrl+V no WhatsApp ou Discord"
-          : "Card PNG salvo com sucesso!"
+          ? "Card PNG copiado — pressione Ctrl+V para colar"
+          : "Card PNG salvo"
       );
     } catch (e) {
       notify(String(e), true);
@@ -2533,7 +2648,10 @@ function GameDetail({ game, appliedProfile, setGames, sessions, diag, theme, cap
   return (
     <>
       <div className="row between" style={{ marginBottom: 16 }}>
-        <button className="btn ghost sm" onClick={onBack}>← Voltar para Jogos</button>
+        <button className="btn ghost sm" onClick={onBack}>
+          {Ui.arrowLeft}
+          Jogos
+        </button>
         <div className="row" style={{ gap: 8 }}>
           {active && (
             <button className="btn accent sm" disabled={sharing} onClick={shareCard} title="Gera um card 16:9 pronto para colar no WhatsApp/Discord">
@@ -2563,7 +2681,7 @@ function GameDetail({ game, appliedProfile, setGames, sessions, diag, theme, cap
         style={{
           ...stagger(0),
           backgroundImage: game.hero_url || game.cover_url
-            ? `linear-gradient(105deg, rgba(var(--bg-void-rgb), 0.95) 26%, rgba(var(--bg-carbon-rgb), 0.82) 65%, rgba(var(--bg-void-rgb), 0.92)), ${cssBgUrl(game.hero_url || game.cover_url || "")}`
+            ? `linear-gradient(105deg, rgba(15, 15, 16, 0.94) 24%, rgba(20, 20, 21, 0.78) 64%, rgba(15, 15, 16, 0.92)), ${cssBgUrl(game.hero_url || game.cover_url || "")}`
             : undefined,
         }}
       >
@@ -2574,44 +2692,45 @@ function GameDetail({ game, appliedProfile, setGames, sessions, diag, theme, cap
           {!game.cover_url && <span>{game.name.slice(0, 2).toUpperCase()}</span>}
         </div>
         <div className="grow">
-          <div className="row" style={{ gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
+          <div className="row" style={{ gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
             <span className="tag">{game.launcher}</span>
             {appliedProfile && (
-              <span className="tag applied">✓ Otimizado · {presetName(appliedProfile.preset)}</span>
+              <span className="tag applied">
+                {Ui.checkXs}
+                Otimizado · {presetName(appliedProfile.preset)}
+              </span>
             )}
             {game.release_year && <span className="tag year">{game.release_year}</span>}
-            {ordered.length > 0 && <span className="tag">{ordered.length} sessão(ões)</span>}
+            {ordered.length > 0 && (
+              <span className="tag">
+                {ordered.length} {ordered.length === 1 ? "sessão" : "sessões"}
+              </span>
+            )}
           </div>
           <h1 style={{ margin: 0 }}>{game.name}</h1>
           {meta && <div className="gdetail-meta">{meta}</div>}
         </div>
         <div className="gdetail-cta">
           {live ? (
-            <button className="btn danger" style={{ height: 40 }} onClick={stop}>Parar e salvar</button>
+            <button className="btn danger lg" onClick={stop}>Parar e salvar</button>
           ) : (
             <div className="row" style={{ gap: 8 }}>
               <button
-                className="btn"
-                style={{ height: 40 }}
+                className="btn lg"
                 disabled={!!launching}
                 onClick={() => launch(false)}
                 title="Abre o jogo sem medição de FPS — o VONRYX minimiza para a bandeja e reabre ao encerrar"
               >
-                <svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
-                  <path d="M2.5 1.7L10.3 6 2.5 10.3V1.7z" />
-                </svg>
+                {Ui.play}
                 {launching === "play" ? "Abrindo…" : "Jogar"}
               </button>
               <button
-                className="btn primary"
-                style={{ height: 40 }}
+                className="btn primary lg"
                 disabled={!!launching || !!cap?.active}
                 onClick={() => launch(true)}
                 title="Abre o jogo com medição de FPS e overlay — o VONRYX minimiza para a bandeja e reabre ao encerrar"
               >
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
-                  <path d="M2.5 1.7L10.3 6 2.5 10.3V1.7z" />
-                </svg>
+                {Ui.play}
                 {launching === "measure" ? "Abrindo…" : "Jogar e medir"}
               </button>
             </div>
@@ -2766,9 +2885,10 @@ function GameDetail({ game, appliedProfile, setGames, sessions, diag, theme, cap
                     <button
                       className="btn ghost icon-btn"
                       title="Apagar sessão"
+                      aria-label="Apagar sessão"
                       onClick={() => confirm("Apagar esta sessão?") && api.deleteSession(s.id).then(refreshSessions)}
                     >
-                      ✕
+                      {Ui.close}
                     </button>
                   </div>
                 </div>
@@ -2800,7 +2920,7 @@ function Spark({ data, color = "var(--cyan)" }: { data: number[]; color?: string
     <svg className="spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
       <defs>
         <linearGradient id="sg" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.28" />
+          <stop offset="0%" stopColor={color} stopOpacity="0.18" />
           <stop offset="100%" stopColor={color} stopOpacity="0" />
         </linearGradient>
       </defs>
@@ -2819,14 +2939,14 @@ function Sessoes({ sessions, refresh }: { sessions: Session[]; refresh: () => vo
           <h1>{sessions.length ? "Resultados medidos" : "Nenhuma sessão ainda"}</h1>
           <p className="page-sub">
             {sessions.length
-              ? "Acompanhe o histórico de sessões medidas e compare a evolução do desempenho nos seus jogos."
+              ? "Histórico de capturas e evolução de desempenho nos seus jogos"
               : "Abra um jogo com o VONRYX rodando e jogue alguns minutos. Os resultados aparecem aqui."}
           </p>
         </div>
       </div>
 
       {!sessions.length ? (
-        <div className="empty stagger" style={stagger(0)}>Nenhuma captura registrada até o momento.</div>
+        <div className="empty stagger" style={stagger(0)}>Nenhuma captura registrada até o momento</div>
       ) : (
         <div className="grid">
           {sessions.map((s, idx) => (
@@ -2838,7 +2958,14 @@ function Sessoes({ sessions, refresh }: { sessions: Session[]; refresh: () => vo
                   <span className="mut sm"> · {new Date(s.started_at).toLocaleString("pt-BR")} · {fmt(s.metrics.duration_s / 60, 1)} min</span>
                 </div>
                 <div className="row">
-                  <button className="btn ghost icon-btn" title="Apagar sessão" onClick={() => confirm("Apagar esta sessão?") && api.deleteSession(s.id).then(refresh)}>✕</button>
+                  <button
+                    className="btn ghost icon-btn"
+                    title="Apagar sessão"
+                    aria-label="Apagar sessão"
+                    onClick={() => confirm("Apagar esta sessão?") && api.deleteSession(s.id).then(refresh)}
+                  >
+                    {Ui.close}
+                  </button>
                 </div>
               </div>
               {isGpuOnly(s.metrics) ? (
@@ -2972,20 +3099,19 @@ function Ajustes({
         <div>
           <div className="kicker">Ajustes</div>
           <h1>Preferências</h1>
-          <p className="page-sub">Personalize o tema visual, o overlay em jogo, sua página, animações e comportamento em segundo plano.</p>
+          <p className="page-sub">Tema visual, overlay em jogo, metadados e comportamento em segundo plano</p>
         </div>
       </div>
 
       <div className="card form theme-settings stagger" style={stagger(0)}>
         <div className="row between" style={{ gap: 12 }}>
           <div>
-            <div className="kicker" style={{ marginBottom: 4 }}>Identidade visual · App, Overlay &amp; Showcase</div>
+            <div className="kicker" style={{ marginBottom: 4 }}>Aparência</div>
             <h2 className="ov-sec-title">Tema do aplicativo</h2>
           </div>
           <button
             type="button"
             className="btn ghost sm"
-            style={{ height: 32 }}
             onClick={() => setShowThemeGallery(true)}
           >
             Galeria ({ALL_THEMES.length})
@@ -2994,9 +3120,9 @@ function Ajustes({
 
         <div className="theme-compact-bar">
           <div className="theme-active-info">
-            <MonolithMark size={38} mode="pulse" withBadge theme={curTheme} />
+            <MonolithMark size={36} mode="static" withBadge theme={curTheme} />
             <div className="theme-active-text">
-              <div className="row" style={{ gap: 7 }}>
+              <div className="row" style={{ gap: 8 }}>
                 <b>{activeThemeMeta.name}</b>
                 <span className={`theme-badge ${activeThemeMeta.official ? "official" : ""}`}>{activeThemeMeta.badge}</span>
               </div>
@@ -3029,16 +3155,22 @@ function Ajustes({
       <div className="card form ov-settings stagger" style={stagger(1)}>
         <div className="row between">
           <div>
-            <div className="kicker" style={{ marginBottom: 4 }}>Overlay em jogo · 100% anti-cheat safe</div>
+            <div className="kicker" style={{ marginBottom: 4 }}>Overlay em jogo</div>
             <h2 className="ov-sec-title">Telemetria na tela</h2>
           </div>
           <button
             type="button"
             className={`btn sm ${ov.enabled ? "accent" : "ghost"}`}
-            style={{ height: 32 }}
             onClick={() => updateOverlay({ enabled: !ov.enabled })}
           >
-            {ov.enabled ? "● Overlay ativo" : "Overlay desativado"}
+            {ov.enabled ? (
+              <>
+                {Ui.checkXs}
+                Overlay ativo
+              </>
+            ) : (
+              "Overlay desativado"
+            )}
           </button>
         </div>
 
@@ -3046,7 +3178,7 @@ function Ajustes({
           <div>
             <b>Ativar overlay em jogo</b>
             <small>
-              Você controla quando ligar ou desligar — aqui ou direto no jogo com <kbd>Alt+Shift+O</kbd> (<kbd>Alt+Shift+P</kbd> troca o estilo). Só aparece sobre o jogo em primeiro plano.
+              Ligue ou desligue aqui ou direto no jogo com <kbd>Alt+Shift+O</kbd> e troque o estilo com <kbd>Alt+Shift+P</kbd>
             </small>
           </div>
           <input
@@ -3089,6 +3221,7 @@ function Ajustes({
                   className={`btn sm ${ov.position === p.id ? "accent" : "ghost"}`}
                   onClick={() => updateOverlay({ position: p.id })}
                 >
+                  {Ui.corner(p.id)}
                   {p.label}
                 </button>
               ))}
@@ -3179,7 +3312,7 @@ function Ajustes({
         <label className="switch-row">
           <div>
             <b>Iniciar com o Windows</b>
-            <small>Abre direto na bandeja do sistema já com permissão, sem pedir confirmação de novo.</small>
+            <small>Abre direto na bandeja do sistema já com permissão, sem pedir confirmação</small>
           </div>
           <input className="switch" type="checkbox" checked={autostart} disabled={autoBusy} onChange={(e) => toggleAutostart(e.target.checked)} />
         </label>
@@ -3187,33 +3320,34 @@ function Ajustes({
         <label className="switch-row">
           <div>
             <b>Medir jogos automaticamente</b>
-            <small>Detecta quando um jogo abre e grava os frames em segundo plano sem pesar na jogatina.</small>
+            <small>Detecta quando um jogo abre e grava os frames em segundo plano</small>
           </div>
           <input className="switch" type="checkbox" checked={cfg.auto_monitor} onChange={(e) => save({ ...cfg, auto_monitor: e.target.checked })} />
         </label>
 
         <div className="sep" />
 
-        <div className="row between" style={{ flexWrap: "wrap", gap: 10 }}>
-          <p className="mut sm">Fechar a janela mantém o VONRYX na bandeja. Para encerrar, clique direito no ícone → Sair.</p>
+        <div className="row between" style={{ flexWrap: "wrap", gap: 12 }}>
+          <p className="mut sm">Fechar a janela mantém o VONRYX na bandeja. Para encerrar, clique direito no ícone e escolha Sair.</p>
           <button
             type="button"
             className="btn link sm"
             onClick={() => setShowSupport((v) => !v)}
           >
-            {showSupport ? "Ocultar suporte ▴" : "Suporte ▾"}
+            {showSupport ? "Ocultar suporte" : "Suporte"}
+            <span className={`chev ${showSupport ? "open" : ""}`} style={{ paddingTop: 0 }}>{Ui.chevronDown}</span>
           </button>
         </div>
 
         {showSupport && (
-          <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+          <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 8 }}>
             <button
               className="btn ghost sm"
               onClick={async () => {
                 try {
                   const text = await api.getRecentLogs(150);
                   await navigator.clipboard?.writeText(text);
-                  notify("Relatório de suporte copiado! Cole no atendimento (Ctrl+V).");
+                  notify("Relatório de suporte copiado — pressione Ctrl+V para colar");
                 } catch (e) {
                   notify(String(e), true);
                 }
@@ -3230,19 +3364,16 @@ function Ajustes({
       <div className="card form ov-settings stagger" style={{ ...stagger(2), marginTop: 16 }}>
         <div className="row between" style={{ gap: 12 }}>
           <div>
-            <div className="kicker" style={{ marginBottom: 4 }}>Biblioteca · Capas, banners, estúdio e gêneros</div>
+            <div className="kicker" style={{ marginBottom: 4 }}>Metadados</div>
             <h2 className="ov-sec-title">Fontes de metadados</h2>
           </div>
           <button
             className="btn primary sm"
-            style={{ height: 32 }}
             disabled={metaBusy}
             onClick={runMetadataRefresh}
             title="Busca capa, banner, estúdio e gêneros apenas para os jogos que ainda não têm"
           >
-            <svg className={metaBusy ? "spin" : ""} width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M16.5 10a6.5 6.5 0 11-1.9-4.6L16.5 7.3M16.5 3.5v3.8h-3.8" />
-            </svg>
+            <span className={metaBusy ? "spin" : ""} style={{ display: "inline-flex" }}>{Ui.refresh}</span>
             {metaBusy ? "Atualizando…" : "Atualizar"}
           </button>
         </div>
@@ -3250,7 +3381,7 @@ function Ajustes({
         <label className="switch-row">
           <div>
             <b>Steam Store</b>
-            <small>Capas verticais oficiais, banners hero, estúdio, gêneros e ano em português.</small>
+            <small>Capas verticais oficiais, banners hero, estúdio, gêneros e ano em português</small>
           </div>
           <input
             className="switch"
@@ -3263,7 +3394,7 @@ function Ajustes({
         <label className="switch-row">
           <div>
             <b>Xbox / Microsoft Store</b>
-            <small>Cobre jogos do Xbox, Game Pass, Roblox, Asphalt, Minecraft e títulos fora da Steam.</small>
+            <small>Cobre jogos do Xbox, Game Pass, Roblox, Asphalt, Minecraft e títulos fora da Steam</small>
           </div>
           <input
             className="switch"
@@ -3276,7 +3407,7 @@ function Ajustes({
         <label className="switch-row">
           <div>
             <b>GOG Catalog</b>
-            <small>Capas e metadados de clássicos e jogos DRM-free.</small>
+            <small>Capas e metadados de clássicos e jogos DRM-free</small>
           </div>
           <input
             className="switch"
@@ -3289,7 +3420,7 @@ function Ajustes({
         <label className="switch-row">
           <div>
             <b>LaunchBox GamesDB</b>
-            <small>Catálogo completo de PC, consoles e emuladores (Nintendo, Wii U, Switch, PlayStation) com capas HD e banners fanart.</small>
+            <small>Catálogo completo de PC, consoles e emuladores com capas HD e banners</small>
           </div>
           <input
             className="switch"
@@ -3302,7 +3433,7 @@ function Ajustes({
         <label className="switch-row">
           <div>
             <b>CheapShark (busca cruzada)</b>
-            <small>Localiza correspondências entre lojas quando o nome do jogo varia.</small>
+            <small>Localiza correspondências entre lojas quando o nome do jogo varia</small>
           </div>
           <input
             className="switch"
@@ -3324,7 +3455,7 @@ function Ajustes({
               onChange={(e) => updateMetaSources({ steamgriddb_key: e.target.value }, false)}
               onBlur={() => save({ ...cfg, metadata_sources: metaSrc })}
             />
-            <small className="mut">Para capas 600×900 e banners da comunidade em qualquer jogo ou emulador.</small>
+            <small className="mut">Capas 600×900 e banners da comunidade em qualquer jogo ou emulador</small>
           </div>
 
           <div className="field">
@@ -3336,7 +3467,7 @@ function Ajustes({
               onChange={(e) => updateMetaSources({ rawg_key: e.target.value }, false)}
               onBlur={() => save({ ...cfg, metadata_sources: metaSrc })}
             />
-            <small className="mut">Catálogo adicional com +850 mil jogos, estúdios, anos e gêneros.</small>
+            <small className="mut">Catálogo adicional com +850 mil jogos, estúdios, anos e gêneros</small>
           </div>
         </div>
       </div>
@@ -3344,10 +3475,10 @@ function Ajustes({
       <div className="card form upd-card stagger" style={{ ...stagger(3), marginTop: 16 }}>
         <div className="row between">
           <div>
-            <div className="kicker" style={{ marginBottom: 4 }}>Atualizações automáticas</div>
+            <div className="kicker" style={{ marginBottom: 4 }}>Atualizações</div>
             <h2 className="ov-sec-title">Versão do VONRYX</h2>
           </div>
-          <span className="tag">{formatVersionBuild(upd?.current_version ?? "0.3.2")}</span>
+          <span className="tag year">{formatVersionBuild(upd?.current_version ?? "0.3.2")}</span>
         </div>
 
         <div className="upd-status-row">
@@ -3365,10 +3496,10 @@ function Ajustes({
               {upd?.state === "error" && upd.error
                 ? upd.error
                 : upd?.state === "installing"
-                  ? "O VONRYX vai aplicar a atualização silenciosamente e reabrir sozinho."
+                  ? "O VONRYX vai aplicar a atualização silenciosamente e reabrir em seguida"
                   : upd?.state === "ready"
-                    ? "Será aplicada automaticamente assim que você fechar o jogo."
-                    : "Mantém o VONRYX sempre atualizado em segundo plano, nunca durante partidas."}
+                    ? "Será aplicada automaticamente assim que você fechar o jogo"
+                    : "Mantém o VONRYX atualizado em segundo plano, nunca durante partidas"}
             </small>
             {upd?.last_checked && (
               <small style={{ display: "block", marginTop: 4, opacity: 0.72 }}>
@@ -3416,21 +3547,26 @@ function Ajustes({
             <div className="card modal theme-modal">
               <div className="row between" style={{ gap: 12 }}>
                 <div>
-                  <div className="kicker" style={{ marginBottom: 3 }}>Identidade visual · {ALL_THEMES.length} combinações em conjunto</div>
-                  <h2 style={{ fontFamily: "var(--font-display)", fontSize: 19, margin: 0 }}>Galeria de Temas</h2>
+                  <div className="kicker" style={{ marginBottom: 4 }}>Aparência · {ALL_THEMES.length} temas</div>
+                  <h2 style={{ fontSize: 20, margin: 0 }}>Galeria de temas</h2>
                 </div>
-                <button type="button" className="btn ghost icon-btn" title="Fechar (ESC)" onClick={() => setShowThemeGallery(false)}>✕</button>
+                <div className="row" style={{ gap: 8 }}>
+                  <kbd>ESC</kbd>
+                  <button type="button" className="btn ghost icon-btn" aria-label="Fechar" title="Fechar (Esc)" onClick={() => setShowThemeGallery(false)}>
+                    {Ui.close}
+                  </button>
+                </div>
               </div>
 
               <div className="theme-modal-preview">
                 <div className="row" style={{ gap: 12, minWidth: 0 }}>
-                  <MonolithMark size={42} mode="pulse" withBadge theme={curTheme} />
+                  <MonolithMark size={40} mode="static" withBadge theme={curTheme} />
                   <div style={{ minWidth: 0 }}>
-                    <div className="row" style={{ gap: 7 }}>
-                      <b style={{ fontFamily: "var(--font-display)", fontSize: 15 }}>{activeThemeMeta.name}</b>
+                    <div className="row" style={{ gap: 8 }}>
+                      <b style={{ fontSize: 15, fontWeight: 600 }}>{activeThemeMeta.name}</b>
                       <span className={`theme-badge ${activeThemeMeta.official ? "official" : ""}`}>{activeThemeMeta.badge}</span>
                     </div>
-                    <div className="mut sm" style={{ fontSize: 11.5, marginTop: 2 }}>{activeThemeMeta.desc}</div>
+                    <div className="mut sm" style={{ fontSize: 12, marginTop: 2 }}>{activeThemeMeta.desc}</div>
                   </div>
                 </div>
                 <div className="theme-modal-mini-hud" aria-hidden="true">
@@ -3450,14 +3586,14 @@ function Ajustes({
                       type="button"
                       role="radio"
                       aria-checked={active}
-                      className={`theme-gcard hover-trigger ${active ? "on" : ""}`}
+                      className={`theme-gcard ${active ? "on" : ""}`}
                       onClick={() => selectTheme(t.id)}
                     >
                       <div className="theme-gcard-head">
-                        <MonolithMark size={36} mode={active ? "pulse" : "hover"} withBadge theme={t.id} />
+                        <MonolithMark size={36} mode="static" withBadge theme={t.id} />
                         <div style={{ minWidth: 0 }}>
                           <b>{t.name}</b>
-                          <span className={`theme-badge ${t.official ? "official" : ""}`} style={{ marginTop: 3, display: "inline-block" }}>
+                          <span className={`theme-badge ${t.official ? "official" : ""}`} style={{ marginTop: 4, display: "inline-block" }}>
                             {t.badge}
                           </span>
                         </div>
@@ -3465,11 +3601,20 @@ function Ajustes({
                       <div className="theme-gcard-desc">{t.desc}</div>
                       <div className="theme-gcard-foot">
                         <span className="theme-swatches" aria-hidden="true">
-                          <i className="theme-swatch" style={{ background: t.bg }} />
+                          <i className="theme-swatch" style={{ background: "#141415" }} />
                           <i className="theme-swatch" style={{ background: t.pri }} />
                           <i className="theme-swatch" style={{ background: t.sec }} />
                         </span>
-                        <span className="theme-state">{active ? "✓ Em uso" : "Aplicar"}</span>
+                        <span className="theme-state">
+                          {active ? (
+                            <>
+                              {Ui.checkXs}
+                              Em uso
+                            </>
+                          ) : (
+                            "Aplicar"
+                          )}
+                        </span>
                       </div>
                     </button>
                   );
