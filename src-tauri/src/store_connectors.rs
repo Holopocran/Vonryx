@@ -51,6 +51,7 @@ const SUPPORTED_STORES: &[(&str, &str)] = &[
     ("ea", "EA app"),
     ("ubisoft", "Ubisoft Connect"),
     ("battlenet", "Battle.net"),
+    ("rockstar", "Rockstar Games"),
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -121,6 +122,7 @@ fn ensure_store_enabled(store: &str) {
         "ea" if !lib.ea => { lib.ea = true; true }
         "ubisoft" if !lib.ubisoft => { lib.ubisoft = true; true }
         "battlenet" if !lib.battlenet => { lib.battlenet = true; true }
+        "rockstar" if !lib.rockstar => { lib.rockstar = true; true }
         _ => false,
     };
     if changed {
@@ -515,6 +517,14 @@ pub fn open_store_auth(
                     let _ = window.eval(UBISOFT_EXTRACT_SESSION_JS);
                 }
             }
+            "rockstar" => {
+                let on_rsg_site = (low.starts_with("https://www.rockstargames.com")
+                    || low.starts_with("https://socialclub.rockstargames.com"))
+                    && !low.contains("signin.rockstargames.com");
+                if on_rsg_site {
+                    let _ = window.eval(ROCKSTAR_EXTRACT_JS);
+                }
+            }
             _ => {}
         }
     });
@@ -557,6 +567,9 @@ fn dispatch_callback_payload(
                 "ea" => finish_ea_callback(&json_str).unwrap_or_else(|e| err_event("ea", e)),
                 "ubisoft" => {
                     finish_ubisoft_callback(&json_str).unwrap_or_else(|e| err_event("ubisoft", e))
+                }
+                "rockstar" => {
+                    finish_rockstar_callback(&json_str).unwrap_or_else(|e| err_event("rockstar", e))
                 }
                 _ => err_event(&key, "Conector desconhecido.".into()),
             },
@@ -623,6 +636,7 @@ fn initial_auth_url(store: &str) -> Result<String, String> {
             "https://connect.ubisoft.com/login?appId={UBISOFT_APP_ID}&genomeId={UBISOFT_GENOME_ID}&lang=pt-BR&nextUrl={}",
             url_encode("https://connect.ubisoft.com/ready")
         )),
+        "rockstar" => Ok("https://signin.rockstargames.com/connect/authorize/rsg?lang=pt-BR".into()),
         _ => Err(format!("Loja não suportada: {store}")),
     }
 }
@@ -631,6 +645,7 @@ fn store_init_script(store: &str) -> Option<&'static str> {
     match store {
         "ea" => Some(EA_INIT_OBSERVER_JS),
         "ubisoft" => Some(UBISOFT_INIT_OBSERVER_JS),
+        "rockstar" => Some(ROCKSTAR_INIT_OBSERVER_JS),
         _ => None,
     }
 }
@@ -973,6 +988,95 @@ const UBISOFT_EXTRACT_SESSION_JS: &str = r#"
       const msg = 'Sessão Ubisoft não encontrada após login (chaves: ' + (keys.join(', ') || 'nenhuma') + '). Tente marcar "Manter conectado" e tentar novamente.';
       window.location.href = 'https://vonryx.local/vonryx-error#' + toB64(msg);
     }
+  };
+  poll();
+})();
+"#;
+
+const ROCKSTAR_INIT_OBSERVER_JS: &str = r#"
+(function() {
+  if (window.__vonryxRsgHooked) return;
+  window.__vonryxRsgHooked = true;
+  const captureBearer = (hdr) => {
+    if (!hdr || typeof hdr !== 'string') return;
+    const m = hdr.match(/^Bearer\s+(.+)$/i);
+    if (m && m[1].trim().length > 20) {
+      window.__vonryxRsgToken = m[1].trim();
+    }
+  };
+  const checkUrl = (u) => typeof u === 'string' && (u.includes('scapi.rockstargames.com') || u.includes('rockstargames.com'));
+  const origFetch = window.fetch;
+  if (origFetch) {
+    window.fetch = function(input, init) {
+      try {
+        const u = typeof input === 'string' ? input : (input && input.url) || '';
+        if (checkUrl(u)) {
+          const h = (init && init.headers) || (input && input.headers);
+          if (h) {
+            if (typeof h.get === 'function') captureBearer(h.get('authorization') || h.get('Authorization'));
+            else if (Array.isArray(h)) {
+              for (const [k, v] of h) if (String(k).toLowerCase() === 'authorization') captureBearer(v);
+            } else {
+              captureBearer(h.Authorization || h.authorization);
+            }
+          }
+        }
+      } catch (_) {}
+      return origFetch.apply(this, arguments);
+    };
+  }
+  const origOpen = XMLHttpRequest.prototype.open;
+  const origSetHeader = XMLHttpRequest.prototype.setRequestHeader;
+  XMLHttpRequest.prototype.open = function(m, u) {
+    this.__vxRsgUrl = typeof u === 'string' ? u : '';
+    return origOpen.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.setRequestHeader = function(k, v) {
+    try {
+      if (checkUrl(this.__vxRsgUrl) && String(k).toLowerCase() === 'authorization') captureBearer(v);
+    } catch (_) {}
+    return origSetHeader.apply(this, arguments);
+  };
+})();
+"#;
+
+const ROCKSTAR_EXTRACT_JS: &str = r#"
+(function() {
+  if (window.__vonryxRsgSent) return;
+  const toB64 = (s) => {
+    const bytes = new TextEncoder().encode(s);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin);
+  };
+  const getCookie = (name) => {
+    const m = document.cookie.match(new RegExp('(?:^|;\\s*)' + name + '=([^;]*)'));
+    return m ? decodeURIComponent(m[1]) : '';
+  };
+  const getToken = () => {
+    if (window.__vonryxRsgToken) return window.__vonryxRsgToken;
+    const ck = getCookie('BearerToken');
+    if (ck && ck.length > 20) return ck;
+    return '';
+  };
+  let tries = 0;
+  let navigatedProfile = false;
+  const poll = () => {
+    const tok = getToken();
+    if (tok) {
+      window.__vonryxRsgSent = true;
+      window.location.href = 'https://vonryx.local/vonryx-callback#' + toB64(JSON.stringify({ token: tok }));
+      return;
+    }
+    tries++;
+    if (tries === 8 && !navigatedProfile && !location.pathname.includes('/profile')) {
+      navigatedProfile = true;
+      window.location.href = 'https://www.rockstargames.com/profile';
+      return;
+    }
+    if (tries < 28) setTimeout(poll, 350);
   };
   poll();
 })();
@@ -2331,6 +2435,181 @@ fn parse_ubisoft_owned_rest_json(raw: &str) -> Vec<Game> {
     out
 }
 
+// =========================================================================
+// CONECTOR 8: ROCKSTAR GAMES (Social Club login → scapi getbasicprofile/getprofile)
+// =========================================================================
+
+pub(crate) fn map_rockstar_title(raw_code: &str) -> Option<(&'static str, &'static str)> {
+    let low = raw_code.trim().to_lowercase();
+    let norm = low
+        .trim_end_matches("_pc")
+        .trim_end_matches("_pcros")
+        .trim_end_matches("_rgl")
+        .trim_end_matches("_steam")
+        .trim_end_matches("_epic");
+    match norm {
+        "gta5" | "gtav" => Some(("gta5", "Grand Theft Auto V")),
+        "gta5_gen9" | "gtav_gen9" | "gtavenhanced" | "gta5enhanced" => {
+            Some(("gta5_gen9", "Grand Theft Auto V Enhanced"))
+        }
+        "rdr" | "rdr1" => Some(("rdr", "Red Dead Redemption")),
+        "rdr2" | "rdr2_sp" | "rdr2_rdo" | "rdo" => Some(("rdr2", "Red Dead Redemption 2")),
+        "lanoire" | "lan" => Some(("lanoire", "L.A. Noire")),
+        "lanoirevr" | "lanvr" => Some(("lanoirevr", "L.A. Noire: The VR Case Files")),
+        "mp3" | "maxpayne3" => Some(("mp3", "Max Payne 3")),
+        "bully" => Some(("bully", "Bully: Scholarship Edition")),
+        "gta4" | "gtaiv" => Some(("gta4", "Grand Theft Auto IV")),
+        "gtasa" => Some(("gtasa", "Grand Theft Auto: San Andreas")),
+        "gta3" => Some(("gta3", "Grand Theft Auto III")),
+        "gtavc" => Some(("gtavc", "Grand Theft Auto: Vice City")),
+        "gta3unreal" => Some(("gta3unreal", "Grand Theft Auto III – The Definitive Edition")),
+        "gtavcunreal" => Some(("gtavcunreal", "Grand Theft Auto: Vice City – The Definitive Edition")),
+        "gtasaunreal" => Some(("gtasaunreal", "Grand Theft Auto: San Andreas – The Definitive Edition")),
+        _ => None,
+    }
+}
+
+fn finish_rockstar_callback(json_str: &str) -> Result<StoreConnectorEvent, String> {
+    let root: Value = serde_json::from_str(json_str).map_err(|e| format!("JSON Rockstar inválido: {e}"))?;
+    let token = root
+        .get("token")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or("Token Bearer da Rockstar ausente.")?;
+
+    let hdr = format!(
+        "Authorization: Bearer {token}\r\nX-Requested-With: XMLHttpRequest\r\nAccept: application/json\r\nOrigin: https://www.rockstargames.com\r\nReferer: https://www.rockstargames.com/\r\n"
+    );
+
+    let (st_basic, body_basic) = https_request(
+        "GET",
+        "scapi.rockstargames.com",
+        "/profile/getbasicprofile",
+        Some(&hdr),
+        None,
+    )?;
+    if st_basic != 200 {
+        let excerpt: String = body_basic.chars().take(180).collect();
+        logger::warn("CONNECTOR", format!("rockstar getbasicprofile HTTP {st_basic}: {excerpt}"));
+        return Err(format!("Falha ao consultar perfil Rockstar Games (HTTP {st_basic})."));
+    }
+
+    let basic_json: Value =
+        serde_json::from_str(&body_basic).map_err(|e| format!("JSON perfil Rockstar inválido: {e}"))?;
+    let nickname = basic_json
+        .pointer("/accounts/0/rockstarAccount/name")
+        .or_else(|| basic_json.pointer("/rockstarAccount/name"))
+        .or_else(|| basic_json.get("nickname"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from);
+
+    let mut games = Vec::new();
+    let mut seen = HashSet::new();
+
+    if let Some(ref nick) = nickname {
+        let prof_path = format!("/profile/getprofile?nickname={}&maxFriends=3", url_encode(nick));
+        match https_request("GET", "scapi.rockstargames.com", &prof_path, Some(&hdr), None) {
+            Ok((200, prof_body)) => {
+                for g in parse_rockstar_profile_json(&prof_body) {
+                    if seen.insert(g.id.to_lowercase()) {
+                        games.push(g);
+                    }
+                }
+            }
+            Ok((pst, pbody)) => {
+                let excerpt: String = pbody.chars().take(180).collect();
+                logger::warn("CONNECTOR", format!("rockstar getprofile HTTP {pst}: {excerpt}"));
+            }
+            Err(e) => logger::warn("CONNECTOR", format!("rockstar getprofile erro: {e}")),
+        }
+    }
+
+    // Complementa também com jogos detectados nos logs locais do Rockstar Games Launcher (ex.: comprados e ainda não jogados)
+    for g in library_sync::rockstar_uninstalled() {
+        if seen.insert(g.id.to_lowercase()) {
+            games.push(g);
+        }
+    }
+
+    let count = games.len();
+    save_stored_catalog(&StoredCatalog {
+        store: "rockstar".into(),
+        account_name: nickname.clone(),
+        synced_at: now_iso(),
+        games,
+    })?;
+
+    logger::info("CONNECTOR", format!("rockstar sincronizado: {count} jogo(s)"));
+    Ok(StoreConnectorEvent {
+        store: "rockstar".into(),
+        ok: true,
+        message: format!("Conta Rockstar Games conectada · {count} jogos sincronizados"),
+        game_count: count,
+        account_name: nickname,
+    })
+}
+
+fn parse_rockstar_profile_json(raw: &str) -> Vec<Game> {
+    let Ok(root) = serde_json::from_str::<Value>(raw) else {
+        return Vec::new();
+    };
+    let owned = root
+        .pointer("/accounts/0/rockstarAccount/gamesOwned")
+        .or_else(|| root.pointer("/rockstarAccount/gamesOwned"))
+        .and_then(|v| v.as_array());
+    let Some(items) = owned else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for it in items {
+        let plat = it.get("platform").and_then(|v| v.as_str()).unwrap_or("");
+        if !plat.is_empty() {
+            let pl = plat.to_lowercase();
+            if !pl.contains("pc") && pl != "sc" && pl != "win" {
+                continue;
+            }
+        }
+        let raw_name = it
+            .get("name")
+            .or_else(|| it.get("title"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim();
+        if raw_name.is_empty() || raw_name.eq_ignore_ascii_case("launcher") {
+            continue;
+        }
+        let (slug, display_name) = match map_rockstar_title(raw_name) {
+            Some((s, n)) => (s.to_string(), n.to_string()),
+            None => (slugify(raw_name), raw_name.to_string()),
+        };
+        let id = format!("rockstar:{slug}");
+        if !seen.insert(id.to_lowercase()) {
+            continue;
+        }
+        out.push(Game {
+            id,
+            name: display_name,
+            launcher: "Rockstar".into(),
+            install_dir: String::new(),
+            installed: false,
+            cover_url: None,
+            hero_url: None,
+            exe_path: None,
+            launch_args: Vec::new(),
+            custom: false,
+            genres: Vec::new(),
+            developer: Some("Rockstar Games".into()),
+            release_year: None,
+            playtime_mins: 0,
+        });
+    }
+    out
+}
+
 fn parse_ubisoft_graphql_json(raw: &str) -> Vec<Game> {
     let Ok(root) = serde_json::from_str::<Value>(raw) else {
         return Vec::new();
@@ -2924,6 +3203,23 @@ mod tests {
         assert_eq!(ubi2[0].id, "ubisoft:sp-fc6");
         assert_eq!(ubi2[0].name, "Far Cry 6");
         assert_eq!(ubi2[0].cover_url.as_deref(), Some("https://cdn.ubi.com/fc6.jpg"));
+
+        let rsg_json = r#"{
+            "accounts": [{
+                "rockstarAccount": {
+                    "name": "Hollopocran",
+                    "gamesOwned": [
+                        {"name": "gtav", "platform": "pc"},
+                        {"name": "rdr2", "platform": "pcros"},
+                        {"name": "rdr2", "platform": "ps4"}
+                    ]
+                }
+            }]
+        }"#;
+        let rsg = parse_rockstar_profile_json(rsg_json);
+        assert_eq!(rsg.len(), 2);
+        assert_eq!(rsg[0].name, "Grand Theft Auto V");
+        assert_eq!(rsg[1].name, "Red Dead Redemption 2");
     }
 
     #[test]

@@ -1740,8 +1740,78 @@ fn enrich_game_from_catalog(dst: &mut Game, src: &Game) {
     }
 }
 
+/// Leitor local nativo do Rockstar Games Launcher (`Documents\Rockstar Games\Launcher\launcher*.log`).
+pub fn rockstar_uninstalled() -> Vec<Game> {
+    let Ok(profile) = std::env::var("USERPROFILE") else {
+        return Vec::new();
+    };
+    let dir = PathBuf::from(profile).join(r"Documents\Rockstar Games\Launcher");
+    let Ok(rd) = fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for entry in rd.flatten() {
+        let fname = entry.file_name().to_string_lossy().to_lowercase();
+        if !fname.starts_with("launcher") || !fname.ends_with(".log") {
+            continue;
+        }
+        let Ok(txt) = fs::read_to_string(entry.path()) else {
+            continue;
+        };
+        for g in parse_rockstar_launcher_log(&txt) {
+            if seen.insert(g.id.to_lowercase()) {
+                out.push(g);
+            }
+        }
+    }
+    out
+}
+
+fn parse_rockstar_launcher_log(log_text: &str) -> Vec<Game> {
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for line in log_text.lines() {
+        let code = if let Some((_, rest)) = line.split_once("Using build collection for ") {
+            rest.split_whitespace().next().unwrap_or("")
+        } else if line.contains("on branch ") && !line.to_lowercase().contains("launcher") {
+            line.split("] ")
+                .last()
+                .and_then(|s| s.split(':').next())
+                .map(str::trim)
+                .unwrap_or("")
+        } else {
+            continue;
+        };
+        let Some((slug, name)) = crate::store_connectors::map_rockstar_title(code) else {
+            continue;
+        };
+        let id = format!("rockstar:{slug}");
+        if !seen.insert(id.to_lowercase()) {
+            continue;
+        }
+        out.push(Game {
+            id,
+            name: name.into(),
+            launcher: "Rockstar".into(),
+            install_dir: String::new(),
+            installed: false,
+            cover_url: None,
+            hero_url: None,
+            exe_path: None,
+            launch_args: Vec::new(),
+            custom: false,
+            genres: Vec::new(),
+            developer: Some("Rockstar Games".into()),
+            release_year: None,
+            playtime_mins: 0,
+        });
+    }
+    out
+}
+
 /// Mescla jogos não instalados vindos das contas conectadas nativamente e dos catálogos locais
-/// (Steam, Epic, GOG, EA, Ubisoft, Xbox, Battle.net, Amazon, itch.io e Playnite opcional)
+/// (Steam, Epic, GOG, EA, Ubisoft, Xbox, Battle.net, Rockstar, Amazon, itch.io e Playnite opcional)
 /// com os jogos já instalados sem duplicar — enriquecendo capas/banners/gêneros dos já detectados.
 pub fn merge_uninstalled_catalog(installed_games: &mut Vec<Game>, cfg: &LibraryIntegrationsConfig) {
     if !cfg.import_uninstalled {
@@ -1762,6 +1832,9 @@ pub fn merge_uninstalled_catalog(installed_games: &mut Vec<Game>, cfg: &LibraryI
     }
     if cfg.ubisoft {
         catalog.extend(ubisoft_uninstalled());
+    }
+    if cfg.rockstar {
+        catalog.extend(rockstar_uninstalled());
     }
     catalog.extend(gog_galaxy_library(cfg));
     if cfg.sync_playnite {
