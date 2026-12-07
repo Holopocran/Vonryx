@@ -150,6 +150,12 @@ pub struct LibraryIntegrationsConfig {
     pub rockstar: bool,
     #[serde(default = "default_true")]
     pub minecraft: bool,
+    /// Detectar automaticamente emuladores (PCSX2, RPCS3, shadPS4, Cemu, Switch, etc.) e jogos portáteis/locais
+    #[serde(default = "default_true")]
+    pub emulators: bool,
+    /// Pastas extras configuradas pelo usuário para buscar jogos e emuladores
+    #[serde(default)]
+    pub custom_scan_dirs: Vec<String>,
     /// Sincronizar biblioteca local do GOG Galaxy (inclui outras lojas PC conectadas nele)
     #[serde(default = "default_true")]
     pub sync_gog_galaxy: bool,
@@ -180,6 +186,8 @@ impl Default for LibraryIntegrationsConfig {
             itch: true,
             rockstar: true,
             minecraft: true,
+            emulators: true,
+            custom_scan_dirs: Vec::new(),
             sync_gog_galaxy: true,
             sync_playnite: true,
             steam_id: String::new(),

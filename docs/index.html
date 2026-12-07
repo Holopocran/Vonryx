@@ -15,10 +15,10 @@
 <link rel="stylesheet" href="site.css" />
 <style>
   .hero {
-    padding: 52px 0 40px;
+    padding: 48px 0 36px;
     display: grid;
-    grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.12fr);
-    gap: 36px;
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.18fr);
+    gap: 28px;
     align-items: center;
   }
   .hero h1 {
@@ -47,146 +47,123 @@
     color: var(--soft);
   }
 
-  /* Interactive Product Window Preview inside Hero */
-  .win-preview {
-    background: var(--panel);
-    border: 1px solid var(--line-hi);
-    border-radius: 14px;
-    overflow: hidden;
-  }
-  .wp-tb {
-    height: 36px;
-    padding: 0 12px;
-    background: var(--bg-chrome);
-    border-bottom: 1px solid var(--line);
+  /* Interactive Borderless Motion-Freeze Stage (pure transparent elements, zero frame) */
+  .hero-art-stage {
+    position: relative;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    font: 500 11.5px/1 var(--mono);
-    color: var(--mut);
+    justify-content: center;
+    perspective: 1100px;
+    margin: -18px -22px -12px 0;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: pan-y;
+    outline: none;
   }
-  .wp-tb-l {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+  .hero-art-stage.dragging {
+    cursor: grabbing;
   }
-  .wp-word {
-    font: 700 12.5px/1 var(--disp);
-    letter-spacing: 0.14em;
-    color: var(--txt);
-  }
-  .wp-word b { color: var(--pri); }
-  .wp-body {
-    display: grid;
-    grid-template-columns: 132px minmax(0, 1fr);
-    min-height: 328px;
-  }
-  .wp-side {
-    background: var(--bg-chrome);
-    border-right: 1px solid var(--line);
-    padding: 12px 8px;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-  }
-  .wp-nav {
-    height: 30px;
-    padding: 0 10px;
-    border-radius: 6px;
-    border: 1px solid transparent;
-    background: transparent;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font: 500 12px/1 var(--sans);
-    color: var(--mut);
-    cursor: pointer;
-    text-align: left;
-    transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
-  }
-  .wp-nav:hover {
-    background: var(--panel);
-    color: var(--txt);
-  }
-  .wp-nav.on {
-    background: var(--raised);
-    color: var(--txt);
-    border-color: var(--line-hi);
-    box-shadow: var(--inset-hi);
-  }
-  .wp-stage {
-    padding: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    animation: wpIn 220ms var(--ease) both;
-  }
-  @keyframes wpIn {
-    from { opacity: 0; transform: translateY(4px); }
-    to { opacity: 1; transform: none; }
-  }
-  .wp-kpis {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .wp-kpi {
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 10px 12px;
-  }
-  .wp-kpi small { display: block; font: 400 11px/1.2 var(--sans); color: var(--mut); }
-  .wp-kpi b { display: block; margin-top: 4px; font: 500 16px/1.1 var(--mono); font-variant-numeric: tabular-nums; color: var(--txt); }
-  .wp-chart {
-    background: var(--bg-chrome);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px;
-  }
-  .wp-chart-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 8px;
-    font: 500 11.5px/1 var(--mono);
-    color: var(--soft);
-  }
-  .wp-svg {
+  .hero-art-rig {
+    position: relative;
     width: 100%;
-    height: 112px;
+    max-width: 660px;
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+  .hero-art-float {
+    position: relative;
+    width: 100%;
+    animation: mfFloat 6.6s ease-in-out infinite;
+    will-change: transform;
+  }
+  @keyframes mfFloat {
+    0%, 100% { transform: translate3d(0, -6px, 0) rotate(-0.55deg); }
+    50%      { transform: translate3d(0, 7px, 0) rotate(0.55deg); }
+  }
+  .hero-art-img {
     display: block;
-    cursor: crosshair;
+    width: 100%;
+    height: auto;
+    pointer-events: none;
+    filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.48));
+    will-change: filter;
   }
-  .wp-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 9px 12px;
-    border-radius: 8px;
-    background: var(--bg);
-    border: 1px solid var(--line);
-    font-size: 12.5px;
+  /* Specular highlight & click pulse clipped strictly to the PNG alpha silhouette (zero rectangle) */
+  .hero-art-sheen,
+  .hero-art-pulse {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    -webkit-mask-image: url("assets/vonryx-motion-freeze.png");
+    mask-image: url("assets/vonryx-motion-freeze.png");
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    mix-blend-mode: screen;
   }
-  .wp-foot {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 10px 16px;
-    background: var(--bg-chrome);
-    border-top: 1px solid var(--line);
-    font: 400 12px/1.2 var(--sans);
-    color: var(--soft);
+  .hero-art-sheen {
+    opacity: 0;
+    background: radial-gradient(
+      260px circle at var(--sx, 50%) var(--sy, 50%),
+      rgba(233, 213, 255, 0.34) 0%,
+      rgba(255, 122, 24, 0.16) 42%,
+      transparent 72%
+    );
+    transition: opacity 280ms var(--ease);
   }
-  .wp-foot a {
-    color: var(--pri-tint);
-    text-decoration: none;
-    font-weight: 500;
+  .hero-art-stage.hovering .hero-art-sheen {
+    opacity: 1;
   }
-  .wp-foot a:hover { text-decoration: underline; }
+  .hero-art-pulse {
+    opacity: 0;
+    background: linear-gradient(
+      115deg,
+      transparent 28%,
+      rgba(168, 85, 247, 0.42) 45%,
+      rgba(255, 255, 255, 0.55) 50%,
+      rgba(255, 122, 24, 0.44) 55%,
+      transparent 72%
+    );
+    background-size: 260% 100%;
+    background-position: 140% 0;
+  }
+  .hero-art-pulse.ambient {
+    animation: mfSweep 7.4s var(--ease) infinite;
+  }
+  .hero-art-pulse.burst {
+    animation: mfBurst 680ms var(--ease) forwards;
+  }
+  @keyframes mfSweep {
+    0%, 72% { opacity: 0; background-position: 135% 0; }
+    80%     { opacity: 0.48; }
+    94%     { opacity: 0.22; background-position: -35% 0; }
+    100%    { opacity: 0; background-position: -45% 0; }
+  }
+  @keyframes mfBurst {
+    0%   { opacity: 0.92; background-position: 130% 0; }
+    65%  { opacity: 0.65; }
+    100% { opacity: 0; background-position: -40% 0; }
+  }
+  .hero-art-sparks {
+    position: absolute;
+    inset: -10%;
+    width: 120%;
+    height: 120%;
+    pointer-events: none;
+    z-index: 4;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hero-art-float,
+    .hero-art-pulse {
+      animation: none !important;
+    }
+    .hero-art-sheen,
+    .hero-art-sparks {
+      display: none !important;
+    }
+  }
 
   .trust-strip {
     padding: 14px 20px;
@@ -351,11 +328,10 @@
     .steps-3 {
       grid-template-columns: 1fr;
     }
-  }
-  @media (max-width: 560px) {
-    .wp-body { grid-template-columns: 1fr; }
-    .wp-side { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
-    .wp-kpis { grid-template-columns: 1fr; }
+    .hero-art-stage {
+      margin: 8px auto 0;
+      max-width: 560px;
+    }
   }
 </style>
 </head>
@@ -420,37 +396,24 @@
       </div>
     </div>
 
-    <!-- INTERACTIVE HERO WINDOW PREVIEW -->
-    <div class="win-preview">
-      <div class="wp-tb">
-        <div class="wp-tb-l">
-          <svg width="16" height="16" viewBox="0 0 120 120" fill="none" aria-hidden="true">
-            <rect x="4" y="4" width="112" height="112" rx="24" fill="#19191b" stroke="rgba(237,237,237,0.14)" stroke-width="3"/>
-            <polygon points="18,24 41,24 60,65 79,24 102,24 67,99 53,99" fill="#232325"/>
-            <path d="M79 24 L102 24 L84 64" stroke="#ff7a18" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M60 83 L36 32 M60 83 L84 32" stroke="#a855f7" stroke-width="4.5" stroke-linecap="round"/>
-          </svg>
-          <span class="wp-word">VON<b>RYX</b></span>
-          <span>v0.3.2</span>
+    <!-- INTERACTIVE BORDERLESS MOTION-FREEZE SCULPTURE -->
+    <div class="hero-art-stage" id="hero-art-stage" role="button" tabindex="0" aria-label="Arte interativa VONRYX Motion-Freeze — mova o cursor, arraste ou clique para ativar pulso">
+      <div class="hero-art-rig" id="hero-art-rig">
+        <div class="hero-art-float">
+          <img
+            class="hero-art-img"
+            id="hero-art-img"
+            src="assets/vonryx-motion-freeze.png"
+            alt="VONRYX Motion-Freeze — Monólito V em titânio escovado com acento roxo e laranja, painéis de telemetria em vidro e fragmentos de obsidiana"
+            width="1215"
+            height="766"
+            draggable="false"
+          />
+          <div class="hero-art-sheen" id="hero-art-sheen" aria-hidden="true"></div>
+          <div class="hero-art-pulse ambient" id="hero-art-pulse" aria-hidden="true"></div>
         </div>
-        <span style="display:inline-flex;align-items:center;gap:6px;"><span class="dot live-pulse"></span>Monitor ativo</span>
       </div>
-
-      <div class="wp-body">
-        <div class="wp-side" id="hero-wp-nav">
-          <button type="button" class="wp-nav on" data-wp="jogos"><span>Jogos</span><span class="mono" style="color:var(--mut);font-size:11px;">21</span></button>
-          <button type="button" class="wp-nav" data-wp="painel"><span>Painel</span></button>
-          <button type="button" class="wp-nav" data-wp="diagnostico"><span>Diagnóstico</span></button>
-          <button type="button" class="wp-nav" data-wp="sessoes"><span>Sessões</span><span class="mono" style="color:var(--mut);font-size:11px;">12</span></button>
-          <button type="button" class="wp-nav" data-wp="ajustes"><span>Ajustes</span></button>
-        </div>
-        <div id="hero-wp-stage"></div>
-      </div>
-
-      <div class="wp-foot">
-        <span>Clique nas abas acima ou passe o mouse no gráfico</span>
-        <a href="mapa.html">Abrir mapa completo →</a>
-      </div>
+      <canvas class="hero-art-sparks" id="hero-art-sparks" aria-hidden="true"></canvas>
     </div>
   </section>
 
@@ -624,148 +587,201 @@
 
 <script src="site.js"></script>
 <script>
-// ==================== 1. INTERACTIVE HERO PREVIEW WINDOW ====================
-const wpState = { tab: "jogos", inGame: true, hags: false };
-const wpInGame = [184,189,195,188,182,193,199,190,192,196,187,191,197,203,194,186,193,198,195];
-const wpFull   = [340,310,184,189,195,188,182,193,199,190,192,196,187,191,197,203,194,305,320];
+// ==================== 1. INTERACTIVE BORDERLESS MOTION-FREEZE ENGINE ====================
+(function initMotionFreezeHero() {
+  const stage = document.getElementById("hero-art-stage");
+  const rig = document.getElementById("hero-art-rig");
+  const img = document.getElementById("hero-art-img");
+  const sheen = document.getElementById("hero-art-sheen");
+  const pulse = document.getElementById("hero-art-pulse");
+  const canvas = document.getElementById("hero-art-sparks");
+  if (!stage || !rig || !img || !canvas) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-function renderHeroWindow() {
-  const stage = document.getElementById("hero-wp-stage");
-  document.querySelectorAll("#hero-wp-nav button").forEach((b) => b.classList.toggle("on", b.dataset.wp === wpState.tab));
-
-  if (wpState.tab === "jogos") {
-    const arr = wpState.inGame ? wpInGame : wpFull;
-    const maxV = Math.max(...arr) * 1.12;
-    const minV = Math.max(0, Math.min(...arr) * 0.78);
-    const span = Math.max(10, maxV - minV);
-    const W = 420, H = 112, PX = 10, PY = 12;
-    const pts = arr.map((v, i) => ({
-      x: PX + (i / (arr.length - 1)) * (W - PX * 2),
-      y: H - PY - ((v - minV) / span) * (H - PY * 2),
-      v,
-    }));
-    const d = pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join("");
-    const area = `${d} L${pts[pts.length - 1].x.toFixed(1)},${H - PY} L${pts[0].x.toFixed(1)},${H - PY} Z`;
-    stage.innerHTML = `
-      <div class="wp-stage">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-          <div>
-            <div style="font-size:11px;color:var(--mut);">Delta Force · Depois · Máximo FPS</div>
-            <div style="font-size:15px;font-weight:500;">Desempenho medido in-game</div>
-          </div>
-          <span class="tag ok">+18,4% vs Antes</span>
-        </div>
-        <div class="wp-kpis">
-          <div class="wp-kpi"><small>Média in-game</small><b style="color:var(--pri-tint);">192,7 FPS</b></div>
-          <div class="wp-kpi"><small>1% low</small><b style="color:var(--sec-tint);">138,4 FPS</b></div>
-          <div class="wp-kpi"><small>Score do PC</small><b style="color:var(--grn);">${wpState.hags ? "100" : "94"}/100</b></div>
-        </div>
-        <div class="wp-chart">
-          <div class="wp-chart-head">
-            <span style="display:inline-flex;align-items:center;gap:6px;">
-              <span>Telemetria de FPS</span>
-              <button type="button" class="tag ${wpState.inGame ? "pri" : ""}" id="hp-ingame" style="height:20px;font-size:10.5px;cursor:pointer;">${wpState.inGame ? "in-game" : "Completa"}</button>
-            </span>
-            <span style="color:var(--sec-tint);" id="hp-readout">5,19 ms · 0 stutters</span>
-          </div>
-          <svg class="wp-svg" id="hp-svg" viewBox="0 0 ${W} ${H}">
-            <defs><linearGradient id="hpArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ff7a18" stop-opacity="0.18"/><stop offset="100%" stop-color="#ff7a18" stop-opacity="0"/></linearGradient></defs>
-            <line x1="${PX}" y1="${PY}" x2="${W - PX}" y2="${PY}" stroke="rgba(237,237,237,0.07)"/>
-            <line x1="${PX}" y1="${H / 2}" x2="${W - PX}" y2="${H / 2}" stroke="rgba(237,237,237,0.07)"/>
-            <line x1="${PX}" y1="${H - PY}" x2="${W - PX}" y2="${H - PY}" stroke="rgba(237,237,237,0.07)"/>
-            <path d="${area}" fill="url(#hpArea)"/>
-            <path d="${d}" fill="none" stroke="#ff7a18" stroke-width="2" stroke-linejoin="round"/>
-            <line id="hp-cross" x1="${pts[13].x}" y1="${PY}" x2="${pts[13].x}" y2="${H - PY}" stroke="rgba(237,237,237,0.22)" stroke-dasharray="3 3"/>
-            <circle id="hp-dot" cx="${pts[13].x}" cy="${pts[13].y}" r="4" fill="#ff7a18" stroke="#0f0f10" stroke-width="1.5"/>
-          </svg>
-        </div>
-      </div>
-    `;
-    document.getElementById("hp-ingame")?.addEventListener("click", () => {
-      wpState.inGame = !wpState.inGame;
-      renderHeroWindow();
-    });
-    const svg = document.getElementById("hp-svg");
-    const cross = document.getElementById("hp-cross");
-    const dot = document.getElementById("hp-dot");
-    const readout = document.getElementById("hp-readout");
-    svg?.addEventListener("mousemove", (e) => {
-      const ctm = svg.getScreenCTM();
-      if (!ctm) return;
-      const pt = svg.createSVGPoint();
-      pt.x = e.clientX; pt.y = e.clientY;
-      const svgX = pt.matrixTransform(ctm.inverse()).x;
-      const r = Math.max(0, Math.min(1, (svgX - PX) / (W - PX * 2)));
-      const idx = Math.round(r * (pts.length - 1));
-      const p = pts[idx];
-      cross.setAttribute("x1", p.x.toFixed(1)); cross.setAttribute("x2", p.x.toFixed(1));
-      dot.setAttribute("cx", p.x.toFixed(1)); dot.setAttribute("cy", p.y.toFixed(1));
-      const sec = idx * 15;
-      readout.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")} · ${p.v.toFixed(1).replace(".", ",")} FPS`;
-    });
-    svg?.addEventListener("mouseleave", () => {
-      readout.textContent = "5,19 ms · 0 stutters";
-    });
-  } else if (wpState.tab === "painel") {
-    stage.innerHTML = `
-      <div class="wp-stage">
-        <div style="font-size:15px;font-weight:500;">Painel do PC</div>
-        <div class="wp-kpis">
-          <div class="wp-kpi"><small>Score Raio-X</small><b style="color:var(--grn);">${wpState.hags ? "100" : "94"}/100</b></div>
-          <div class="wp-kpi"><small>Jogos otimizados</small><b style="color:var(--pri-tint);">4 / 21</b></div>
-          <div class="wp-kpi"><small>Monitor</small><b style="color:var(--sec-tint);">200 Hz</b></div>
-        </div>
-        <div class="wp-row"><span>Placa de vídeo</span><span class="mono" style="color:var(--soft);">RX 9070 XT · 16 GB · ReBAR ativo</span></div>
-        <div class="wp-row"><span>Processador</span><span class="mono" style="color:var(--soft);">Ryzen 7 5700X3D · 8C/16T</span></div>
-        <div class="wp-row"><span>Memória</span><span class="mono" style="color:var(--soft);">32 GB DDR4 · 3133 MT/s</span></div>
-      </div>
-    `;
-  } else if (wpState.tab === "diagnostico") {
-    stage.innerHTML = `
-      <div class="wp-stage">
-        <div style="display:flex;align-items:center;justify-content:space-between;">
-          <div style="font-size:15px;font-weight:500;">Raio-X do Windows</div>
-          <span class="tag ok">Score ${wpState.hags ? "100" : "94"}/100</span>
-        </div>
-        <div class="wp-row"><span>Plano de energia · Alto desempenho</span><span class="tag ok">Em dia</span></div>
-        <div class="wp-row"><span>Modo de Jogo + Game DVR</span><span class="tag ok">Em dia</span></div>
-        <div class="wp-row">
-          <span>Agendamento de GPU (HAGS)</span>
-          <button type="button" class="btn ${wpState.hags ? "ghost" : "primary"} sm" id="hp-hags-btn" style="height:26px;font-size:11.5px;">${wpState.hags ? "Restaurar" : "Otimizar"}</button>
-        </div>
-        <div class="wp-row"><span>Resizable BAR (cfgmgr32.dll)</span><span class="tag ok">16 GB</span></div>
-      </div>
-    `;
-    document.getElementById("hp-hags-btn")?.addEventListener("click", () => {
-      wpState.hags = !wpState.hags;
-      renderHeroWindow();
-    });
-  } else if (wpState.tab === "sessoes") {
-    stage.innerHTML = `
-      <div class="wp-stage">
-        <div style="font-size:15px;font-weight:500;">Comparativo Antes → Depois</div>
-        <div class="wp-row"><div><b>Delta Force</b><div style="font-size:11px;color:var(--mut);">Depois · Máximo FPS</div></div><span class="mono" style="color:var(--pri-tint);">192,7 FPS</span></div>
-        <div class="wp-row"><div><b>Battlefield 6</b><div style="font-size:11px;color:var(--mut);">Depois · Máximo FPS</div></div><span class="mono" style="color:var(--pri-tint);">184,6 FPS</span></div>
-        <div class="wp-row"><div><b>Minecraft (SKlauncher)</b><div style="font-size:11px;color:var(--mut);">Depois · Equilibrado</div></div><span class="mono" style="color:var(--pri-tint);">198,4 FPS</span></div>
-        <div class="wp-row"><div><b>The Division 2</b><div style="font-size:11px;color:var(--mut);">Antes</div></div><span class="mono" style="color:var(--soft);">146,2 FPS</span></div>
-      </div>
-    `;
-  } else {
-    stage.innerHTML = `
-      <div class="wp-stage">
-        <div style="font-size:15px;font-weight:500;">Ajustes rápidos</div>
-        <div class="wp-row"><span>Overlay click-through</span><span class="tag pri">06 Pro Telemetry</span></div>
-        <div class="wp-row"><span>Integrações de lojas PC</span><span class="tag ok">13 lojas ativas</span></div>
-        <div class="wp-row"><span>Atualização automática</span><span class="tag ok">Ed25519 · 15 min</span></div>
-        <div class="wp-row"><span>Iniciar com o Windows</span><span class="tag">HKCU Run · 0 schtasks</span></div>
-      </div>
-    `;
+  const ctx = canvas.getContext("2d");
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let cw = 1, ch = 1;
+  function resizeCanvas() {
+    const r = canvas.getBoundingClientRect();
+    cw = Math.max(1, r.width);
+    ch = Math.max(1, r.height);
+    canvas.width = Math.round(cw * dpr);
+    canvas.height = Math.round(ch * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
-}
-document.querySelectorAll("#hero-wp-nav button").forEach((b) => {
-  b.addEventListener("click", () => { wpState.tab = b.dataset.wp; renderHeroWindow(); });
-});
-renderHeroWindow();
+  resizeCanvas();
+  window.addEventListener("resize", resizeCanvas, { passive: true });
+
+  // Damped spring state for organic 3D tilt, parallax shift, and elastic click recoil
+  const cur = { rx: 0, ry: 0, tx: 0, ty: 0, sc: 1 };
+  const vel = { rx: 0, ry: 0, tx: 0, ty: 0, sc: 0 };
+  const tgt = { rx: 0, ry: 0, tx: 0, ty: 0, sc: 1 };
+  let dragging = false;
+  let dragStart = { x: 0, y: 0 };
+  let draggedDist = 0;
+  let sparks = [];
+  let pulseTimer = 0;
+
+  function spawnSparks(px, py, count) {
+    const r = canvas.getBoundingClientRect();
+    const ox = px - r.left;
+    const oy = py - r.top;
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+      const spd = 2.6 + Math.random() * 5.2;
+      const warm = Math.random() > 0.48;
+      sparks.push({
+        x: ox, y: oy,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 0.6,
+        len: 8 + Math.random() * 14,
+        life: 1,
+        decay: 0.024 + Math.random() * 0.022,
+        color: warm ? "255, 138, 44" : "188, 120, 255",
+      });
+    }
+  }
+
+  function triggerPulse(clientX, clientY) {
+    vel.sc -= 0.055;
+    vel.ry += (Math.random() > 0.5 ? 1 : -1) * 1.6;
+    if (pulse) {
+      clearTimeout(pulseTimer);
+      pulse.classList.remove("ambient", "burst");
+      void pulse.offsetWidth;
+      pulse.classList.add("burst");
+      pulseTimer = setTimeout(() => {
+        pulse.classList.remove("burst");
+        pulse.classList.add("ambient");
+      }, 740);
+    }
+    spawnSparks(clientX, clientY, 16);
+  }
+
+  function updateTargetFromPointer(clientX, clientY, mul = 1) {
+    const r = stage.getBoundingClientRect();
+    const nx = Math.max(-1, Math.min(1, ((clientX - r.left) / r.width) * 2 - 1));
+    const ny = Math.max(-1, Math.min(1, ((clientY - r.top) / r.height) * 2 - 1));
+    tgt.ry = nx * 11 * mul;
+    tgt.rx = -ny * 8.5 * mul;
+    tgt.tx = nx * 12 * mul;
+    tgt.ty = ny * 9 * mul;
+    if (sheen) {
+      sheen.style.setProperty("--sx", `${((nx + 1) * 50).toFixed(1)}%`);
+      sheen.style.setProperty("--sy", `${((ny + 1) * 50).toFixed(1)}%`);
+    }
+  }
+
+  stage.addEventListener("pointerenter", () => stage.classList.add("hovering"));
+  stage.addEventListener("pointerleave", () => {
+    stage.classList.remove("hovering", "dragging");
+    dragging = false;
+    tgt.rx = 0; tgt.ry = 0; tgt.tx = 0; tgt.ty = 0; tgt.sc = 1;
+  });
+  stage.addEventListener("pointermove", (e) => {
+    if (dragging) {
+      const dx = e.clientX - dragStart.x;
+      const dy = e.clientY - dragStart.y;
+      draggedDist = Math.hypot(dx, dy);
+      tgt.ry = Math.max(-20, Math.min(20, dx * 0.14));
+      tgt.rx = Math.max(-15, Math.min(15, -dy * 0.12));
+      tgt.tx = Math.max(-22, Math.min(22, dx * 0.16));
+      tgt.ty = Math.max(-18, Math.min(18, dy * 0.14));
+      tgt.sc = 1.03;
+    } else {
+      updateTargetFromPointer(e.clientX, e.clientY, 1);
+    }
+  }, { passive: true });
+
+  stage.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    dragging = true;
+    draggedDist = 0;
+    dragStart = { x: e.clientX, y: e.clientY };
+    stage.classList.add("dragging");
+    tgt.sc = 0.97;
+    try { stage.setPointerCapture(e.pointerId); } catch {}
+  });
+  stage.addEventListener("pointerup", (e) => {
+    if (!dragging) return;
+    dragging = false;
+    stage.classList.remove("dragging");
+    tgt.sc = 1;
+    if (draggedDist < 10) {
+      triggerPulse(e.clientX, e.clientY);
+    } else {
+      const r = stage.getBoundingClientRect();
+      spawnSparks(r.left + r.width * 0.5, r.top + r.height * 0.5, 10);
+      tgt.rx = 0; tgt.ry = 0; tgt.tx = 0; tgt.ty = 0;
+    }
+  });
+  stage.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      const r = stage.getBoundingClientRect();
+      triggerPulse(r.left + r.width * 0.52, r.top + r.height * 0.48);
+    }
+  });
+
+  // Gentle ambient Hero parallax even when moving cursor over the left Hero text
+  const heroSec = stage.closest(".hero");
+  heroSec?.addEventListener("pointermove", (e) => {
+    if (dragging || stage.classList.contains("hovering")) return;
+    updateTargetFromPointer(e.clientX, e.clientY, 0.42);
+  }, { passive: true });
+  heroSec?.addEventListener("pointerleave", () => {
+    if (dragging) return;
+    tgt.rx = 0; tgt.ry = 0; tgt.tx = 0; tgt.ty = 0;
+  });
+
+  // Spring physics + spark renderer loop
+  function tick() {
+    if (!document.hidden) {
+      const k = 0.11, damp = 0.78;
+      for (const prop of ["rx", "ry", "tx", "ty", "sc"]) {
+        const force = (tgt[prop] - cur[prop]) * k;
+        vel[prop] = (vel[prop] + force) * damp;
+        cur[prop] += vel[prop];
+      }
+      rig.style.transform =
+        `translate3d(${cur.tx.toFixed(2)}px, ${cur.ty.toFixed(2)}px, 0) ` +
+        `rotateX(${cur.rx.toFixed(2)}deg) rotateY(${cur.ry.toFixed(2)}deg) scale(${cur.sc.toFixed(4)})`;
+
+      // Dynamic depth shadow shifts smoothly opposite the 3D tilt
+      const shX = (-cur.ry * 1.4).toFixed(1);
+      const shY = (18 + cur.rx * 1.2).toFixed(1);
+      img.style.filter = `drop-shadow(${shX}px ${shY}px 26px rgba(0, 0, 0, 0.5))`;
+
+      if (sparks.length) {
+        ctx.clearRect(0, 0, cw, ch);
+        const next = [];
+        for (const s of sparks) {
+          s.x += s.vx;
+          s.y += s.vy;
+          s.vx *= 0.965;
+          s.vy = s.vy * 0.965 + 0.05;
+          s.life -= s.decay;
+          if (s.life <= 0) continue;
+          next.push(s);
+          const mag = Math.hypot(s.vx, s.vy) || 1;
+          const tx = s.x - (s.vx / mag) * s.len * s.life;
+          const ty = s.y - (s.vy / mag) * s.len * s.life;
+          ctx.beginPath();
+          ctx.moveTo(tx, ty);
+          ctx.lineTo(s.x, s.y);
+          ctx.strokeStyle = `rgba(${s.color}, ${(s.life * 0.92).toFixed(3)})`;
+          ctx.lineWidth = 1.6 * s.life + 0.4;
+          ctx.lineCap = "round";
+          ctx.stroke();
+        }
+        sparks = next;
+        if (!sparks.length) ctx.clearRect(0, 0, cw, ch);
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
 
 // ==================== 2. LIVE TICKING 6-STYLE OVERLAY SIMULATOR ====================
 let activeOv = "06";

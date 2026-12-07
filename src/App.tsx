@@ -284,11 +284,27 @@ const DEFAULT_LIBRARY_INTEGRATIONS: LibraryIntegrationsConfig = {
   itch: true,
   rockstar: true,
   minecraft: true,
+  emulators: true,
+  custom_scan_dirs: [],
   sync_gog_galaxy: true,
   sync_playnite: true,
   steam_id: "",
   steam_api_key: "",
 };
+
+const normSearch = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+function matchesGameQuery(g: Game, termNorm: string): boolean {
+  if (!termNorm) return true;
+  const hay = normSearch(
+    `${g.name} ${g.launcher} ${g.developer || ""} ${(g.genres || []).join(" ")} ${g.release_year || ""} ${g.install_dir || ""}`,
+  );
+  return hay.includes(termNorm);
+}
 
 const isGameInstalled = (g: Game) => g.installed !== false;
 
@@ -1750,13 +1766,44 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
     (onlyWithCover ? 1 : 0) +
     (showHidden ? 1 : 0);
 
+  const sortGames = useCallback(
+    (arr: Game[]) => {
+      const lastFps = (g: Game) => {
+        const m = byGame[g.id]?.[0]?.metrics;
+        if (!m || isGpuOnly(m)) return -1;
+        return gameplayStats(m).avg;
+      };
+      const lastTs = (g: Game) => byGame[g.id]?.[0]?.started_at || "";
+      const sorted = [...arr];
+      sorted.sort((a, b) => {
+        switch (sort) {
+          case "name_desc":
+            return b.name.localeCompare(a.name, "pt-BR", { sensitivity: "base" });
+          case "last_session":
+            return lastTs(b).localeCompare(lastTs(a)) || a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
+          case "fps_desc":
+            return lastFps(b) - lastFps(a) || a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
+          case "playtime_desc":
+            return (b.playtime_mins || 0) - (a.playtime_mins || 0) || a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
+          case "year_desc":
+            return (b.release_year || "0000").localeCompare(a.release_year || "0000") || a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
+          case "year_asc":
+            return (a.release_year || "9999").localeCompare(b.release_year || "9999") || a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
+          case "launcher":
+            return a.launcher.localeCompare(b.launcher, "pt-BR") || a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
+          default:
+            return a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
+        }
+      });
+      return sorted;
+    },
+    [sort, byGame],
+  );
+
   const list = useMemo(() => {
-    const term = q.trim().toLowerCase();
+    const term = normSearch(q.trim());
     const filtered = tabScoped.filter((g) => {
-      if (term) {
-        const hay = `${g.name} ${g.launcher} ${g.developer || ""} ${(g.genres || []).join(" ")}`.toLowerCase();
-        if (!hay.includes(term)) return false;
-      }
+      if (term && !matchesGameQuery(g, term)) return false;
       if (selLaunchers.length > 0 && !selLaunchers.includes(g.launcher)) return false;
       if (selGenres.length > 0 && !(g.genres || []).some((gn) => selGenres.includes(gn))) return false;
       if (onlyMeasured && !(byGame[g.id]?.length > 0)) return false;
@@ -1764,37 +1811,19 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
       if (onlyWithCover && !g.cover_url) return false;
       return true;
     });
+    return sortGames(filtered);
+  }, [tabScoped, q, selLaunchers, selGenres, onlyMeasured, onlyOptimized, onlyWithCover, sortGames, byGame, optimizedProfiles]);
 
-    const lastFps = (g: Game) => {
-      const m = byGame[g.id]?.[0]?.metrics;
-      if (!m || isGpuOnly(m)) return -1;
-      return gameplayStats(m).avg;
-    };
-    const lastTs = (g: Game) => byGame[g.id]?.[0]?.started_at || "";
-
-    const sorted = [...filtered];
-    sorted.sort((a, b) => {
-      switch (sort) {
-        case "name_desc":
-          return b.name.localeCompare(a.name, "pt-BR", { sensitivity: "base" });
-        case "last_session":
-          return lastTs(b).localeCompare(lastTs(a)) || a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
-        case "fps_desc":
-          return lastFps(b) - lastFps(a) || a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
-        case "playtime_desc":
-          return (b.playtime_mins || 0) - (a.playtime_mins || 0) || a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
-        case "year_desc":
-          return (b.release_year || "0000").localeCompare(a.release_year || "0000") || a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
-        case "year_asc":
-          return (a.release_year || "9999").localeCompare(b.release_year || "9999") || a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
-        case "launcher":
-          return a.launcher.localeCompare(b.launcher, "pt-BR") || a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
-        default:
-          return a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
-      }
-    });
+  // Pesquisa global: encontra também jogos fora da aba ou filtros selecionados quando há termo na busca
+  const outsideMatches = useMemo(() => {
+    const term = normSearch(q.trim());
+    if (!term) return [];
+    const inIds = new Set(list.map((g) => g.id));
+    const hits = games.filter((g) => !inIds.has(g.id) && matchesGameQuery(g, term));
+    const sorted = sortGames(hits);
+    sorted.sort((a, b) => Number(isGameInstalled(b)) - Number(isGameInstalled(a)));
     return sorted;
-  }, [tabScoped, q, selLaunchers, selGenres, onlyMeasured, onlyOptimized, onlyWithCover, sort, byGame, optimizedProfiles]);
+  }, [q, games, list, sortGames]);
 
   // Reseta janela de renderização quando filtros mudam
   useEffect(() => {
@@ -2234,7 +2263,7 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
             <div className="search-wrap">
               <input
                 className="search"
-                placeholder="Buscar jogo, estúdio ou gênero"
+                placeholder="Buscar em toda a biblioteca…"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
               />
@@ -2445,11 +2474,11 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
         )}
       </div>
 
-      {list.length === 0 ? (
+      {list.length === 0 && outsideMatches.length === 0 ? (
         <div className="empty">
           {games.length === 0
             ? "Nenhum jogo encontrado ainda. Clique em Sincronizar ou adicione um executável manualmente."
-            : "Nenhum jogo corresponde aos filtros atuais."}
+            : "Nenhum jogo corresponde à pesquisa ou aos filtros atuais."}
           {(activeFilterCount > 0 || q || tab !== "all") && (
             <div style={{ marginTop: 12 }}>
               <button
@@ -2465,20 +2494,70 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
             </div>
           )}
         </div>
-      ) : groupedSections ? (
-        <div className="lib-groups">
-          {groupedSections.map(([heading, items]) => (
-            <section key={heading}>
-              <div className="lib-group-head">
-                <b>{heading}</b>
-                <span>{items.length}</span>
-              </div>
-              {renderItems(items)}
-            </section>
-          ))}
-        </div>
       ) : (
-        renderItems(displayed)
+        <>
+          {list.length > 0 &&
+            (groupedSections ? (
+              <div className="lib-groups">
+                {groupedSections.map(([heading, items]) => (
+                  <section key={heading}>
+                    <div className="lib-group-head">
+                      <b>{heading}</b>
+                      <span>{items.length}</span>
+                    </div>
+                    {renderItems(items)}
+                  </section>
+                ))}
+              </div>
+            ) : (
+              renderItems(displayed)
+            ))}
+
+          {outsideMatches.length > 0 && (
+            <div className="global-search-sec">
+              <div className="global-search-bar">
+                <span>
+                  {list.length === 0 ? (
+                    <>
+                      Nenhum jogo no filtro atual — exibindo <b>{outsideMatches.length}</b>{" "}
+                      {outsideMatches.length === 1 ? "resultado" : "resultados"} de toda a biblioteca
+                    </>
+                  ) : (
+                    <>
+                      Também encontrados fora do filtro atual (<b>{outsideMatches.length}</b>)
+                    </>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className="btn ghost sm"
+                  onClick={() => {
+                    setSelLaunchers([]);
+                    setSelGenres([]);
+                    setOnlyMeasured(false);
+                    setOnlyOptimized(false);
+                    setOnlyWithCover(false);
+                    setTab("all");
+                  }}
+                >
+                  Ver todos os jogos
+                </button>
+              </div>
+              {renderItems(outsideMatches.slice(0, list.length === 0 ? visibleLimit : 48))}
+              {list.length === 0 && visibleLimit < outsideMatches.length && (
+                <div className="lib-more">
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    onClick={() => setVisibleLimit((v) => Math.min(outsideMatches.length, v + 80))}
+                  >
+                    Carregar mais ({outsideMatches.length - visibleLimit} restantes)
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </>
       )}
 
       {visibleLimit < list.length && (
@@ -3912,6 +3991,27 @@ const STORE_INTEGRATIONS: { key: keyof LibraryIntegrationsConfig; label: string;
   { key: "itch", label: "itch.io", matchers: ["itch.io"] },
   { key: "rockstar", label: "Rockstar", matchers: ["rockstar"] },
   { key: "minecraft", label: "Minecraft", matchers: ["sklauncher", "prism launcher", "modrinth", "tlauncher", "minecraft"] },
+  {
+    key: "emulators",
+    label: "Emuladores e locais",
+    matchers: [
+      "portátil",
+      "ps2 (pcsx2)",
+      "ps3 (rpcs3)",
+      "ps4 (shadps4)",
+      "wii u (cemu)",
+      "gc/wii (dolphin)",
+      "psp (ppsspp)",
+      "ps1 (duckstation)",
+      "xbox 360 (xenia)",
+      "switch (eden)",
+      "switch (yuzu)",
+      "switch (citron)",
+      "switch (sudachi)",
+      "switch (ryujinx)",
+      "switch (emulador)",
+    ],
+  },
 ];
 
 function Ajustes({
@@ -4145,6 +4245,65 @@ function Ajustes({
               );
             })}
           </div>
+        </div>
+
+        <div className="sep" />
+
+        <div className="field">
+          <div className="row between" style={{ gap: 12 }}>
+            <div>
+              <label style={{ marginBottom: 0 }}>Pastas extras de jogos e emuladores</label>
+              <small className="mut" style={{ display: "block", marginTop: 2 }}>
+                PCSX2 (PS2), RPCS3 (PS3), shadPS4 (PS4), Cemu (Wii U), Switch, jogos portáteis e pastas padrão já são detectados automaticamente
+              </small>
+            </div>
+            <button
+              type="button"
+              className="btn ghost sm"
+              disabled={syncBusy}
+              onClick={async () => {
+                try {
+                  const picked = await api.pickFolder();
+                  if (!picked) return;
+                  const cur = libInt.custom_scan_dirs || [];
+                  if (cur.some((d) => d.toLowerCase() === picked.toLowerCase())) {
+                    notify("Esta pasta já está na lista de varredura");
+                    return;
+                  }
+                  updateLibInt({ custom_scan_dirs: [...cur, picked] });
+                } catch (e) {
+                  notify(String(e), true);
+                }
+              }}
+            >
+              {Ui.plus}
+              Adicionar pasta
+            </button>
+          </div>
+
+          {(libInt.custom_scan_dirs || []).length > 0 && (
+            <div className="scan-dirs-list">
+              {(libInt.custom_scan_dirs || []).map((dir) => (
+                <div key={dir} className="scan-dir-row">
+                  <span className="mono" title={dir}>{dir}</span>
+                  <button
+                    type="button"
+                    className="btn ghost icon-btn"
+                    disabled={syncBusy}
+                    title="Remover pasta"
+                    aria-label="Remover pasta"
+                    onClick={() =>
+                      updateLibInt({
+                        custom_scan_dirs: (libInt.custom_scan_dirs || []).filter((d) => d !== dir),
+                      })
+                    }
+                  >
+                    {Ui.close}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="sep" />
@@ -4470,6 +4629,65 @@ function Ajustes({
             onChange={(e) => updateMetaSources({ cheapshark: e.target.checked })}
           />
         </label>
+
+        <div className="sep" />
+
+        <div className="field">
+          <div className="row between" style={{ gap: 12 }}>
+            <div>
+              <label style={{ marginBottom: 0 }}>Pastas extras de jogos e emuladores</label>
+              <small className="mut" style={{ display: "block", marginTop: 2 }}>
+                PCSX2 (PS2), RPCS3 (PS3), shadPS4 (PS4), Cemu (Wii U), Switch, jogos portáteis e pastas padrão já são detectados automaticamente
+              </small>
+            </div>
+            <button
+              type="button"
+              className="btn ghost sm"
+              disabled={syncBusy}
+              onClick={async () => {
+                try {
+                  const picked = await api.pickFolder();
+                  if (!picked) return;
+                  const cur = libInt.custom_scan_dirs || [];
+                  if (cur.some((d) => d.toLowerCase() === picked.toLowerCase())) {
+                    notify("Esta pasta já está na lista de varredura");
+                    return;
+                  }
+                  updateLibInt({ custom_scan_dirs: [...cur, picked] });
+                } catch (e) {
+                  notify(String(e), true);
+                }
+              }}
+            >
+              {Ui.plus}
+              Adicionar pasta
+            </button>
+          </div>
+
+          {(libInt.custom_scan_dirs || []).length > 0 && (
+            <div className="scan-dirs-list">
+              {(libInt.custom_scan_dirs || []).map((dir) => (
+                <div key={dir} className="scan-dir-row">
+                  <span className="mono" title={dir}>{dir}</span>
+                  <button
+                    type="button"
+                    className="btn ghost icon-btn"
+                    disabled={syncBusy}
+                    title="Remover pasta"
+                    aria-label="Remover pasta"
+                    onClick={() =>
+                      updateLibInt({
+                        custom_scan_dirs: (libInt.custom_scan_dirs || []).filter((d) => d !== dir),
+                      })
+                    }
+                  >
+                    {Ui.close}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
 
         <div className="sep" />
 

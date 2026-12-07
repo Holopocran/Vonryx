@@ -24,9 +24,12 @@ pub struct Game {
     pub cover_url: Option<String>,
     #[serde(default)]
     pub hero_url: Option<String>,
-    /// Executável específico (usado em jogos adicionados manualmente).
+    /// Executável específico (usado em jogos adicionados manualmente e emuladores).
     #[serde(default)]
     pub exe_path: Option<String>,
+    /// Argumentos opcionais passados ao executável (ex.: caminho da ISO/ROM/EBOOT em emuladores).
+    #[serde(default)]
+    pub launch_args: Vec<String>,
     #[serde(default)]
     pub custom: bool,
     #[serde(default)]
@@ -114,6 +117,10 @@ pub fn detect_all() -> Vec<Game> {
         }
     }
 
+    // Detecta jogos de emuladores (PCSX2, RPCS3, shadPS4, Cemu, Switch, etc.) e jogos portáteis/locais
+    let emu_games = crate::emulators::detect_all(&cfg, &games);
+    games.extend(emu_games);
+
     // Mescla jogos não instalados das integrações (Steam, Epic, EA, GOG Galaxy, Playnite)
     crate::library_sync::merge_uninstalled_catalog(&mut games, &cfg);
 
@@ -168,6 +175,7 @@ pub fn build_custom_game(name: &str, raw_path: &str) -> Result<Game, String> {
         cover_url: None,
         hero_url: None,
         exe_path,
+        launch_args: Vec::new(),
         custom: true,
         genres: Vec::new(),
         developer: None,
@@ -241,6 +249,7 @@ fn steam() -> Vec<Game> {
                     "https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/library_hero.jpg"
                 )),
                 exe_path: None,
+                launch_args: Vec::new(),
                 custom: false,
                 genres: Vec::new(),
                 developer: None,
@@ -277,6 +286,7 @@ fn epic() -> Vec<Game> {
             cover_url: None,
             hero_url: None,
             exe_path: None,
+            launch_args: Vec::new(),
             custom: false,
             genres: Vec::new(),
             developer: None,
@@ -311,6 +321,7 @@ fn ubisoft() -> Vec<Game> {
             cover_url: None,
             hero_url: None,
             exe_path: None,
+            launch_args: Vec::new(),
             custom: false,
             genres: Vec::new(),
             developer: None,
@@ -342,6 +353,7 @@ fn gog() -> Vec<Game> {
             cover_url: None,
             hero_url: None,
             exe_path: None,
+            launch_args: Vec::new(),
             custom: false,
             genres: Vec::new(),
             developer: None,
@@ -388,6 +400,7 @@ fn rockstar() -> Vec<Game> {
                 cover_url: None,
                 hero_url: None,
                 exe_path: None,
+                launch_args: Vec::new(),
                 custom: false,
                 genres: Vec::new(),
                 developer: None,
@@ -427,6 +440,7 @@ fn xbox() -> Vec<Game> {
                 cover_url: None,
                 hero_url: None,
                 exe_path: None,
+                launch_args: Vec::new(),
                 custom: false,
                 genres: Vec::new(),
                 developer: None,
@@ -573,6 +587,7 @@ fn minecraft() -> Vec<Game> {
         cover_url: None,
         hero_url: None,
         exe_path: None,
+        launch_args: Vec::new(),
         custom: false,
         genres: Vec::new(),
         developer: None,
@@ -619,6 +634,7 @@ fn uninstall_registry() -> Vec<Game> {
                 cover_url: None,
                 hero_url: None,
                 exe_path: None,
+                launch_args: Vec::new(),
                 custom: false,
                 genres: Vec::new(),
                 developer: None,
@@ -886,7 +902,11 @@ pub fn resolve_launch_target(game: &Game) -> Result<LaunchTarget, String> {
     if let Some(exe) = &game.exe_path {
         let p = PathBuf::from(exe);
         if p.is_file() {
-            return Ok(LaunchTarget::Exe(p));
+            return if game.launch_args.is_empty() {
+                Ok(LaunchTarget::Exe(p))
+            } else {
+                Ok(LaunchTarget::ExeWithArgs(p, game.launch_args.clone()))
+            };
         }
     }
     if game.id.starts_with("minecraft:") {
@@ -969,6 +989,20 @@ pub fn resolve_launch_target(game: &Game) -> Result<LaunchTarget, String> {
     }
     if let Some(exe) = find_best_exe(&game.install_dir, &game.name, game.launcher == "Rockstar") {
         return Ok(LaunchTarget::Exe(exe));
+    }
+    if game.id.starts_with("ps4")
+        || game.id.starts_with("ps2:")
+        || game.id.starts_with("ps3")
+        || game.id.starts_with("switch:")
+        || game.id.starts_with("cemu:")
+        || game.id.starts_with("dolphin:")
+        || game.id.starts_with("psp:")
+        || game.id.starts_with("xenia:")
+    {
+        return Err(format!(
+            "Emulador de {} não encontrado — adicione a pasta do emulador em Ajustes → Integrações de jogos",
+            game.launcher
+        ));
     }
     Err(format!("Não foi possível localizar o executável de {}", game.name))
 }
@@ -1077,6 +1111,7 @@ mod tests {
             cover_url: None,
             hero_url: None,
             exe_path: None,
+            launch_args: Vec::new(),
             custom: false,
             genres: Vec::new(),
             developer: None,
@@ -1109,6 +1144,7 @@ mod tests {
             id: "custom:1".into(),
             launcher: "Manual".into(),
             exe_path: Some(exe.to_string_lossy().into()),
+            launch_args: Vec::new(),
             custom: true,
             ..steam.clone()
         };

@@ -1433,7 +1433,35 @@ fn find_running(sys: &System, games: &[Game]) -> Option<(Game, String, u32, u64)
                 continue;
             }
             let matched = if let Some(target_exe) = &g.exe_path {
-                exe_low == target_exe.to_lowercase()
+                if exe_low != target_exe.to_lowercase() {
+                    false
+                } else if !g.launch_args.is_empty() {
+                    // Jogos emulados compartilham o mesmo .exe do emulador (ex.: pcsx2-qt.exe, rpcs3.exe):
+                    // confere se a linha de comando do processo contém o caminho da ROM/ISO/EBOOT deste jogo.
+                    let rom_arg = g
+                        .launch_args
+                        .iter()
+                        .rev()
+                        .find(|a| !a.starts_with('-'))
+                        .map(|a| a.to_lowercase());
+                    if let Some(needle) = rom_arg {
+                        let cmd_joined = p
+                            .cmd()
+                            .iter()
+                            .map(|a| a.to_string_lossy().to_lowercase())
+                            .collect::<Vec<_>>()
+                            .join(" ");
+                        let rom_file = std::path::Path::new(&needle)
+                            .file_name()
+                            .map(|s| s.to_string_lossy().to_lowercase())
+                            .unwrap_or_else(|| needle.clone());
+                        cmd_joined.contains(&needle) || (!rom_file.is_empty() && cmd_joined.contains(&rom_file))
+                    } else {
+                        true
+                    }
+                } else {
+                    true
+                }
             } else {
                 if skip_helper {
                     continue;
@@ -1597,6 +1625,7 @@ pub fn start_for_foreground(
                 cover_url: None,
                 hero_url: None,
                 exe_path,
+                launch_args: Vec::new(),
                 custom: false,
                 genres: Vec::new(),
                 developer: None,

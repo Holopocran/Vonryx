@@ -1,5 +1,6 @@
 mod capture;
 mod diagnostics;
+mod emulators;
 mod game_optimizer;
 mod games;
 mod hw_sensors;
@@ -336,6 +337,76 @@ fn pick_game_exe_sta(hwnd: isize) -> Result<Option<String>, String> {
     }
     let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
     Ok(Some(String::from_utf16_lossy(&buf[..end])))
+}
+
+#[repr(C)]
+struct BrowseInfoW {
+    hwnd_owner: isize,
+    pidl_root: *const std::ffi::c_void,
+    psz_display_name: *mut u16,
+    lpsz_title: *const u16,
+    ul_flags: u32,
+    lpfn: isize,
+    l_param: isize,
+    i_image: i32,
+}
+
+fn pick_folder_sta(hwnd: isize) -> Result<Option<String>, String> {
+    #[link(name = "ole32")]
+    unsafe extern "system" {
+        fn CoInitializeEx(pv_reserved: *mut std::ffi::c_void, dw_coinit: u32) -> i32;
+        fn CoTaskMemFree(pv: *mut std::ffi::c_void);
+    }
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn SHBrowseForFolderW(lpbi: *mut BrowseInfoW) -> *mut std::ffi::c_void;
+        fn SHGetPathFromIDListW(pidl: *const std::ffi::c_void, psz_path: *mut u16) -> i32;
+    }
+    const COINIT_APARTMENTTHREADED: u32 = 0x2;
+    const COINIT_DISABLE_OLE1DDE: u32 = 0x4;
+    const BIF_RETURNONLYFSDIRS: u32 = 0x0001;
+    const BIF_EDITBOX: u32 = 0x0010;
+    const BIF_NEWDIALOGSTYLE: u32 = 0x0040;
+
+    let hr = unsafe { CoInitializeEx(std::ptr::null_mut(), COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
+    let _com = ComStaGuard(hr >= 0);
+
+    let title: Vec<u16> = "Selecionar pasta de jogos ou emuladores\0".encode_utf16().collect();
+    let mut display = vec![0u16; 260];
+    let mut bi = BrowseInfoW {
+        hwnd_owner: hwnd,
+        pidl_root: std::ptr::null(),
+        psz_display_name: display.as_mut_ptr(),
+        lpsz_title: title.as_ptr(),
+        ul_flags: BIF_RETURNONLYFSDIRS | BIF_EDITBOX | BIF_NEWDIALOGSTYLE,
+        lpfn: 0,
+        l_param: 0,
+        i_image: 0,
+    };
+    let pidl = unsafe { SHBrowseForFolderW(&mut bi) };
+    if pidl.is_null() {
+        return Ok(None);
+    }
+    let mut path_buf = vec![0u16; 4096];
+    let ok = unsafe { SHGetPathFromIDListW(pidl, path_buf.as_mut_ptr()) };
+    unsafe { CoTaskMemFree(pidl) };
+    if ok == 0 {
+        return Ok(None);
+    }
+    let end = path_buf.iter().position(|&c| c == 0).unwrap_or(path_buf.len());
+    let s = String::from_utf16_lossy(&path_buf[..end]).trim().to_string();
+    Ok((!s.is_empty()).then_some(s))
+}
+
+#[tauri::command]
+async fn pick_folder(window: tauri::WebviewWindow) -> Result<Option<String>, String> {
+    let hwnd = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+    blocking(move || {
+        std::thread::spawn(move || pick_folder_sta(hwnd))
+            .join()
+            .map_err(|_| "Falha ao abrir seletor de pasta".to_string())?
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1122,6 +1193,7 @@ pub fn run() {
             revert_game_optimization,
             list_games,
             pick_game_exe,
+            pick_folder,
             add_custom_game,
             remove_custom_game,
             refresh_metadata,
@@ -1173,6 +1245,11 @@ mod tests {
     #[test]
     fn openfilenamew_size_matches_win64() {
         assert_eq!(std::mem::size_of::<super::OpenFileNameW>(), 152);
+    }
+
+    #[test]
+    fn browseinfow_size_matches_win64() {
+        assert_eq!(std::mem::size_of::<super::BrowseInfoW>(), 64);
     }
 
     #[test]

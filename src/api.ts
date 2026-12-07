@@ -67,6 +67,7 @@ export type Game = {
   cover_url: string | null;
   hero_url?: string | null;
   exe_path?: string | null;
+  launch_args?: string[];
   custom?: boolean;
   genres?: string[];
   developer?: string | null;
@@ -248,6 +249,8 @@ export type LibraryIntegrationsConfig = {
   itch: boolean;
   rockstar: boolean;
   minecraft: boolean;
+  emulators?: boolean;
+  custom_scan_dirs?: string[];
   sync_gog_galaxy: boolean;
   sync_playnite: boolean;
   steam_id: string;
@@ -301,6 +304,7 @@ export const api = {
     invoke<GameOptimizeOutcome>("revert_game_optimization", { gameId, preset }),
   listGames: (refresh = false) => invoke<Game[]>("list_games", { refresh }),
   pickGameExe: () => invoke<string | null>("pick_game_exe"),
+  pickFolder: () => invoke<string | null>("pick_folder"),
   addCustomGame: (name: string, path: string) => invoke<Game[]>("add_custom_game", { name, path }),
   removeCustomGame: (id: string) => invoke<Game[]>("remove_custom_game", { id }),
   refreshMetadata: (force = false) => invoke<RefreshMetadataResult>("refresh_metadata", { force }),
