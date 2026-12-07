@@ -1427,6 +1427,9 @@ fn find_running(sys: &System, games: &[Game]) -> Option<(Game, String, u32, u64)
                 "playgtav.exe" | "playrdr2.exe" | "playmaxpayne3.exe" | "playlanoire.exe" | "playbully.exe"
             );
         for g in games {
+            if !g.installed {
+                continue;
+            }
             let matched = if let Some(target_exe) = &g.exe_path {
                 exe_low == target_exe.to_lowercase()
             } else {
@@ -1518,6 +1521,9 @@ fn match_game_by_exe(games: &[Game], exe_low: &str) -> Option<Game> {
     games
         .iter()
         .find(|g| {
+            if !g.installed {
+                return false;
+            }
             let dir = g.install_dir.to_lowercase();
             let dir = dir.trim_end_matches('\\');
             dir.len() > 3 && exe_low.starts_with(&format!("{dir}\\"))
@@ -1585,6 +1591,7 @@ pub fn start_for_foreground(
                 name,
                 launcher: "Atalho".into(),
                 install_dir,
+                installed: true,
                 cover_url: None,
                 hero_url: None,
                 exe_path,
@@ -1592,6 +1599,7 @@ pub fn start_for_foreground(
                 genres: Vec::new(),
                 developer: None,
                 release_year: None,
+                playtime_mins: 0,
             },
             false,
         )

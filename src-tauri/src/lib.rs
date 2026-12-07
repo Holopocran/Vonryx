@@ -3,6 +3,7 @@ mod diagnostics;
 mod game_optimizer;
 mod games;
 mod hw_sensors;
+mod library_sync;
 mod logger;
 mod metadata;
 mod metrics;
@@ -10,6 +11,7 @@ mod overlay;
 mod report;
 mod shared_mem;
 mod single_instance;
+mod sqlite_ro;
 mod store;
 mod telemetry;
 mod tweaks;
@@ -680,6 +682,65 @@ async fn launch_game(
 }
 
 #[tauri::command]
+async fn install_game(state: State<'_, AppState>, game_id: String) -> Result<String, String> {
+    let shared = state.games.clone();
+    blocking(move || {
+        let mut list = shared.lock().unwrap().clone();
+        if list.is_empty() {
+            list = games::detect_all();
+        }
+        let game = list
+            .into_iter()
+            .find(|g| g.id == game_id)
+            .ok_or("Jogo não encontrado")?;
+        let target = games::resolve_install_target(&game)?;
+        match target {
+            games::LaunchTarget::Url(url) => {
+                tauri_plugin_opener::open_url(&url, None::<&str>)
+                    .map_err(|e| format!("Não foi possível abrir o instalador de {}: {e}", game.name))?;
+            }
+            games::LaunchTarget::Exe(exe) => {
+                let mut cmd = Command::new(&exe);
+                if let Some(dir) = exe.parent() {
+                    cmd.current_dir(dir);
+                }
+                cmd.spawn()
+                    .map_err(|e| format!("Não foi possível abrir o launcher de {}: {e}", game.name))?;
+            }
+            games::LaunchTarget::ExeWithArgs(exe, args) => {
+                let mut cmd = Command::new(&exe);
+                cmd.args(&args);
+                cmd.spawn()
+                    .map_err(|e| format!("Não foi possível abrir o launcher de {}: {e}", game.name))?;
+            }
+        }
+        Ok(game.name)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn sync_libraries(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<games::Game>, String> {
+    let shared = state.games.clone();
+    let list = blocking(move || {
+        let cfg = store::load_config().library_integrations;
+        let _ = library_sync::refresh_steam_online_cache(&cfg);
+        let refreshed = games::detect_all();
+        *shared.lock().unwrap() = refreshed.clone();
+        Ok(refreshed)
+    })
+    .await?;
+    let _ = app.emit("games-updated", &list);
+    spawn_enrich_metadata(app, state.games.clone());
+    Ok(list)
+}
+
+#[tauri::command]
+fn detect_steam_account() -> Option<String> {
+    library_sync::detect_steam_id64()
+}
+
+#[tauri::command]
 fn open_game_folder(state: State<'_, AppState>, game_id: String) -> Result<(), String> {
     let dir = state
         .games
@@ -1017,6 +1078,9 @@ pub fn run() {
             get_recent_logs,
             log_frontend_error,
             launch_game,
+            install_game,
+            sync_libraries,
+            detect_steam_account,
             open_game_folder,
             get_autostart,
             set_autostart,

@@ -75,14 +75,7 @@ function Spark({
   const area = `${line} L${w},${h} L0,${h} Z`;
   const hasSpike = ptsSrc.some((v) => v > spikeThreshold);
   const tMeta = THEME_META[theme] ?? THEME_META["purple-orange"];
-  const stroke =
-    theme === "crimson-cyan"
-      ? hasSpike
-        ? tMeta.pri
-        : tMeta.sec
-      : hasSpike
-        ? tMeta.sec
-        : tMeta.pri;
+  const stroke = hasSpike ? tMeta.sec : tMeta.pri;
 
   return (
     <svg className="spark-svg" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">
@@ -308,9 +301,7 @@ export default function OverlayApp() {
         ? "#ffffff"
         : data.fps >= fpsMid
           ? tMeta.secTint
-          : theme === "crimson-cyan"
-            ? tMeta.pri
-            : tMeta.sec;
+          : tMeta.sec;
   const gpuVal = data.gpu_pct != null ? `${Math.round(data.gpu_pct)}%` : "—";
   const gpuTemp = data.gpu_temp_c != null ? `${Math.round(data.gpu_temp_c)}°C` : null;
   const gpuClk = data.gpu_clock_mhz != null ? `${Math.round(data.gpu_clock_mhz)} MHz` : null;

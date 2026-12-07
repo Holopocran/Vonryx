@@ -7,12 +7,19 @@ use std::path::{Path, PathBuf};
 use winreg::enums::*;
 use winreg::RegKey;
 
+fn default_installed() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Game {
     pub id: String,
     pub name: String,
     pub launcher: String,
     pub install_dir: String,
+    /// `true` quando o jogo está instalado no PC; `false` quando importado da biblioteca da conta (não instalado).
+    #[serde(default = "default_installed")]
+    pub installed: bool,
     #[serde(default)]
     pub cover_url: Option<String>,
     #[serde(default)]
@@ -28,10 +35,13 @@ pub struct Game {
     pub developer: Option<String>,
     #[serde(default)]
     pub release_year: Option<String>,
+    /// Tempo total jogado (minutos) importado das lojas quando disponível.
+    #[serde(default)]
+    pub playtime_mins: u64,
 }
 
 /// Apps da Steam que não são jogos.
-const STEAM_IGNORE: &[&str] = &[
+pub(crate) const STEAM_IGNORE: &[&str] = &[
     "480", // Spacewar (Steamworks SDK test app)
     "228980", // Steamworks Common Redistributables
     "1070560", "1391110", "1628350", // Steam Linux Runtime
@@ -41,27 +51,72 @@ const STEAM_IGNORE: &[&str] = &[
 ];
 
 pub fn detect_all() -> Vec<Game> {
+    let cfg = store::load_config().library_integrations;
     let mut detected = Vec::new();
-    detected.extend(steam());
-    detected.extend(epic());
-    detected.extend(ubisoft());
-    detected.extend(gog());
-    detected.extend(rockstar());
-    detected.extend(xbox());
-    detected.extend(minecraft());
-    detected.extend(uninstall_registry());
-    // Remove duplicados pelo diretório de instalação entre launchers detectados
-    let mut seen = std::collections::HashSet::new();
-    detected.retain(|g| seen.insert(g.install_dir.to_lowercase().trim_end_matches('\\').to_string()));
+    if cfg.steam {
+        detected.extend(steam());
+    }
+    if cfg.epic {
+        detected.extend(epic());
+    }
+    if cfg.ubisoft {
+        detected.extend(ubisoft());
+    }
+    if cfg.gog {
+        detected.extend(gog());
+    }
+    if cfg.rockstar {
+        detected.extend(rockstar());
+    }
+    if cfg.xbox {
+        detected.extend(xbox());
+    }
+    if cfg.minecraft {
+        detected.extend(minecraft());
+    }
+    if cfg.riot {
+        detected.extend(crate::library_sync::detect_riot_installed());
+    }
+    if cfg.amazon {
+        detected.extend(crate::library_sync::detect_amazon_games(cfg.import_uninstalled));
+    }
+    if cfg.itch {
+        detected.extend(crate::library_sync::detect_itch_games(cfg.import_uninstalled));
+    }
+    if cfg.ea || cfg.battlenet {
+        for g in uninstall_registry() {
+            if crate::library_sync::launcher_enabled(&g.launcher, &cfg) {
+                detected.push(g);
+            }
+        }
+    }
+    // Remove duplicados pelo diretório de instalação entre launchers instalados
+    let mut seen_dirs = std::collections::HashSet::new();
+    let mut seen_ids = std::collections::HashSet::new();
+    detected.retain(|g| {
+        if !seen_ids.insert(g.id.to_lowercase()) {
+            return false;
+        }
+        if g.installed && !g.install_dir.is_empty() {
+            seen_dirs.insert(g.install_dir.to_lowercase().trim_end_matches('\\').to_string())
+        } else {
+            true
+        }
+    });
 
     // Mescla jogos adicionados manualmente (sempre mantidos)
     let mut games = detected;
     for mut g in store::load_custom_games() {
         g.custom = true;
+        g.installed = true;
         if !games.iter().any(|x| x.id == g.id) {
             games.push(g);
         }
     }
+
+    // Mescla jogos não instalados das integrações (Steam, Epic, EA, GOG Galaxy, Playnite)
+    crate::library_sync::merge_uninstalled_catalog(&mut games, &cfg);
+
     games.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     crate::metadata::apply_cached(&mut games);
     games
@@ -109,6 +164,7 @@ pub fn build_custom_game(name: &str, raw_path: &str) -> Result<Game, String> {
         name: final_name,
         launcher: "Manual".into(),
         install_dir,
+        installed: true,
         cover_url: None,
         hero_url: None,
         exe_path,
@@ -116,6 +172,7 @@ pub fn build_custom_game(name: &str, raw_path: &str) -> Result<Game, String> {
         genres: Vec::new(),
         developer: None,
         release_year: None,
+        playtime_mins: 0,
     })
 }
 
@@ -176,15 +233,19 @@ fn steam() -> Vec<Game> {
                 name,
                 launcher: "Steam".into(),
                 install_dir: install.to_string_lossy().into(),
+                installed: true,
                 cover_url: Some(format!(
                     "https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/library_600x900.jpg"
                 )),
-                hero_url: None,
+                hero_url: Some(format!(
+                    "https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/library_hero.jpg"
+                )),
                 exe_path: None,
                 custom: false,
                 genres: Vec::new(),
                 developer: None,
                 release_year: None,
+                playtime_mins: 0,
             });
         }
     }
@@ -212,6 +273,7 @@ fn epic() -> Vec<Game> {
             name: name.into(),
             launcher: "Epic Games".into(),
             install_dir: loc.replace('/', "\\"),
+            installed: true,
             cover_url: None,
             hero_url: None,
             exe_path: None,
@@ -219,6 +281,7 @@ fn epic() -> Vec<Game> {
             genres: Vec::new(),
             developer: None,
             release_year: None,
+            playtime_mins: 0,
         });
     }
     out
@@ -244,6 +307,7 @@ fn ubisoft() -> Vec<Game> {
             name,
             launcher: "Ubisoft Connect".into(),
             install_dir: dir,
+            installed: true,
             cover_url: None,
             hero_url: None,
             exe_path: None,
@@ -251,6 +315,7 @@ fn ubisoft() -> Vec<Game> {
             genres: Vec::new(),
             developer: None,
             release_year: None,
+            playtime_mins: 0,
         });
     }
     out
@@ -273,6 +338,7 @@ fn gog() -> Vec<Game> {
             name,
             launcher: "GOG".into(),
             install_dir: path,
+            installed: true,
             cover_url: None,
             hero_url: None,
             exe_path: None,
@@ -280,6 +346,7 @@ fn gog() -> Vec<Game> {
             genres: Vec::new(),
             developer: None,
             release_year: None,
+            playtime_mins: 0,
         });
     }
     out
@@ -317,6 +384,7 @@ fn rockstar() -> Vec<Game> {
                 name,
                 launcher: "Rockstar".into(),
                 install_dir: dir,
+                installed: true,
                 cover_url: None,
                 hero_url: None,
                 exe_path: None,
@@ -324,6 +392,7 @@ fn rockstar() -> Vec<Game> {
                 genres: Vec::new(),
                 developer: None,
                 release_year: None,
+                playtime_mins: 0,
             });
         }
     }
@@ -354,6 +423,7 @@ fn xbox() -> Vec<Game> {
                 name,
                 launcher: "Xbox".into(),
                 install_dir: path.to_string_lossy().into(),
+                installed: true,
                 cover_url: None,
                 hero_url: None,
                 exe_path: None,
@@ -361,6 +431,7 @@ fn xbox() -> Vec<Game> {
                 genres: Vec::new(),
                 developer: None,
                 release_year: None,
+                playtime_mins: 0,
             });
         }
     }
@@ -498,6 +569,7 @@ fn minecraft() -> Vec<Game> {
         name: "Minecraft".into(),
         launcher: launcher.into(),
         install_dir: mc_dir.to_string_lossy().into(),
+        installed: true,
         cover_url: None,
         hero_url: None,
         exe_path: None,
@@ -505,6 +577,7 @@ fn minecraft() -> Vec<Game> {
         genres: Vec::new(),
         developer: None,
         release_year: None,
+        playtime_mins: 0,
     }]
 }
 
@@ -542,6 +615,7 @@ fn uninstall_registry() -> Vec<Game> {
                 name,
                 launcher: launcher.into(),
                 install_dir: dir.trim_matches('"').to_string(),
+                installed: true,
                 cover_url: None,
                 hero_url: None,
                 exe_path: None,
@@ -549,6 +623,7 @@ fn uninstall_registry() -> Vec<Game> {
                 genres: Vec::new(),
                 developer: None,
                 release_year: None,
+                playtime_mins: 0,
             });
         }
     }
@@ -898,6 +973,63 @@ pub fn resolve_launch_target(game: &Game) -> Result<LaunchTarget, String> {
     Err(format!("Não foi possível localizar o executável de {}", game.name))
 }
 
+/// Resolve o destino para instalar (ou abrir a página da biblioteca na loja) de um jogo não instalado.
+pub fn resolve_install_target(game: &Game) -> Result<LaunchTarget, String> {
+    if let Some(appid) = game.id.strip_prefix("steam:") {
+        if !appid.is_empty() && appid.chars().all(|c| c.is_ascii_digit()) {
+            return Ok(LaunchTarget::Url(format!("steam://install/{appid}")));
+        }
+        return Ok(LaunchTarget::Url("steam://open/games".into()));
+    }
+    if let Some(app_name) = game.id.strip_prefix("epic:") {
+        if !app_name.is_empty() {
+            return Ok(LaunchTarget::Url(format!(
+                "com.epicgames.launcher://apps/{app_name}?action=install"
+            )));
+        }
+        return Ok(LaunchTarget::Url("com.epicgames.launcher://store/library".into()));
+    }
+    if let Some(ubi_id) = game.id.strip_prefix("ubisoft:") {
+        if !ubi_id.is_empty() && ubi_id.chars().all(|c| c.is_ascii_digit()) {
+            return Ok(LaunchTarget::Url(format!("uplay://install/{ubi_id}")));
+        }
+        return Ok(LaunchTarget::Url("uplay://open/games".into()));
+    }
+    if let Some(gog_id) = game.id.strip_prefix("gog:") {
+        if !gog_id.is_empty() {
+            return Ok(LaunchTarget::Url(format!("goggalaxy://openGameView/{gog_id}")));
+        }
+        return Ok(LaunchTarget::Url("goggalaxy://openGames".into()));
+    }
+    if game.id.starts_with("ea:") || game.launcher.eq_ignore_ascii_case("EA app") {
+        return Ok(LaunchTarget::Url("origin2://library/open".into()));
+    }
+    if game.id.starts_with("xbox:") || game.launcher.eq_ignore_ascii_case("Xbox") {
+        return Ok(LaunchTarget::Url("xbox://".into()));
+    }
+    if let Some(code) = game.id.strip_prefix("battlenet:") {
+        if !code.is_empty() {
+            return Ok(LaunchTarget::Url(format!("battlenet://{code}")));
+        }
+        return Ok(LaunchTarget::Url("battlenet://".into()));
+    }
+    if game.id.starts_with("amazon:") || game.launcher.eq_ignore_ascii_case("Amazon Games") {
+        return Ok(LaunchTarget::Url("amazon-games://".into()));
+    }
+    if game.id.starts_with("itch:") || game.launcher.eq_ignore_ascii_case("itch.io") {
+        return Ok(LaunchTarget::Url("itch://library".into()));
+    }
+    if game.id.starts_with("rockstar:") || game.launcher.eq_ignore_ascii_case("Rockstar") {
+        if let Some(launcher) = rockstar_launcher_exe() {
+            return Ok(LaunchTarget::Exe(launcher));
+        }
+    }
+    Err(format!(
+        "Abra o launcher {} para instalar {}",
+        game.launcher, game.name
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -941,6 +1073,7 @@ mod tests {
             name: "The Witcher 3".into(),
             launcher: "Steam".into(),
             install_dir: String::new(),
+            installed: true,
             cover_url: None,
             hero_url: None,
             exe_path: None,
@@ -948,10 +1081,15 @@ mod tests {
             genres: Vec::new(),
             developer: None,
             release_year: None,
+            playtime_mins: 0,
         };
         assert_eq!(
             resolve_launch_target(&steam).unwrap(),
             LaunchTarget::Url("steam://rungameid/292030".into())
+        );
+        assert_eq!(
+            resolve_install_target(&steam).unwrap(),
+            LaunchTarget::Url("steam://install/292030".into())
         );
 
         let epic = Game { id: "epic:Fortnite".into(), launcher: "Epic Games".into(), ..steam.clone() };

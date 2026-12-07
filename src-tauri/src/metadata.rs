@@ -74,6 +74,14 @@ pub fn enrich_with_options<F: Fn(&[Game])>(games: &mut [Game], force: bool, on_s
     let mut updated = 0usize;
 
     for i in 0..games.len() {
+        // Não dispara HTTP em massa na inicialização para centenas de jogos não instalados
+        // (eles já trazem capa/banner/gêneros direto do catálogo local Steam/Epic/GOG/Playnite).
+        if !games[i].installed {
+            if let Some(m) = cache.get(&games[i].id) {
+                merge(&mut games[i], m);
+            }
+            continue;
+        }
         let id = games[i].id.clone();
         let existing = cache.get(&id).cloned();
         if let Some(ref m) = existing {
@@ -114,7 +122,7 @@ pub fn enrich_with_options<F: Fn(&[Game])>(games: &mut [Game], force: bool, on_s
 
     let missing = games
         .iter()
-        .filter(|g| g.cover_url.as_deref().is_none_or(|c| c.is_empty()))
+        .filter(|g| g.installed && g.cover_url.as_deref().is_none_or(|c| c.is_empty()))
         .count();
 
     RefreshSummary {
@@ -591,33 +599,42 @@ fn norm_https(u: &str) -> String {
     }
 }
 
-fn translate_xbox_category(cat: &str) -> Option<String> {
+pub(crate) fn translate_genre(cat: &str) -> Option<String> {
     let low = cat.trim().to_lowercase();
     let mapped = match low.as_str() {
-        "" | "other" | "outros" | "games" => return None,
+        "" | "other" | "outros" | "games" | "game" => return None,
         "action & adventure" => "Ação e Aventura",
         "action" => "Ação",
-        "adventure" => "Aventura",
-        "shooter" => "Tiro",
-        "racing & flying" => "Corrida",
-        "role playing" | "role-playing" | "rpg" => "RPG",
-        "simulation" | "life simulation" | "vehicle simulation" => "Simulação",
-        "strategy" => "Estratégia",
-        "sports" => "Esportes",
+        "adventure" | "point-and-click" => "Aventura",
+        "shooter" | "first-person shooter" | "fps" => "Tiro",
+        "tactical" => "Tático",
+        "racing & flying" | "racing" => "Corrida",
+        "role playing" | "role-playing" | "role-playing (rpg)" | "rpg" => "RPG",
+        "simulation" | "simulator" | "life simulation" | "vehicle simulation" => "Simulação",
+        "strategy" | "real time strategy (rts)" | "turn-based strategy (tbs)" => "Estratégia",
+        "sports" | "sport" => "Esportes",
         "fighting" => "Luta",
+        "hack and slash/beat 'em up" | "hack and slash" => "Hack and Slash",
         "family & kids" => "Família",
         "platformer" | "platform" => "Plataforma",
         "puzzle & trivia" | "puzzle" => "Puzzle",
-        "racing" => "Corrida",
         "horror" => "Terror",
         "stealth" => "Furtividade",
         "sandbox" => "Mundo Aberto",
-        "card & board" => "Cartas e Tabuleiro",
+        "card & board" | "card & board game" => "Cartas e Tabuleiro",
         "classics" => "Clássicos",
-        "multiplayer online battle arena" => "MOBA",
+        "multiplayer online battle arena" | "moba" => "MOBA",
+        "indie" => "Indie",
+        "arcade" => "Arcade",
+        "music" => "Música",
+        "visual novel" => "Visual Novel",
         _ => return Some(cat.trim().to_string()),
     };
     Some(mapped.to_string())
+}
+
+fn translate_xbox_category(cat: &str) -> Option<String> {
+    translate_genre(cat)
 }
 
 fn clean_xbox_title(title: &str) -> String {
@@ -1436,7 +1453,7 @@ fn fetch_steamgriddb_art(game_id: u64, api_key: &str) -> (Option<String>, Option
     (cover, hero)
 }
 
-fn epoch_to_year(ts: i64) -> Option<String> {
+pub(crate) fn epoch_to_year(ts: i64) -> Option<String> {
     if ts <= 0 {
         return None;
     }
@@ -1868,7 +1885,7 @@ fn https_request(
     }
 }
 
-fn https_get(host: &str, path: &str) -> Option<String> {
+pub(crate) fn https_get(host: &str, path: &str) -> Option<String> {
     let (status, _, body) = https_request(host, path, "GET", true, None)?;
     (status == 200).then_some(body)
 }

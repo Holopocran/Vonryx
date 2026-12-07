@@ -122,18 +122,87 @@ impl Default for MetadataSourcesConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LibraryIntegrationsConfig {
+    /// Importar também jogos não instalados das integrações ativas
+    #[serde(default = "default_true")]
+    pub import_uninstalled: bool,
+    #[serde(default = "default_true")]
+    pub steam: bool,
+    #[serde(default = "default_true")]
+    pub epic: bool,
+    #[serde(default = "default_true")]
+    pub gog: bool,
+    #[serde(default = "default_true")]
+    pub ea: bool,
+    #[serde(default = "default_true")]
+    pub ubisoft: bool,
+    #[serde(default = "default_true")]
+    pub xbox: bool,
+    #[serde(default = "default_true")]
+    pub battlenet: bool,
+    #[serde(default = "default_true")]
+    pub riot: bool,
+    #[serde(default = "default_true")]
+    pub amazon: bool,
+    #[serde(default = "default_true")]
+    pub itch: bool,
+    #[serde(default = "default_true")]
+    pub rockstar: bool,
+    #[serde(default = "default_true")]
+    pub minecraft: bool,
+    /// Sincronizar biblioteca local do GOG Galaxy (inclui outras lojas PC conectadas nele)
+    #[serde(default = "default_true")]
+    pub sync_gog_galaxy: bool,
+    /// Sincronizar biblioteca local do Playnite (se instalado no PC)
+    #[serde(default = "default_true")]
+    pub sync_playnite: bool,
+    /// SteamID64 opcional (detectado automaticamente via loginusers.vdf quando vazio)
+    #[serde(default)]
+    pub steam_id: String,
+    /// Chave Steam Web API opcional (permite listar biblioteca Steam completa mesmo com perfil privado)
+    #[serde(default)]
+    pub steam_api_key: String,
+}
+
+impl Default for LibraryIntegrationsConfig {
+    fn default() -> Self {
+        Self {
+            import_uninstalled: true,
+            steam: true,
+            epic: true,
+            gog: true,
+            ea: true,
+            ubisoft: true,
+            xbox: true,
+            battlenet: true,
+            riot: true,
+            amazon: true,
+            itch: true,
+            rockstar: true,
+            minecraft: true,
+            sync_gog_galaxy: true,
+            sync_playnite: true,
+            steam_id: String::new(),
+            steam_api_key: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
     pub auto_monitor: bool,
     pub user_name: String,
     #[serde(default = "default_true")]
     pub animations: bool,
-    /// "purple-orange" (oficial) | "crimson-cyan" (clássico)
+    /// Identidade oficial fixa: "purple-orange"
     #[serde(default = "default_theme")]
     pub theme: String,
     #[serde(default)]
     pub overlay: OverlayConfig,
     #[serde(default)]
     pub metadata_sources: MetadataSourcesConfig,
+    #[serde(default)]
+    pub library_integrations: LibraryIntegrationsConfig,
 }
 
 impl Default for Config {
@@ -145,6 +214,7 @@ impl Default for Config {
             theme: default_theme(),
             overlay: OverlayConfig::default(),
             metadata_sources: MetadataSourcesConfig::default(),
+            library_integrations: LibraryIntegrationsConfig::default(),
         }
     }
 }
@@ -173,10 +243,14 @@ fn write_json<T: Serialize>(path: PathBuf, v: &T) -> Result<(), String> {
 }
 
 pub fn load_config() -> Config {
-    read_json(root().join("config.json")).unwrap_or_default()
+    let mut cfg: Config = read_json(root().join("config.json")).unwrap_or_default();
+    cfg.theme = default_theme();
+    cfg
 }
 pub fn save_config(c: &Config) -> Result<(), String> {
-    write_json(root().join("config.json"), c)
+    let mut clean = c.clone();
+    clean.theme = default_theme();
+    write_json(root().join("config.json"), &clean)
 }
 
 pub fn load_diagnosis() -> Option<Diagnosis> {
@@ -255,9 +329,13 @@ mod tests {
         let legacy: Config = serde_json::from_str(r#"{"auto_monitor":true,"user_name":"Tester"}"#).unwrap();
         assert_eq!(legacy.theme, "purple-orange");
         assert!(legacy.animations);
+        assert!(legacy.library_integrations.import_uninstalled);
+        assert!(legacy.library_integrations.steam);
+        assert!(legacy.library_integrations.sync_gog_galaxy);
+        assert!(legacy.library_integrations.sync_playnite);
 
-        let classic: Config =
+        let old_theme: Config =
             serde_json::from_str(r#"{"auto_monitor":true,"user_name":"Tester","theme":"crimson-cyan"}"#).unwrap();
-        assert_eq!(classic.theme, "crimson-cyan");
+        assert_eq!(old_theme.theme, "crimson-cyan");
     }
 }

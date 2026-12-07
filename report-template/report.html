@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
 <style>
-  :root, :root[data-theme="purple-orange"] {
+  :root {
     --bg: #07050c;
     --bg2: #0e0b16;
     --card: rgba(20, 16, 34, 0.80);
@@ -31,26 +31,6 @@
     --mono: "JetBrains Mono", ui-monospace, monospace;
     --disp: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
     --sans: "Inter", "Segoe UI", system-ui, sans-serif;
-  }
-  :root[data-theme="crimson-cyan"] {
-    --bg: #06070c;
-    --bg2: #0a0d15;
-    --card: rgba(15, 20, 32, 0.82);
-    --card-hi: rgba(21, 28, 44, 0.94);
-    --line: #222e46;
-    --line-hi: #384866;
-    --txt: #f1f5f9;
-    --dim: #a6b4c8;
-    --mut: #8e9cb2;
-    --pri: #ff2d55;
-    --pri-rgb: 255, 45, 85;
-    --pri-tint: #fecdd3;
-    --sec: #22d3ee;
-    --sec-rgb: 34, 211, 238;
-    --sec-tint: #cffafe;
-    --grn: #22c55e;
-    --amber: #f59e0b;
-    --danger: #ef4444;
   }
 
   * { box-sizing: border-box; }
@@ -120,7 +100,6 @@
     backdrop-filter: blur(14px);
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   }
-  :root[data-theme="crimson-cyan"] header { background: rgba(6, 7, 12, 0.90); }
   .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 2; }
   .nav-inner {
     display: flex; align-items: center; justify-content: space-between;
@@ -573,11 +552,6 @@
 
     <div class="nav-right">
       <span class="score-chip" id="nav-score"><i></i> Score —</span>
-      <div class="theme-switch" role="group" aria-label="Alternar tema">
-        <span class="theme-slider" aria-hidden="true"></span>
-        <button type="button" data-theme-btn="purple-orange"><i class="sw-dot po" aria-hidden="true"></i>Roxo &amp; Laranja</button>
-        <button type="button" data-theme-btn="crimson-cyan"><i class="sw-dot cc" aria-hidden="true"></i>Vermelho &amp; Ciano</button>
-      </div>
     </div>
   </div>
 </header>
@@ -709,69 +683,10 @@ function showToast(msg) {
 }
 
 // =========================================================================
-// 1. TEMA DUAL OFICIAL + ONDA NEON + PARTÍCULAS 60FPS DELTA-TIME
+// 1. IDENTIDADE OFICIAL ROXO & LARANJA + PARTÍCULAS 60FPS DELTA-TIME
 // =========================================================================
-let activeTheme = RAW?.theme === "crimson-cyan" ? "crimson-cyan" : "purple-orange";
-const themeBtns = document.querySelectorAll("[data-theme-btn]");
-let particlePulse = null;
-
-function syncThemeSlider(instant) {
-  const sw = document.querySelector(".theme-switch");
-  if (!sw) return;
-  const slider = sw.querySelector(".theme-slider");
-  const active = sw.querySelector("button.on") || sw.querySelector("button");
-  if (!slider || !active) return;
-  if (instant) {
-    const prevT = slider.style.transition;
-    slider.style.transition = "none";
-    slider.style.width = active.offsetWidth + "px";
-    slider.style.transform = `translateX(${active.offsetLeft}px)`;
-    void slider.offsetWidth;
-    slider.style.transition = prevT;
-  } else {
-    slider.style.width = active.offsetWidth + "px";
-    slider.style.transform = `translateX(${active.offsetLeft}px)`;
-  }
-}
-
-function applyThemeAttr(t, instantSlider) {
-  activeTheme = t === "crimson-cyan" ? "crimson-cyan" : "purple-orange";
-  document.documentElement.setAttribute("data-theme", activeTheme);
-  themeBtns.forEach((b) => b.classList.toggle("on", b.dataset.themeBtn === activeTheme));
-  syncThemeSlider(!!instantSlider);
-}
-applyThemeAttr(activeTheme, true);
-addEventListener("resize", () => syncThemeSlider(true), { passive: true });
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => syncThemeSlider(true));
-requestAnimationFrame(() => syncThemeSlider(true));
-
-themeBtns.forEach((btn) => {
-  btn.addEventListener("click", (ev) => {
-    const next = btn.dataset.themeBtn;
-    if (next === activeTheme) return;
-    const r = btn.getBoundingClientRect();
-    const x = ev.clientX || (r.left + r.width / 2);
-    const y = ev.clientY || (r.top + r.height / 2);
-    const maxR = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-    document.documentElement.style.setProperty("--vt-x", x + "px");
-    document.documentElement.style.setProperty("--vt-y", y + "px");
-    document.documentElement.style.setProperty("--vt-r", maxR + "px");
-
-    const ring = document.createElement("div");
-    ring.className = "theme-ring";
-    ring.style.left = x + "px";
-    ring.style.top = y + "px";
-    document.body.appendChild(ring);
-    setTimeout(() => ring.remove(), 700);
-    if (particlePulse) particlePulse(x, y);
-
-    if (document.startViewTransition) {
-      document.startViewTransition(() => applyThemeAttr(next, false));
-    } else {
-      applyThemeAttr(next, false);
-    }
-  });
-});
+const activeTheme = "purple-orange";
+document.documentElement.setAttribute("data-theme", activeTheme);
 
 (function initParticles() {
   const canvas = document.getElementById("bg-particles");
@@ -779,7 +694,6 @@ themeBtns.forEach((btn) => {
   const ctx = canvas.getContext("2d", { alpha: true, desynchronized: true });
   const PAL = {
     "purple-orange": { a: "168,85,247", b: "255,122,24" },
-    "crimson-cyan": { a: "255,45,85", b: "34,211,238" },
   };
   let w = 0, h = 0, pts = [], mouse = { x: -999, y: -999 }, lastTs = 0;
 
@@ -800,14 +714,6 @@ themeBtns.forEach((btn) => {
   addEventListener("resize", resize, { passive: true });
   addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; }, { passive: true });
   addEventListener("mouseleave", () => { mouse.x = mouse.y = -999; });
-
-  particlePulse = (ox, oy) => {
-    pts.forEach((p) => {
-      const dx = p.x - ox, dy = p.y - oy, d = Math.hypot(dx, dy) || 1;
-      const boost = Math.max(0, 1 - d / 600) * 160;
-      p.vx += (dx / d) * boost; p.vy += (dy / d) * boost;
-    });
-  };
 
   function tick(ts) {
     requestAnimationFrame(tick);

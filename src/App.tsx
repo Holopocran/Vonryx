@@ -2,7 +2,7 @@ import { CSSProperties, ReactNode, RefObject, useCallback, useEffect, useMemo, u
 import { createPortal, flushSync } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ALL_THEMES, api, fmt, formatVersionBuild, CaptureStatus, Check, Config, Diagnosis, Game, GameMetadataInput, GameOptimizationPlan, MetadataCandidate, MetadataSourcesConfig, Metrics, normalizeTheme, OptimizedGameProfile, OverlayConfig, OverlayPosition, OverlayStyle, Session, THEME_META, ThemeId, TweakBackup, UpdateStatus } from "./api";
+import { api, fmt, formatVersionBuild, CaptureStatus, Check, Config, Diagnosis, Game, GameMetadataInput, GameOptimizationPlan, LibraryIntegrationsConfig, MetadataCandidate, MetadataSourcesConfig, Metrics, normalizeTheme, OptimizedGameProfile, OverlayConfig, OverlayPosition, OverlayStyle, Session, ThemeId, TweakBackup, UpdateStatus } from "./api";
 import { MonolithLoader, MonolithMark, SplashScreen, ThemeContext } from "./MonolithMark";
 import { exportFpsShareCard } from "./shareCard";
 import "./App.css";
@@ -79,6 +79,26 @@ const Ui = {
   starXs: (
     <svg className="ui-ic xs" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M8 2.2l1.8 3.65 4.02.58-2.91 2.84.69 4.01L8 11.38l-3.6 1.9.69-4.01-2.91-2.84 4.02-.58L8 2.2z" />
+    </svg>
+  ),
+  starFillXs: (
+    <svg className="ui-ic xs" viewBox="0 0 16 16" fill="currentColor" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M8 2.2l1.8 3.65 4.02.58-2.91 2.84.69 4.01L8 11.38l-3.6 1.9.69-4.01-2.91-2.84 4.02-.58L8 2.2z" />
+    </svg>
+  ),
+  filter: (
+    <svg className="ui-ic sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2.25 3.5h11.5L9.5 8.5v4l-3 1.25V8.5L2.25 3.5z" />
+    </svg>
+  ),
+  download: (
+    <svg className="ui-ic sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M8 2.5v8M4.75 7.5L8 10.75 11.25 7.5M2.75 13h10.5" />
+    </svg>
+  ),
+  eyeOff: (
+    <svg className="ui-ic sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2.25 2.25l11.5 11.5M6.7 6.7a2 2 0 002.6 2.6M4.1 4.8C2.9 5.7 2.1 7 1.75 8c1 2.6 3.4 4.25 6.25 4.25 1.1 0 2.15-.25 3.05-.7M14.25 8c-.6-1.5-1.7-2.75-3.1-3.45A6.7 6.7 0 008 3.75" />
     </svg>
   ),
   refresh: (
@@ -230,6 +250,47 @@ const DEFAULT_METADATA_SOURCES: MetadataSourcesConfig = {
   rawg_key: "",
 };
 
+const DEFAULT_LIBRARY_INTEGRATIONS: LibraryIntegrationsConfig = {
+  import_uninstalled: true,
+  steam: true,
+  epic: true,
+  gog: true,
+  ea: true,
+  ubisoft: true,
+  xbox: true,
+  battlenet: true,
+  riot: true,
+  amazon: true,
+  itch: true,
+  rockstar: true,
+  minecraft: true,
+  sync_gog_galaxy: true,
+  sync_playnite: true,
+  steam_id: "",
+  steam_api_key: "",
+};
+
+const isGameInstalled = (g: Game) => g.installed !== false;
+
+function readIdSet(key: string): Set<string> {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? new Set(arr.filter((x): x is string => typeof x === "string")) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function writeIdSet(key: string, set: Set<string>) {
+  try {
+    localStorage.setItem(key, JSON.stringify([...set]));
+  } catch {
+    // ignore quota errors
+  }
+}
+
 /** Rolagem inercial suave calibrada ao intervalo real do monitor (60–360+ Hz, inclusive 200 Hz) com respeito a scrollbars e containers internos. */
 function useSmoothScroll(ref: RefObject<HTMLElement | null>, enabled: boolean) {
   useEffect(() => {
@@ -358,16 +419,39 @@ export default function App() {
   const [tweakBusy, setTweakBusy] = useState<string | null>(null);
   const [optimizedProfiles, setOptimizedProfiles] = useState<Record<string, OptimizedGameProfile>>({});
   const [games, setGames] = useState<Game[]>([]);
+  const [favIds, setFavIds] = useState<Set<string>>(() => readIdSet("vonryx-fav-games"));
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => readIdSet("vonryx-hidden-games"));
   const [sessions, setSessions] = useState<Session[]>([]);
   const [cap, setCap] = useState<CaptureStatus | null>(null);
   const [cfg, setCfg] = useState<Config>(() => ({
     auto_monitor: true,
     user_name: "",
     animations: true,
-    theme: normalizeTheme(localStorage.getItem("vonryx-theme")),
+    theme: "purple-orange",
     overlay: DEFAULT_OVERLAY,
     metadata_sources: DEFAULT_METADATA_SOURCES,
+    library_integrations: DEFAULT_LIBRARY_INTEGRATIONS,
   }));
+
+  const toggleFav = useCallback((id: string) => {
+    setFavIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      writeIdSet("vonryx-fav-games", next);
+      return next;
+    });
+  }, []);
+
+  const toggleHidden = useCallback((id: string) => {
+    setHiddenIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      writeIdSet("vonryx-hidden-games", next);
+      return next;
+    });
+  }, []);
   const [toast, setToast] = useState<{ msg: string; err?: boolean } | null>(null);
   const [splash, setSplash] = useState<"in" | "out" | "gone">("in");
   const [upd, setUpd] = useState<UpdateStatus | null>(null);
@@ -567,8 +651,12 @@ export default function App() {
     () => api.listOptimizedProfiles().then(setOptimizedProfiles).catch(() => {}),
     [],
   );
+  const installedCount = useMemo(
+    () => games.filter((g) => isGameInstalled(g)).length,
+    [games],
+  );
   const optimizedCount = useMemo(
-    () => games.filter((g) => !!optimizedProfiles[g.id]).length,
+    () => games.filter((g) => isGameInstalled(g) && !!optimizedProfiles[g.id]).length,
     [games, optimizedProfiles],
   );
 
@@ -581,6 +669,7 @@ export default function App() {
         theme: normalizeTheme(c.theme),
         overlay: { ...DEFAULT_OVERLAY, ...c.overlay },
         metadata_sources: { ...DEFAULT_METADATA_SOURCES, ...c.metadata_sources },
+        library_integrations: { ...DEFAULT_LIBRARY_INTEGRATIONS, ...c.library_integrations },
       });
       if (!anim) setSplash("gone");
     });
@@ -616,6 +705,7 @@ export default function App() {
           theme: normalizeTheme(c.theme),
           overlay: { ...DEFAULT_OVERLAY, ...c.overlay },
           metadata_sources: { ...DEFAULT_METADATA_SOURCES, ...c.metadata_sources },
+          library_integrations: { ...DEFAULT_LIBRARY_INTEGRATIONS, ...c.library_integrations },
         });
       }),
       listen<Session>("session-saved", (e) => {
@@ -717,7 +807,7 @@ export default function App() {
               >
                 <span className="nav-ic">{Icons[n.id]}</span>
                 <span>{n.label}</span>
-                {n.id === "jogos" && games.length > 0 && <em className="nav-cnt">{games.length}</em>}
+                {n.id === "jogos" && installedCount > 0 && <em className="nav-cnt">{installedCount}</em>}
                 {n.id === "sessoes" && sessions.length > 0 && <em className="nav-cnt">{sessions.length}</em>}
               </button>
             ))}
@@ -793,6 +883,9 @@ export default function App() {
                 sessions={sessions}
                 optimizedProfiles={optimizedProfiles}
                 refreshOptimizedGames={refreshOptimizedGames}
+                favIds={favIds}
+                hiddenIds={hiddenIds}
+                onToggleFav={toggleFav}
                 cap={cap}
                 animations={animations}
                 notify={notify}
@@ -804,6 +897,10 @@ export default function App() {
               <GameDetail
                 game={games.find((g) => g.id === selectedGameId) ?? null}
                 appliedProfile={optimizedProfiles[selectedGameId]}
+                isFav={favIds.has(selectedGameId)}
+                isHidden={hiddenIds.has(selectedGameId)}
+                onToggleFav={() => toggleFav(selectedGameId)}
+                onToggleHidden={() => toggleHidden(selectedGameId)}
                 setGames={setGames}
                 sessions={sessions.filter((s) => s.game_id === selectedGameId)}
                 diag={diag}
@@ -822,6 +919,7 @@ export default function App() {
                 cfg={cfg}
                 setCfg={setCfg}
                 save={saveConfig}
+                games={games}
                 setGames={setGames}
                 notify={notify}
                 upd={upd}
@@ -1024,6 +1122,8 @@ function Painel({
   const problems = diag?.checks.filter((c) => c.status === "problema") ?? [];
   const backupMap = useMemo(() => new Map(appliedTweaks.map((b) => [b.id, b])), [appliedTweaks]);
   const hw = diag?.hardware, gpu = hw?.gpus[0];
+  const installedGames = useMemo(() => games.filter((g) => isGameInstalled(g)).length, [games]);
+  const uninstalledGames = games.length - installedGames;
   return (
     <>
       <div className="page-head">
@@ -1113,16 +1213,19 @@ function Painel({
         <h3>Resumo</h3>
         <div className="grid g3 summary-grid">
           <button className="card stat-card clickable stagger" style={stagger(5)} onClick={() => go("jogos")}>
-            <small>Jogos detectados</small>
-            <b>{games.length}</b>
+            <small>Jogos instalados</small>
+            <b>{installedGames}</b>
             <span className={optimizedCount > 0 ? "inline-stat c-grn" : undefined}>
               {optimizedCount > 0 ? (
                 <>
                   {Ui.zapXs}
-                  {optimizedCount} {optimizedCount === 1 ? "otimizado pelo VONRYX" : "otimizados pelo VONRYX"}
+                  {optimizedCount} {optimizedCount === 1 ? "otimizado" : "otimizados"}
+                  {uninstalledGames > 0 ? ` · ${uninstalledGames} na conta` : ""}
                 </>
+              ) : uninstalledGames > 0 ? (
+                `${uninstalledGames} jogos não instalados na conta`
               ) : (
-                "Steam, Ubisoft, EA, GOG, Rockstar e Xbox"
+                "Steam, Epic, GOG, Ubisoft, EA e Xbox"
               )}
             </span>
           </button>
@@ -1407,14 +1510,76 @@ function gameMetaLine(g: Game): string {
   return parts.join(" · ");
 }
 
-function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedGames, cap, animations, notify, onStop, onOpen }: {
+type LibStatusTab = "installed" | "all" | "uninstalled" | "optimized" | "favorites";
+type LibSort = "name_asc" | "name_desc" | "last_session" | "fps_desc" | "playtime_desc" | "year_desc" | "year_asc" | "launcher";
+type LibGroup = "none" | "launcher" | "install" | "genre" | "letter" | "optimized";
+
+type FilterPreset = {
+  id: string;
+  name: string;
+  tab: LibStatusTab;
+  launchers: string[];
+  genres: string[];
+  onlyMeasured: boolean;
+  onlyOptimized: boolean;
+  onlyWithCover: boolean;
+  sort: LibSort;
+  group: LibGroup;
+};
+
+function loadFilterPresets(): FilterPreset[] {
+  try {
+    const raw = localStorage.getItem("vonryx-filter-presets");
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveFilterPresets(list: FilterPreset[]) {
+  try {
+    localStorage.setItem("vonryx-filter-presets", JSON.stringify(list));
+  } catch {
+    // ignore
+  }
+}
+
+function fmtPlaytime(mins?: number): string | null {
+  if (!mins || mins <= 0) return null;
+  if (mins < 60) return `${mins} min`;
+  const h = mins / 60;
+  return h >= 10 ? `${Math.round(h)} h` : `${h.toFixed(1).replace(".", ",")} h`;
+}
+
+function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedGames, favIds, hiddenIds, onToggleFav, cap, animations, notify, onStop, onOpen }: {
   games: Game[]; setGames: (g: Game[]) => void; sessions: Session[]; optimizedProfiles: Record<string, OptimizedGameProfile>;
-  refreshOptimizedGames: () => void; cap: CaptureStatus | null;
-  animations: boolean; notify: (m: string, e?: boolean) => void; onStop: () => void; onOpen: (id: string) => void;
+  refreshOptimizedGames: () => void; favIds: Set<string>; hiddenIds: Set<string>; onToggleFav: (id: string) => void;
+  cap: CaptureStatus | null; animations: boolean; notify: (m: string, e?: boolean) => void; onStop: () => void; onOpen: (id: string) => void;
 }) {
-  const optCount = useMemo(() => games.filter((g) => !!optimizedProfiles[g.id]).length, [games, optimizedProfiles]);
   const [busy, setBusy] = useState(false);
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(() => sessionStorage.getItem("vonryx-lib-q") ?? "");
+  const [tab, setTab] = useState<LibStatusTab>(() => {
+    const saved = sessionStorage.getItem("vonryx-lib-tab") as LibStatusTab | null;
+    return saved && ["installed", "all", "uninstalled", "optimized", "favorites"].includes(saved) ? saved : "installed";
+  });
+  const [sort, setSort] = useState<LibSort>(() => (localStorage.getItem("vonryx-lib-sort") as LibSort) || "name_asc");
+  const [group, setGroup] = useState<LibGroup>(() => (localStorage.getItem("vonryx-lib-group") as LibGroup) || "none");
+  const [showFilters, setShowFilters] = useState(false);
+  const [selLaunchers, setSelLaunchers] = useState<string[]>(() => {
+    try { return JSON.parse(sessionStorage.getItem("vonryx-lib-launchers") || "[]"); } catch { return []; }
+  });
+  const [selGenres, setSelGenres] = useState<string[]>(() => {
+    try { return JSON.parse(sessionStorage.getItem("vonryx-lib-genres") || "[]"); } catch { return []; }
+  });
+  const [onlyMeasured, setOnlyMeasured] = useState(false);
+  const [onlyOptimized, setOnlyOptimized] = useState(false);
+  const [onlyWithCover, setOnlyWithCover] = useState(false);
+  const [showHidden, setShowHidden] = useState(false);
+  const [presets, setPresets] = useState<FilterPreset[]>(() => loadFilterPresets());
+  const [presetDraft, setPresetDraft] = useState("");
+  const [visibleLimit, setVisibleLimit] = useState(60);
   const [view, setView] = useState<"grid" | "list">(() => (localStorage.getItem("vonryx-games-view") === "list" ? "list" : "grid"));
   const [morphed, setMorphed] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -1422,13 +1587,229 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
   const [newPath, setNewPath] = useState("");
   const [picking, setPicking] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => { sessionStorage.setItem("vonryx-lib-q", q); }, [q]);
+  useEffect(() => { sessionStorage.setItem("vonryx-lib-tab", tab); }, [tab]);
+  useEffect(() => { sessionStorage.setItem("vonryx-lib-launchers", JSON.stringify(selLaunchers)); }, [selLaunchers]);
+  useEffect(() => { sessionStorage.setItem("vonryx-lib-genres", JSON.stringify(selGenres)); }, [selGenres]);
+  useEffect(() => { localStorage.setItem("vonryx-lib-sort", sort); }, [sort]);
+  useEffect(() => { localStorage.setItem("vonryx-lib-group", group); }, [group]);
 
   const byGame = useMemo(() => {
     const map: Record<string, Session[]> = {};
     for (const s of sessions) (map[s.game_id] ||= []).push(s);
     return map;
   }, [sessions]);
-  const list = games.filter((g) => g.name.toLowerCase().includes(q.toLowerCase()));
+
+  const visibleBase = useMemo(
+    () => (showHidden ? games : games.filter((g) => !hiddenIds.has(g.id))),
+    [games, hiddenIds, showHidden],
+  );
+
+  const counts = useMemo(() => {
+    let installed = 0, uninstalled = 0, optimized = 0, favorites = 0;
+    for (const g of visibleBase) {
+      if (isGameInstalled(g)) {
+        installed++;
+        if (optimizedProfiles[g.id]) optimized++;
+      } else {
+        uninstalled++;
+      }
+      if (favIds.has(g.id)) favorites++;
+    }
+    return { total: visibleBase.length, installed, uninstalled, optimized, favorites };
+  }, [visibleBase, optimizedProfiles, favIds]);
+
+  // Jogos no escopo da aba atual (para contadores precisos dos chips de loja/gênero)
+  const tabScoped = useMemo(() => {
+    return visibleBase.filter((g) => {
+      const inst = isGameInstalled(g);
+      if (tab === "installed" && !inst) return false;
+      if (tab === "uninstalled" && inst) return false;
+      if (tab === "optimized" && !(inst && optimizedProfiles[g.id])) return false;
+      if (tab === "favorites" && !favIds.has(g.id)) return false;
+      return true;
+    });
+  }, [visibleBase, tab, optimizedProfiles, favIds]);
+
+  const launcherOptions = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const g of tabScoped) m.set(g.launcher, (m.get(g.launcher) || 0) + 1);
+    for (const l of selLaunchers) if (!m.has(l)) m.set(l, 0);
+    return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [tabScoped, selLaunchers]);
+
+  const genreOptions = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const g of tabScoped) {
+      for (const gn of g.genres || []) m.set(gn, (m.get(gn) || 0) + 1);
+    }
+    for (const gn of selGenres) if (!m.has(gn)) m.set(gn, 0);
+    return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 18);
+  }, [tabScoped, selGenres]);
+
+  const activeFilterCount =
+    selLaunchers.length +
+    selGenres.length +
+    (onlyMeasured ? 1 : 0) +
+    (onlyOptimized ? 1 : 0) +
+    (onlyWithCover ? 1 : 0) +
+    (showHidden ? 1 : 0);
+
+  const list = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    const filtered = tabScoped.filter((g) => {
+      if (term) {
+        const hay = `${g.name} ${g.launcher} ${g.developer || ""} ${(g.genres || []).join(" ")}`.toLowerCase();
+        if (!hay.includes(term)) return false;
+      }
+      if (selLaunchers.length > 0 && !selLaunchers.includes(g.launcher)) return false;
+      if (selGenres.length > 0 && !(g.genres || []).some((gn) => selGenres.includes(gn))) return false;
+      if (onlyMeasured && !(byGame[g.id]?.length > 0)) return false;
+      if (onlyOptimized && !(isGameInstalled(g) && optimizedProfiles[g.id])) return false;
+      if (onlyWithCover && !g.cover_url) return false;
+      return true;
+    });
+
+    const lastFps = (g: Game) => {
+      const m = byGame[g.id]?.[0]?.metrics;
+      if (!m || isGpuOnly(m)) return -1;
+      return gameplayStats(m).avg;
+    };
+    const lastTs = (g: Game) => byGame[g.id]?.[0]?.started_at || "";
+
+    const sorted = [...filtered];
+    sorted.sort((a, b) => {
+      switch (sort) {
+        case "name_desc":
+          return b.name.localeCompare(a.name, "pt-BR", { sensitivity: "base" });
+        case "last_session":
+          return lastTs(b).localeCompare(lastTs(a)) || a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
+        case "fps_desc":
+          return lastFps(b) - lastFps(a) || a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
+        case "playtime_desc":
+          return (b.playtime_mins || 0) - (a.playtime_mins || 0) || a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
+        case "year_desc":
+          return (b.release_year || "0000").localeCompare(a.release_year || "0000") || a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
+        case "year_asc":
+          return (a.release_year || "9999").localeCompare(b.release_year || "9999") || a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
+        case "launcher":
+          return a.launcher.localeCompare(b.launcher, "pt-BR") || a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
+        default:
+          return a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
+      }
+    });
+    return sorted;
+  }, [tabScoped, q, selLaunchers, selGenres, onlyMeasured, onlyOptimized, onlyWithCover, sort, byGame, optimizedProfiles]);
+
+  // Reseta janela de renderização quando filtros mudam
+  useEffect(() => {
+    setVisibleLimit(60);
+  }, [tab, q, selLaunchers, selGenres, onlyMeasured, onlyOptimized, onlyWithCover, showHidden, sort, group]);
+
+  // Carregamento progressivo suave via IntersectionObserver ao rolar bibliotecas grandes (1000+ jogos)
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || visibleLimit >= list.length) return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisibleLimit((v) => Math.min(list.length, v + 60));
+        }
+      },
+      { rootMargin: "320px" },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [visibleLimit, list.length]);
+
+  const displayed = useMemo(() => list.slice(0, visibleLimit), [list, visibleLimit]);
+
+  const groupedSections = useMemo(() => {
+    if (group === "none") return null;
+    const map = new Map<string, Game[]>();
+    for (const g of displayed) {
+      let key = "Outros";
+      if (group === "launcher") key = g.launcher;
+      else if (group === "install") key = isGameInstalled(g) ? "Instalados" : "Não instalados";
+      else if (group === "genre") key = g.genres?.[0] || "Sem gênero";
+      else if (group === "optimized") key = isGameInstalled(g) && optimizedProfiles[g.id] ? "Otimizados pelo VONRYX" : "Sem perfil aplicado";
+      else if (group === "letter") {
+        const ch = (g.name.trim()[0] || "#").toUpperCase();
+        key = /[A-Z]/.test(ch) ? ch : "#";
+      }
+      const arr = map.get(key) || [];
+      arr.push(g);
+      map.set(key, arr);
+    }
+    const entries = [...map.entries()];
+    if (group === "install") {
+      entries.sort((a, b) => (a[0] === "Instalados" ? -1 : b[0] === "Instalados" ? 1 : 0));
+    } else if (group === "optimized") {
+      entries.sort((a, b) => (a[0].startsWith("Otimizados") ? -1 : b[0].startsWith("Otimizados") ? 1 : 0));
+    } else if (group === "letter") {
+      entries.sort((a, b) => a[0].localeCompare(b[0]));
+    } else {
+      entries.sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], "pt-BR"));
+    }
+    return entries;
+  }, [displayed, group, optimizedProfiles]);
+
+  const clearAllFilters = () => {
+    setSelLaunchers([]);
+    setSelGenres([]);
+    setOnlyMeasured(false);
+    setOnlyOptimized(false);
+    setOnlyWithCover(false);
+    setShowHidden(false);
+    setQ("");
+  };
+
+  const toggleItem = (cur: string[], val: string, setter: (v: string[]) => void) => {
+    setter(cur.includes(val) ? cur.filter((x) => x !== val) : [...cur, val]);
+  };
+
+  const saveCurrentPreset = () => {
+    const name = presetDraft.trim();
+    if (!name) return;
+    const next: FilterPreset[] = [
+      ...presets.filter((p) => p.name.toLowerCase() !== name.toLowerCase()),
+      {
+        id: `p_${Date.now()}`,
+        name,
+        tab,
+        launchers: selLaunchers,
+        genres: selGenres,
+        onlyMeasured,
+        onlyOptimized,
+        onlyWithCover,
+        sort,
+        group,
+      },
+    ];
+    setPresets(next);
+    saveFilterPresets(next);
+    setPresetDraft("");
+    notify(`Preset "${name}" salvo`);
+  };
+
+  const applyPreset = (p: FilterPreset) => {
+    setTab(p.tab);
+    setSelLaunchers(p.launchers);
+    setSelGenres(p.genres);
+    setOnlyMeasured(p.onlyMeasured);
+    setOnlyOptimized(p.onlyOptimized);
+    setOnlyWithCover(p.onlyWithCover);
+    setSort(p.sort);
+    setGroup(p.group);
+  };
+
+  const deletePreset = (id: string) => {
+    const next = presets.filter((p) => p.id !== id);
+    setPresets(next);
+    saveFilterPresets(next);
+  };
 
   useEffect(() => {
     if (!adding) return;
@@ -1441,7 +1822,7 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
     if (next === view) return;
     localStorage.setItem("vonryx-games-view", next);
     const doc = document as DocWithVT;
-    if (animations && typeof doc.startViewTransition === "function") {
+    if (animations && list.length <= 80 && typeof doc.startViewTransition === "function") {
       doc.startViewTransition(() => {
         flushSync(() => {
           setMorphed(true);
@@ -1456,20 +1837,21 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
 
   const rescan = async () => {
     setBusy(true);
-    const prevCount = games.length;
+    const prevInst = counts.installed;
     try {
       const [updated] = await Promise.all([
-        api.listGames(true),
+        api.syncLibraries(),
         Promise.resolve(onStop()),
         Promise.resolve(refreshOptimizedGames()),
-        new Promise((r) => setTimeout(r, 420)),
+        new Promise((r) => setTimeout(r, 380)),
       ]);
       setGames(updated);
-      const diff = updated.length - prevCount;
+      const nextInst = updated.filter((g) => isGameInstalled(g)).length;
+      const diff = nextInst - prevInst;
       notify(
         diff > 0
-          ? `+${diff} novo(s) jogo(s) encontrado(s) · ${updated.length} na biblioteca`
-          : `Biblioteca atualizada · ${updated.length} jogos`
+          ? `+${diff} instalado(s) · ${nextInst} instalados e ${updated.length - nextInst} na conta`
+          : `Biblioteca sincronizada · ${nextInst} instalados · ${updated.length} no total`
       );
     } catch (e) {
       notify(String(e), true);
@@ -1516,170 +1898,469 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
   };
 
   const itemStyle = (g: Game, idx: number): CSSProperties => ({
-    ...(morphed ? {} : stagger(idx)),
-    ...(animations && idx < 24 ? ({ viewTransitionName: vtId(g.id) } as CSSProperties) : {}),
+    ...(!morphed && idx < 16 ? stagger(idx) : {}),
+    ...(animations && idx < 24 && list.length <= 80 ? ({ viewTransitionName: vtId(g.id) } as CSSProperties) : {}),
   });
+
+  const renderItems = (items: Game[]) =>
+    view === "grid" ? (
+      <div className="games">
+        {items.map((g, idx) => {
+          const inst = isGameInstalled(g);
+          const live = cap?.active && cap.game_name === g.name;
+          const opt = inst ? optimizedProfiles[g.id] : undefined;
+          const fav = favIds.has(g.id);
+          const meta = gameMetaLine(g);
+          const gSess = byGame[g.id] || [];
+          const last = gSess[0]?.metrics;
+          const pt = fmtPlaytime(g.playtime_mins);
+          const pillText = last
+            ? isGpuOnly(last)
+              ? `${fmt(last.gpu_busy_pct!, 0)}% GPU`
+              : `${fmt(gameplayStats(last).avg, 0)} FPS`
+            : null;
+          return (
+            <div
+              key={g.id}
+              className={`gcard clickable ${!morphed && idx < 16 ? "stagger" : ""} ${live ? "live" : ""} ${opt ? "optimized" : ""} ${!inst ? "uninstalled" : ""}`}
+              style={itemStyle(g, idx)}
+              onClick={() => onOpen(g.id)}
+            >
+              <div className={`cover ${g.cover_url ? "" : "fallback"} ${opt ? "has-opt" : ""}`}>
+                {g.cover_url && <img className="cover-img" src={g.cover_url} alt="" loading="lazy" decoding="async" />}
+                <span className="cover-badge">{g.launcher}</span>
+                {opt ? (
+                  <span className="cover-opt" title={`Otimizado pelo VONRYX · Perfil ${presetName(opt.preset)}`}>
+                    {Ui.zapXs}
+                    {presetName(opt.preset)}
+                  </span>
+                ) : !inst ? (
+                  <span className="cover-uninst">Não instalado</span>
+                ) : null}
+                {pillText ? (
+                  <span className="cover-fps">{pillText}</span>
+                ) : (
+                  g.release_year && <span className="cover-year">{g.release_year}</span>
+                )}
+                <button
+                  type="button"
+                  className={`cover-fav ${fav ? "on" : ""}`}
+                  title={fav ? "Remover dos favoritos" : "Favoritar"}
+                  aria-label={fav ? "Remover dos favoritos" : "Favoritar"}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleFav(g.id);
+                  }}
+                >
+                  {fav ? Ui.starFillXs : Ui.starXs}
+                </button>
+                {!g.cover_url && <span className="cover-title">{g.name}</span>}
+              </div>
+              <div className="ginfo">
+                <b title={g.name}>{g.name}</b>
+                <span className="gmeta" title={meta || g.launcher}>
+                  {meta || (g.release_year ? `${g.launcher} · ${g.release_year}` : g.launcher)}
+                </span>
+                <small className={live ? "c-cyan" : undefined}>
+                  {live ? (
+                    <>
+                      <span className="live-dot" />
+                      Gravando agora
+                    </>
+                  ) : gSess.length ? (
+                    `${gSess.length} ${gSess.length === 1 ? "sessão" : "sessões"}`
+                  ) : pt ? (
+                    `${pt} jogados`
+                  ) : inst ? (
+                    "Sem medições"
+                  ) : (
+                    "Disponível na conta"
+                  )}
+                </small>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    ) : (
+      <div className="games-list">
+        {items.map((g, idx) => {
+          const inst = isGameInstalled(g);
+          const live = cap?.active && cap.game_name === g.name;
+          const opt = inst ? optimizedProfiles[g.id] : undefined;
+          const fav = favIds.has(g.id);
+          const meta = gameMetaLine(g);
+          const gSess = byGame[g.id] || [];
+          const last = gSess[0]?.metrics;
+          const pt = fmtPlaytime(g.playtime_mins);
+          const mainStat = last
+            ? isGpuOnly(last)
+              ? `${fmt(last.gpu_busy_pct!, 1)}% GPU`
+              : `${fmt(gameplayStats(last).avg, 1)} FPS`
+            : null;
+          return (
+            <div
+              key={g.id}
+              className={`card grow-row clickable ${!morphed && idx < 16 ? "stagger" : ""} ${live ? "live" : ""} ${opt ? "optimized" : ""} ${!inst ? "uninstalled" : ""}`}
+              style={itemStyle(g, idx)}
+              onClick={() => onOpen(g.id)}
+            >
+              <div className={`thumb ${g.cover_url ? "" : "fallback"}`}>
+                {g.cover_url ? (
+                  <img className="thumb-img" src={g.cover_url} alt="" loading="lazy" decoding="async" />
+                ) : (
+                  <span>{g.name.slice(0, 2).toUpperCase()}</span>
+                )}
+              </div>
+              <div className="grow">
+                <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                  <b className="grow-name">{g.name}</b>
+                  <span className="tag">{g.launcher}</span>
+                  {!inst && <span className="tag">Não instalado</span>}
+                  {opt && <span className="tag applied">{Ui.zapXs} {presetName(opt.preset)}</span>}
+                  {g.release_year && <span className="tag year">{g.release_year}</span>}
+                </div>
+                <div className="mut sm grow-path" title={g.exe_path || g.install_dir}>
+                  {meta || g.exe_path || g.install_dir || (inst ? g.launcher : `Na sua conta ${g.launcher}`)}
+                </div>
+              </div>
+              <div className="grow-metric">
+                {mainStat ? (
+                  <>
+                    <b className="c-cyan">{mainStat}</b>
+                    <small>{gSess.length} {gSess.length === 1 ? "sessão" : "sessões"}</small>
+                  </>
+                ) : pt ? (
+                  <span className="grow-sess">{pt}</span>
+                ) : (
+                  <span className="grow-sess">{inst ? "Sem medições" : "Na conta"}</span>
+                )}
+              </div>
+              <button
+                type="button"
+                className="btn ghost icon-btn"
+                title={fav ? "Remover dos favoritos" : "Favoritar"}
+                aria-label={fav ? "Remover dos favoritos" : "Favoritar"}
+                style={fav ? { color: "var(--yel)", borderColor: "rgba(250, 204, 21, 0.36)" } : undefined}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleFav(g.id);
+                }}
+              >
+                {fav ? Ui.starFillXs : Ui.starXs}
+              </button>
+              {live && (
+                <div className="row">
+                  <span className="tag auto">
+                    <span className="live-dot" />
+                    Gravando
+                  </span>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
 
   return (
     <>
       <div className="page-head">
         <div>
           <div className="kicker">Biblioteca</div>
-          <h1>{games.length} jogos encontrados</h1>
+          <h1>
+            {counts.installed} {counts.installed === 1 ? "jogo instalado" : "jogos instalados"}
+          </h1>
           <p className="page-sub">
-            {optCount > 0 && (
+            {counts.optimized > 0 && (
               <>
                 <span className="inline-stat c-grn" style={{ fontWeight: 500 }}>
                   {Ui.zapXs}
-                  {optCount} {optCount === 1 ? "jogo otimizado" : "jogos otimizados"}
+                  {counts.optimized} {counts.optimized === 1 ? "otimizado" : "otimizados"}
                 </span>
                 <span>·</span>
               </>
             )}
-            <span>Selecione um jogo para otimizar ou acompanhar FPS</span>
+            {counts.uninstalled > 0 ? (
+              <span>{counts.uninstalled} não instalados nas suas lojas · {counts.total} no catálogo</span>
+            ) : (
+              <span>Selecione um jogo para otimizar ou acompanhar FPS</span>
+            )}
           </p>
         </div>
         <div className="row">
-          <input className="search" placeholder="Buscar jogo" value={q} onChange={(e) => setQ(e.target.value)} />
-          <div className={`seg ${view === "list" ? "is-list" : ""}`} role="group" aria-label="Modo de exibição">
-            <span className="seg-slider" />
-            <button className={view === "grid" ? "on" : ""} title="Visualizar em grade" onClick={() => switchView("grid")}>
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-                <rect x="2" y="2" width="4.8" height="4.8" rx="1" />
-                <rect x="9.2" y="2" width="4.8" height="4.8" rx="1" />
-                <rect x="2" y="9.2" width="4.8" height="4.8" rx="1" />
-                <rect x="9.2" y="9.2" width="4.8" height="4.8" rx="1" />
-              </svg>
-            </button>
-            <button className={view === "list" ? "on" : ""} title="Visualizar em lista" onClick={() => switchView("list")}>
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />
-              </svg>
-            </button>
-          </div>
           <button className="btn accent" onClick={() => setAdding(true)}>
             {Ui.plus}
             Adicionar
           </button>
-          <button className="btn ghost" title="Procurar jogos instalados e atualizar sessões" onClick={rescan} disabled={busy}>
+          <button className="btn ghost" title="Sincronizar bibliotecas, jogos não instalados e sessões" onClick={rescan} disabled={busy}>
             <span className={busy ? "spin" : ""} style={{ display: "inline-flex" }}>{Ui.refresh}</span>
-            {busy ? "Atualizando…" : "Atualizar"}
+            {busy ? "Sincronizando…" : "Sincronizar"}
           </button>
         </div>
       </div>
 
-      {view === "grid" ? (
-        <div className="games">
-          {list.map((g, idx) => {
-            const live = cap?.active && cap.game_name === g.name;
-            const opt = optimizedProfiles[g.id];
-            const meta = gameMetaLine(g);
-            const gSess = byGame[g.id] || [];
-            const last = gSess[0]?.metrics;
-            const pillText = last
-              ? isGpuOnly(last)
-                ? `${fmt(last.gpu_busy_pct!, 0)}% GPU`
-                : `${fmt(gameplayStats(last).avg, 0)} FPS`
-              : null;
-            return (
-              <div
-                key={g.id}
-                className={`gcard clickable ${morphed ? "" : "stagger"} ${live ? "live" : ""} ${opt ? "optimized" : ""}`}
-                style={itemStyle(g, idx)}
-                onClick={() => onOpen(g.id)}
+      <div className="lib-toolbar">
+        <div className="lib-bar-row">
+          <div className="lib-tabs" role="tablist" aria-label="Filtro rápido de status">
+            {(
+              [
+                ["installed", "Instalados", counts.installed],
+                ["all", "Todos", counts.total],
+                ["uninstalled", "Não instalados", counts.uninstalled],
+                ["optimized", "Otimizados", counts.optimized],
+                ["favorites", "Favoritos", counts.favorites],
+              ] as const
+            ).map(([id, label, cnt]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                className={`lib-tab ${tab === id ? "on" : ""}`}
+                onClick={() => setTab(id)}
               >
-                <div className={`cover ${g.cover_url ? "" : "fallback"} ${opt ? "has-opt" : ""}`} style={g.cover_url ? { backgroundImage: cssBgUrl(g.cover_url) } : undefined}>
-                  <span className="cover-badge">{g.launcher}</span>
-                  {opt && (
-                    <span className="cover-opt" title={`Otimizado pelo VONRYX · Perfil ${presetName(opt.preset)}`}>
-                      {Ui.zapXs}
-                      {presetName(opt.preset)}
-                    </span>
-                  )}
-                  {pillText ? (
-                    <span className="cover-fps">{pillText}</span>
-                  ) : (
-                    g.release_year && <span className="cover-year">{g.release_year}</span>
-                  )}
-                  {!g.cover_url && <span className="cover-title">{g.name}</span>}
-                </div>
-                <div className="ginfo">
-                  <b title={g.name}>{g.name}</b>
-                  <span className="gmeta" title={meta || g.launcher}>
-                    {meta || (g.release_year ? `${g.launcher} · ${g.release_year}` : g.launcher)}
-                  </span>
-                  <small className={live ? "c-cyan" : undefined}>
-                    {live ? (
-                      <>
-                        <span className="live-dot" />
-                        Gravando agora
-                      </>
-                    ) : gSess.length ? (
-                      `${gSess.length} ${gSess.length === 1 ? "sessão" : "sessões"}`
-                    ) : (
-                      "Sem medições"
-                    )}
-                  </small>
+                <span>{label}</span>
+                <em>{cnt}</em>
+              </button>
+            ))}
+          </div>
+
+          <div className="lib-controls">
+            <div className="search-wrap">
+              <input
+                className="search"
+                placeholder="Buscar jogo, estúdio ou gênero"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+              />
+              {q && (
+                <button type="button" className="search-clear" aria-label="Limpar busca" onClick={() => setQ("")}>
+                  {Ui.close}
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              className={`btn ${showFilters || activeFilterCount > 0 ? "accent" : "ghost"}`}
+              onClick={() => setShowFilters((v) => !v)}
+              title="Abrir painel de filtros por loja, gênero, status e presets"
+            >
+              {Ui.filter}
+              Filtros
+              {activeFilterCount > 0 && <span className="filter-badge">{activeFilterCount}</span>}
+            </button>
+
+            <select
+              className="lib-select"
+              aria-label="Ordenar por"
+              title="Ordenar jogos"
+              value={sort}
+              onChange={(e) => setSort(e.target.value as LibSort)}
+            >
+              <option value="name_asc">Ordenar: Nome (A–Z)</option>
+              <option value="name_desc">Ordenar: Nome (Z–A)</option>
+              <option value="last_session">Ordenar: Última sessão</option>
+              <option value="fps_desc">Ordenar: Maior FPS</option>
+              <option value="playtime_desc">Ordenar: Mais jogados</option>
+              <option value="year_desc">Ordenar: Mais recentes</option>
+              <option value="year_asc">Ordenar: Mais antigos</option>
+              <option value="launcher">Ordenar: Loja</option>
+            </select>
+
+            <select
+              className="lib-select"
+              aria-label="Agrupar por"
+              title="Agrupar jogos"
+              value={group}
+              onChange={(e) => setGroup(e.target.value as LibGroup)}
+            >
+              <option value="none">Agrupar: Nenhum</option>
+              <option value="launcher">Agrupar: Loja</option>
+              <option value="install">Agrupar: Instalação</option>
+              <option value="genre">Agrupar: Gênero</option>
+              <option value="letter">Agrupar: Letra (A–Z)</option>
+              <option value="optimized">Agrupar: Otimização</option>
+            </select>
+
+            <div className={`seg ${view === "list" ? "is-list" : ""}`} role="group" aria-label="Modo de exibição">
+              <span className="seg-slider" />
+              <button className={view === "grid" ? "on" : ""} title="Visualizar em grade" onClick={() => switchView("grid")}>
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                  <rect x="2" y="2" width="4.8" height="4.8" rx="1" />
+                  <rect x="9.2" y="2" width="4.8" height="4.8" rx="1" />
+                  <rect x="2" y="9.2" width="4.8" height="4.8" rx="1" />
+                  <rect x="9.2" y="9.2" width="4.8" height="4.8" rx="1" />
+                </svg>
+              </button>
+              <button className={view === "list" ? "on" : ""} title="Visualizar em lista" onClick={() => switchView("list")}>
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                  <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {(presets.length > 0 || activeFilterCount > 0 || q) && (
+          <div className="preset-strip">
+            {presets.map((p) => (
+              <span key={p.id} className="preset-pill">
+                <button type="button" onClick={() => applyPreset(p)} title="Aplicar filtro salvo">
+                  {Ui.starXs}
+                  {p.name}
+                </button>
+                <button type="button" className="preset-del" title="Remover preset" aria-label="Remover preset" onClick={() => deletePreset(p.id)}>
+                  {Ui.close}
+                </button>
+              </span>
+            ))}
+            {selLaunchers.map((l) => (
+              <button key={`l:${l}`} type="button" className="fchip on" onClick={() => toggleItem(selLaunchers, l, setSelLaunchers)}>
+                {l}
+                {Ui.close}
+              </button>
+            ))}
+            {selGenres.map((gn) => (
+              <button key={`g:${gn}`} type="button" className="fchip on" onClick={() => toggleItem(selGenres, gn, setSelGenres)}>
+                {gn}
+                {Ui.close}
+              </button>
+            ))}
+            {(activeFilterCount > 0 || q) && (
+              <button type="button" className="btn link sm" style={{ marginLeft: 4 }} onClick={clearAllFilters}>
+                Limpar filtros
+              </button>
+            )}
+          </div>
+        )}
+
+        {showFilters && (
+          <div className="filter-panel">
+            <div className="filter-sec">
+              <div className="filter-sec-label">Lojas e integrações</div>
+              <div className="filter-chips">
+                {launcherOptions.map(([l, cnt]) => {
+                  const on = selLaunchers.includes(l);
+                  return (
+                    <button key={l} type="button" className={`fchip ${on ? "on" : ""}`} onClick={() => toggleItem(selLaunchers, l, setSelLaunchers)}>
+                      <span>{l}</span>
+                      <em>{cnt}</em>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {genreOptions.length > 0 && (
+              <div className="filter-sec">
+                <div className="filter-sec-label">Gêneros</div>
+                <div className="filter-chips">
+                  {genreOptions.map(([gn, cnt]) => {
+                    const on = selGenres.includes(gn);
+                    return (
+                      <button key={gn} type="button" className={`fchip ${on ? "on" : ""}`} onClick={() => toggleItem(selGenres, gn, setSelGenres)}>
+                        <span>{gn}</span>
+                        <em>{cnt}</em>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="games-list">
-          {list.map((g, idx) => {
-            const live = cap?.active && cap.game_name === g.name;
-            const opt = optimizedProfiles[g.id];
-            const meta = gameMetaLine(g);
-            const gSess = byGame[g.id] || [];
-            const last = gSess[0]?.metrics;
-            const mainStat = last
-              ? isGpuOnly(last)
-                ? `${fmt(last.gpu_busy_pct!, 1)}% GPU`
-                : `${fmt(gameplayStats(last).avg, 1)} FPS`
-              : null;
-            return (
-              <div
-                key={g.id}
-                className={`card grow-row clickable ${morphed ? "" : "stagger"} ${live ? "live" : ""} ${opt ? "optimized" : ""}`}
-                style={itemStyle(g, idx)}
-                onClick={() => onOpen(g.id)}
-              >
-                <div className={`thumb ${g.cover_url ? "" : "fallback"}`} style={g.cover_url ? { backgroundImage: cssBgUrl(g.cover_url) } : undefined}>
-                  {!g.cover_url && <span>{g.name.slice(0, 2).toUpperCase()}</span>}
-                </div>
-                <div className="grow">
-                  <div className="row" style={{ gap: 8 }}>
-                    <b className="grow-name">{g.name}</b>
-                    <span className="tag">{g.launcher}</span>
-                    {opt && <span className="tag applied">{Ui.zapXs} {presetName(opt.preset)}</span>}
-                    {g.release_year && <span className="tag year">{g.release_year}</span>}
-                  </div>
-                  <div className="mut sm grow-path" title={g.exe_path || g.install_dir}>
-                    {meta || g.exe_path || g.install_dir}
-                  </div>
-                </div>
-                <div className="grow-metric">
-                  {mainStat ? (
-                    <>
-                      <b className="c-cyan">{mainStat}</b>
-                      <small>{gSess.length} {gSess.length === 1 ? "sessão" : "sessões"}</small>
-                    </>
-                  ) : (
-                    <span className="grow-sess">Sem medições</span>
-                  )}
-                </div>
-                {live && (
-                  <div className="row">
-                    <span className="tag auto">
-                      <span className="live-dot" />
-                      Gravando
-                    </span>
-                  </div>
+            )}
+
+            <div className="filter-sec">
+              <div className="filter-sec-label">Estado</div>
+              <div className="filter-chips">
+                <button type="button" className={`fchip ${onlyMeasured ? "on" : ""}`} onClick={() => setOnlyMeasured((v) => !v)}>
+                  Com medições de FPS
+                </button>
+                <button type="button" className={`fchip ${onlyOptimized ? "on" : ""}`} onClick={() => setOnlyOptimized((v) => !v)}>
+                  Otimizados pelo VONRYX
+                </button>
+                <button type="button" className={`fchip ${onlyWithCover ? "on" : ""}`} onClick={() => setOnlyWithCover((v) => !v)}>
+                  Somente com capa
+                </button>
+                {hiddenIds.size > 0 && (
+                  <button type="button" className={`fchip ${showHidden ? "on" : ""}`} onClick={() => setShowHidden((v) => !v)}>
+                    Mostrar ocultos ({hiddenIds.size})
+                  </button>
                 )}
               </div>
-            );
-          })}
+            </div>
+
+            <div className="filter-foot">
+              <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                <input
+                  className="label"
+                  placeholder="Nome do preset (ex.: RPGs Steam)"
+                  value={presetDraft}
+                  onChange={(e) => setPresetDraft(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && saveCurrentPreset()}
+                />
+                <button type="button" className="btn ghost sm" disabled={!presetDraft.trim()} onClick={saveCurrentPreset}>
+                  Salvar preset
+                </button>
+              </div>
+              <div className="row" style={{ gap: 12 }}>
+                <span className="mut sm">{list.length} {list.length === 1 ? "resultado" : "resultados"}</span>
+                {activeFilterCount > 0 && (
+                  <button type="button" className="btn ghost sm" onClick={clearAllFilters}>
+                    Limpar tudo
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {list.length === 0 ? (
+        <div className="empty">
+          {games.length === 0
+            ? "Nenhum jogo encontrado ainda. Clique em Sincronizar ou adicione um executável manualmente."
+            : "Nenhum jogo corresponde aos filtros atuais."}
+          {(activeFilterCount > 0 || q || tab !== "all") && (
+            <div style={{ marginTop: 12 }}>
+              <button
+                type="button"
+                className="btn ghost sm"
+                onClick={() => {
+                  clearAllFilters();
+                  setTab("all");
+                }}
+              >
+                Mostrar todos os jogos
+              </button>
+            </div>
+          )}
+        </div>
+      ) : groupedSections ? (
+        <div className="lib-groups">
+          {groupedSections.map(([heading, items]) => (
+            <section key={heading}>
+              <div className="lib-group-head">
+                <b>{heading}</b>
+                <span>{items.length}</span>
+              </div>
+              {renderItems(items)}
+            </section>
+          ))}
+        </div>
+      ) : (
+        renderItems(displayed)
+      )}
+
+      {visibleLimit < list.length && (
+        <div ref={sentinelRef} className="lib-more">
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => setVisibleLimit((v) => Math.min(list.length, v + 80))}
+          >
+            Carregar mais ({list.length - visibleLimit} restantes)
+          </button>
         </div>
       )}
 
@@ -2551,12 +3232,13 @@ function GameMetadataModal({
   );
 }
 
-function GameDetail({ game, appliedProfile, setGames, sessions, diag, theme, cap, setCap, notify, refreshSessions, refreshOptimizedGames, onBack }: {
-  game: Game | null; appliedProfile?: OptimizedGameProfile; setGames: (g: Game[]) => void; sessions: Session[]; diag: Diagnosis | null; theme: ThemeId; cap: CaptureStatus | null; setCap: (c: CaptureStatus) => void;
+function GameDetail({ game, appliedProfile, isFav, isHidden, onToggleFav, onToggleHidden, setGames, sessions, diag, theme, cap, setCap, notify, refreshSessions, refreshOptimizedGames, onBack }: {
+  game: Game | null; appliedProfile?: OptimizedGameProfile; isFav: boolean; isHidden: boolean; onToggleFav: () => void; onToggleHidden: () => void;
+  setGames: (g: Game[]) => void; sessions: Session[]; diag: Diagnosis | null; theme: ThemeId; cap: CaptureStatus | null; setCap: (c: CaptureStatus) => void;
   notify: (m: string, e?: boolean) => void; refreshSessions: () => void; refreshOptimizedGames: () => void; onBack: () => void;
 }) {
   const [pickedId, setPickedId] = useState<string | null>(null);
-  const [launching, setLaunching] = useState<null | "play" | "measure">(null);
+  const [launching, setLaunching] = useState<null | "play" | "measure" | "install">(null);
   const [sharing, setSharing] = useState(false);
   const [showMeta, setShowMeta] = useState(false);
   if (!game) {
@@ -2566,6 +3248,8 @@ function GameDetail({ game, appliedProfile, setGames, sessions, diag, theme, cap
       </div>
     );
   }
+  const installed = isGameInstalled(game);
+  const pt = fmtPlaytime(game.playtime_mins);
   const ordered = [...sessions].sort((a, b) => b.started_at.localeCompare(a.started_at));
   const active = ordered.find((s) => s.id === pickedId) ?? ordered[0] ?? null;
   const baseline = ordered.length >= 2 ? ordered[ordered.length - 1] : null;
@@ -2599,6 +3283,17 @@ function GameDetail({ game, appliedProfile, setGames, sessions, diag, theme, cap
       } else {
         notify(`Abrindo ${res.game_name} (sem medição)`);
       }
+    } catch (e) {
+      notify(String(e), true);
+    } finally {
+      setLaunching(null);
+    }
+  };
+  const install = async () => {
+    setLaunching("install");
+    try {
+      const name = await api.installGame(game.id);
+      notify(`Abrindo instalador de ${name} em ${game.launcher}`);
     } catch (e) {
       notify(String(e), true);
     } finally {
@@ -2652,7 +3347,27 @@ function GameDetail({ game, appliedProfile, setGames, sessions, diag, theme, cap
           {Ui.arrowLeft}
           Jogos
         </button>
-        <div className="row" style={{ gap: 8 }}>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          <button
+            className="btn ghost sm"
+            style={isFav ? { color: "var(--yel)", borderColor: "rgba(250, 204, 21, 0.36)" } : undefined}
+            onClick={onToggleFav}
+            title={isFav ? "Remover dos favoritos" : "Adicionar aos favoritos"}
+          >
+            {isFav ? Ui.starFillXs : Ui.starXs}
+            {isFav ? "Favorito" : "Favoritar"}
+          </button>
+          <button
+            className="btn ghost sm"
+            onClick={() => {
+              onToggleHidden();
+              notify(isHidden ? `${game.name} reexibido na biblioteca` : `${game.name} ocultado da biblioteca`);
+            }}
+            title={isHidden ? "Mostrar novamente na biblioteca" : "Ocultar este jogo da lista principal"}
+          >
+            {Ui.eyeOff}
+            {isHidden ? "Reexibir" : "Ocultar"}
+          </button>
           {active && (
             <button className="btn accent sm" disabled={sharing} onClick={shareCard} title="Gera um card 16:9 pronto para colar no WhatsApp/Discord">
               {sharing ? "Gerando card…" : "Compartilhar card"}
@@ -2665,9 +3380,11 @@ function GameDetail({ game, appliedProfile, setGames, sessions, diag, theme, cap
           >
             {!game.cover_url ? "Baixar metadados" : "Metadados"}
           </button>
-          <button className="btn ghost sm" onClick={() => api.openGameFolder(game.id).catch((e) => notify(String(e), true))}>
-            Abrir pasta do jogo
-          </button>
+          {installed && (
+            <button className="btn ghost sm" onClick={() => api.openGameFolder(game.id).catch((e) => notify(String(e), true))}>
+              Abrir pasta do jogo
+            </button>
+          )}
           {game.custom && (
             <button className="btn ghost sm" onClick={removeCustomGame} title="Remover jogo adicionado manualmente da biblioteca">
               Remover
@@ -2694,13 +3411,15 @@ function GameDetail({ game, appliedProfile, setGames, sessions, diag, theme, cap
         <div className="grow">
           <div className="row" style={{ gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
             <span className="tag">{game.launcher}</span>
-            {appliedProfile && (
+            {!installed && <span className="tag">Não instalado</span>}
+            {installed && appliedProfile && (
               <span className="tag applied">
                 {Ui.checkXs}
                 Otimizado · {presetName(appliedProfile.preset)}
               </span>
             )}
             {game.release_year && <span className="tag year">{game.release_year}</span>}
+            {pt && <span className="tag year">{pt} jogados</span>}
             {ordered.length > 0 && (
               <span className="tag">
                 {ordered.length} {ordered.length === 1 ? "sessão" : "sessões"}
@@ -2711,7 +3430,17 @@ function GameDetail({ game, appliedProfile, setGames, sessions, diag, theme, cap
           {meta && <div className="gdetail-meta">{meta}</div>}
         </div>
         <div className="gdetail-cta">
-          {live ? (
+          {!installed ? (
+            <button
+              className="btn primary lg"
+              disabled={!!launching}
+              onClick={install}
+              title={`Abre ${game.launcher} para instalar ${game.name}`}
+            >
+              {Ui.download}
+              {launching === "install" ? "Abrindo…" : `Instalar (${game.launcher})`}
+            </button>
+          ) : live ? (
             <button className="btn danger lg" onClick={stop}>Parar e salvar</button>
           ) : (
             <div className="row" style={{ gap: 8 }}>
@@ -2738,18 +3467,28 @@ function GameDetail({ game, appliedProfile, setGames, sessions, diag, theme, cap
         </div>
       </div>
 
-      <GameOptimizerCard
-        game={game}
-        appliedProfile={appliedProfile}
-        notify={notify}
-        refreshOptimizedGames={refreshOptimizedGames}
-        refreshSessions={refreshSessions}
-      />
+      {installed ? (
+        <GameOptimizerCard
+          game={game}
+          appliedProfile={appliedProfile}
+          notify={notify}
+          refreshOptimizedGames={refreshOptimizedGames}
+          refreshSessions={refreshSessions}
+        />
+      ) : (
+        <div className="card uninst-note stagger" style={stagger(1)}>
+          <span>
+            Jogo encontrado na sua biblioteca <b>{game.launcher}</b>. Instale pelo launcher para liberar a otimização em 1 clique e a medição de FPS.
+          </span>
+        </div>
+      )}
 
       {!active ? (
-        <div className="empty stagger" style={{ ...stagger(1), marginTop: 18 }}>
-          Nenhuma sessão medida para <b>{game.name}</b> ainda. Clique em <b>Jogar e medir</b> para abrir o jogo já com telemetria de FPS.
-        </div>
+        installed ? (
+          <div className="empty stagger" style={{ ...stagger(1), marginTop: 18 }}>
+            Nenhuma sessão medida para <b>{game.name}</b> ainda. Clique em <b>Jogar e medir</b> para abrir o jogo já com telemetria de FPS.
+          </div>
+        ) : null
       ) : (
         <>
           {gpuOnly ? (
@@ -2998,10 +3737,26 @@ function Sessoes({ sessions, refresh }: { sessions: Session[]; refresh: () => vo
   );
 }
 
+const STORE_INTEGRATIONS: { key: keyof LibraryIntegrationsConfig; label: string; matchers: string[] }[] = [
+  { key: "steam", label: "Steam", matchers: ["steam"] },
+  { key: "epic", label: "Epic Games", matchers: ["epic games"] },
+  { key: "gog", label: "GOG", matchers: ["gog"] },
+  { key: "ea", label: "EA app", matchers: ["ea app"] },
+  { key: "ubisoft", label: "Ubisoft Connect", matchers: ["ubisoft connect"] },
+  { key: "xbox", label: "Xbox / MS Store", matchers: ["xbox"] },
+  { key: "battlenet", label: "Battle.net", matchers: ["battle.net"] },
+  { key: "riot", label: "Riot Games", matchers: ["riot games"] },
+  { key: "amazon", label: "Amazon Games", matchers: ["amazon games"] },
+  { key: "itch", label: "itch.io", matchers: ["itch.io"] },
+  { key: "rockstar", label: "Rockstar", matchers: ["rockstar"] },
+  { key: "minecraft", label: "Minecraft", matchers: ["sklauncher", "prism launcher", "modrinth", "tlauncher", "minecraft"] },
+];
+
 function Ajustes({
   cfg,
   setCfg,
   save,
+  games,
   setGames,
   notify,
   upd,
@@ -3011,6 +3766,7 @@ function Ajustes({
   cfg: Config;
   setCfg: (c: Config) => void;
   save: (c: Config) => Promise<void>;
+  games: Game[];
   setGames: (g: Game[]) => void;
   notify: (m: string, e?: boolean) => void;
   upd: UpdateStatus | null;
@@ -3021,8 +3777,52 @@ function Ajustes({
   const [autoBusy, setAutoBusy] = useState(false);
   const [showSupport, setShowSupport] = useState(false);
   const [metaBusy, setMetaBusy] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [autoSteamId, setAutoSteamId] = useState<string | null>(null);
   const ov: OverlayConfig = { ...DEFAULT_OVERLAY, ...cfg.overlay };
   const metaSrc: MetadataSourcesConfig = { ...DEFAULT_METADATA_SOURCES, ...cfg.metadata_sources };
+  const libInt: LibraryIntegrationsConfig = { ...DEFAULT_LIBRARY_INTEGRATIONS, ...cfg.library_integrations };
+
+  useEffect(() => {
+    api.detectSteamAccount().then(setAutoSteamId).catch(() => {});
+  }, []);
+
+  const storeStats = useMemo(() => {
+    const map: Record<string, { inst: number; uninst: number }> = {};
+    for (const s of STORE_INTEGRATIONS) map[s.key] = { inst: 0, uninst: 0 };
+    for (const g of games) {
+      const low = g.launcher.toLowerCase();
+      const found = STORE_INTEGRATIONS.find((s) => s.matchers.includes(low));
+      if (!found) continue;
+      if (isGameInstalled(g)) map[found.key].inst++;
+      else map[found.key].uninst++;
+    }
+    return map;
+  }, [games]);
+
+  const runLibrarySync = async (nextCfg?: Config) => {
+    setSyncBusy(true);
+    try {
+      if (nextCfg) await save(nextCfg);
+      const updated = await api.syncLibraries();
+      setGames(updated);
+      const inst = updated.filter((g) => isGameInstalled(g)).length;
+      notify(`Bibliotecas sincronizadas · ${inst} instalados · ${updated.length - inst} na conta`);
+    } catch (e) {
+      notify(String(e), true);
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const updateLibInt = (patch: Partial<LibraryIntegrationsConfig>, resync = true) => {
+    const next: Config = { ...cfg, library_integrations: { ...libInt, ...patch } };
+    if (resync) {
+      runLibrarySync(next);
+    } else {
+      setCfg(next);
+    }
+  };
 
   const updateMetaSources = (patch: Partial<MetadataSourcesConfig>, persist = true) => {
     const next: Config = { ...cfg, metadata_sources: { ...metaSrc, ...patch } };
@@ -3072,87 +3872,147 @@ function Ajustes({
       setAutoBusy(false);
     }
   };
-  const curTheme: ThemeId = normalizeTheme(cfg.theme);
-  const activeThemeMeta = THEME_META[curTheme];
-  const [showThemeGallery, setShowThemeGallery] = useState(false);
-
-  const selectTheme = (nextTheme: ThemeId) => {
-    if (nextTheme === curTheme) return;
-    save({ ...cfg, theme: nextTheme });
-  };
-
-  useEffect(() => {
-    if (!showThemeGallery) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        setShowThemeGallery(false);
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [showThemeGallery]);
-
   return (
     <>
       <div className="page-head">
         <div>
           <div className="kicker">Ajustes</div>
           <h1>Preferências</h1>
-          <p className="page-sub">Tema visual, overlay em jogo, metadados e comportamento em segundo plano</p>
+          <p className="page-sub">Integrações de bibliotecas, overlay em jogo, metadados e comportamento em segundo plano</p>
         </div>
       </div>
 
-      <div className="card form theme-settings stagger" style={stagger(0)}>
+      <div className="card form ov-settings stagger" style={stagger(0)}>
         <div className="row between" style={{ gap: 12 }}>
           <div>
-            <div className="kicker" style={{ marginBottom: 4 }}>Aparência</div>
-            <h2 className="ov-sec-title">Tema do aplicativo</h2>
+            <div className="kicker" style={{ marginBottom: 4 }}>Bibliotecas</div>
+            <h2 className="ov-sec-title">Integrações de jogos</h2>
           </div>
           <button
             type="button"
-            className="btn ghost sm"
-            onClick={() => setShowThemeGallery(true)}
+            className="btn primary sm"
+            disabled={syncBusy}
+            onClick={() => runLibrarySync()}
+            title="Sincroniza jogos instalados e não instalados de todas as lojas ativas"
           >
-            Galeria ({ALL_THEMES.length})
+            <span className={syncBusy ? "spin" : ""} style={{ display: "inline-flex" }}>{Ui.refresh}</span>
+            {syncBusy ? "Sincronizando…" : "Sincronizar"}
           </button>
         </div>
 
-        <div className="theme-compact-bar">
-          <div className="theme-active-info">
-            <MonolithMark size={36} mode="static" withBadge theme={curTheme} />
-            <div className="theme-active-text">
-              <div className="row" style={{ gap: 8 }}>
-                <b>{activeThemeMeta.name}</b>
-                <span className={`theme-badge ${activeThemeMeta.official ? "official" : ""}`}>{activeThemeMeta.badge}</span>
-              </div>
-              <small title={activeThemeMeta.desc}>{activeThemeMeta.desc}</small>
-            </div>
+        <label className="switch-row">
+          <div>
+            <b>Importar jogos não instalados</b>
+            <small>Lê os catálogos locais das lojas (Steam, Epic, GOG, EA, Ubisoft, Xbox, Battle.net, Amazon e itch.io) sem exigir login</small>
           </div>
+          <input
+            className="switch"
+            type="checkbox"
+            checked={libInt.import_uninstalled}
+            disabled={syncBusy}
+            onChange={(e) => updateLibInt({ import_uninstalled: e.target.checked })}
+          />
+        </label>
 
-          <div className="theme-quick-strip" role="radiogroup" aria-label="Troca rápida de tema">
-            {ALL_THEMES.map((t) => {
-              const active = curTheme === t.id;
+        {libInt.import_uninstalled && (
+          <>
+            <label className="switch-row">
+              <div>
+                <b>Sincronizar catálogo do GOG Galaxy</b>
+                <small>Importa jogos PC da GOG e de outras lojas já conectadas no GOG Galaxy instalado neste PC</small>
+              </div>
+              <input
+                className="switch"
+                type="checkbox"
+                checked={libInt.sync_gog_galaxy}
+                disabled={syncBusy}
+                onChange={(e) => updateLibInt({ sync_gog_galaxy: e.target.checked })}
+              />
+            </label>
+
+            <label className="switch-row">
+              <div>
+                <b>Sincronizar biblioteca local do Playnite</b>
+                <small>Importa jogos PC, gêneros e tempo jogado já catalogados no Playnite deste PC</small>
+              </div>
+              <input
+                className="switch"
+                type="checkbox"
+                checked={libInt.sync_playnite}
+                disabled={syncBusy}
+                onChange={(e) => updateLibInt({ sync_playnite: e.target.checked })}
+              />
+            </label>
+          </>
+        )}
+
+        <div className="field">
+          <label>Lojas e launchers ativos</label>
+          <div className="lib-int-grid">
+            {STORE_INTEGRATIONS.map((s) => {
+              const on = Boolean(libInt[s.key]);
+              const st = storeStats[s.key] || { inst: 0, uninst: 0 };
+              const sub =
+                st.inst > 0 && st.uninst > 0
+                  ? `${st.inst} inst. · ${st.uninst} conta`
+                  : st.inst > 0
+                    ? `${st.inst} ${st.inst === 1 ? "instalado" : "instalados"}`
+                    : st.uninst > 0
+                      ? `${st.uninst} na conta`
+                      : "Sem jogos";
               return (
                 <button
-                  key={t.id}
+                  key={s.key}
                   type="button"
-                  role="radio"
-                  aria-checked={active}
-                  aria-label={t.name}
-                  title={`${t.name} (${t.badge})`}
-                  className={`theme-orb ${active ? "on" : ""}`}
-                  onClick={() => selectTheme(t.id)}
+                  disabled={syncBusy}
+                  className={`lib-int-card ${on ? "on" : ""}`}
+                  onClick={() => updateLibInt({ [s.key]: !on })}
                 >
-                  <i style={{ background: `linear-gradient(135deg, ${t.pri} 50%, ${t.sec} 50%)` }} />
+                  <div className="lib-int-info">
+                    <b>{s.label}</b>
+                    <small>{sub}</small>
+                  </div>
+                  <span className="lib-int-dot" />
                 </button>
               );
             })}
           </div>
         </div>
+
+        <div className="sep" />
+
+        <div className="grid g2">
+          <div className="field">
+            <label htmlFor="steam-id">SteamID64 (opcional)</label>
+            <input
+              id="steam-id"
+              placeholder={autoSteamId ? `Detectado: ${autoSteamId}` : "7656119..."}
+              value={libInt.steam_id}
+              onChange={(e) => updateLibInt({ steam_id: e.target.value }, false)}
+              onBlur={() => save({ ...cfg, library_integrations: libInt })}
+            />
+            <small className="mut">
+              {autoSteamId
+                ? `Conta local detectada automaticamente (${autoSteamId})`
+                : "Usado na sincronização da conta Steam quando o perfil é público ou com chave API"}
+            </small>
+          </div>
+
+          <div className="field">
+            <label htmlFor="steam-key">Chave Steam Web API (opcional)</label>
+            <input
+              id="steam-key"
+              type="password"
+              value={libInt.steam_api_key}
+              onChange={(e) => updateLibInt({ steam_api_key: e.target.value }, false)}
+              onBlur={() => save({ ...cfg, library_integrations: libInt })}
+            />
+            <small className="mut">Sincroniza 100% da biblioteca Steam mesmo se seus detalhes de jogos forem privados</small>
+          </div>
+        </div>
       </div>
 
-      <div className="card form ov-settings stagger" style={stagger(1)}>
+      <div className="card form ov-settings stagger" style={{ ...stagger(1), marginTop: 16 }}>
         <div className="row between">
           <div>
             <div className="kicker" style={{ marginBottom: 4 }}>Overlay em jogo</div>
@@ -3535,95 +4395,6 @@ function Ajustes({
           </div>
         )}
       </div>
-
-      {showThemeGallery &&
-        createPortal(
-          <div
-            className="modal-bg"
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget) setShowThemeGallery(false);
-            }}
-          >
-            <div className="card modal theme-modal">
-              <div className="row between" style={{ gap: 12 }}>
-                <div>
-                  <div className="kicker" style={{ marginBottom: 4 }}>Aparência · {ALL_THEMES.length} temas</div>
-                  <h2 style={{ fontSize: 20, margin: 0 }}>Galeria de temas</h2>
-                </div>
-                <div className="row" style={{ gap: 8 }}>
-                  <kbd>ESC</kbd>
-                  <button type="button" className="btn ghost icon-btn" aria-label="Fechar" title="Fechar (Esc)" onClick={() => setShowThemeGallery(false)}>
-                    {Ui.close}
-                  </button>
-                </div>
-              </div>
-
-              <div className="theme-modal-preview">
-                <div className="row" style={{ gap: 12, minWidth: 0 }}>
-                  <MonolithMark size={40} mode="static" withBadge theme={curTheme} />
-                  <div style={{ minWidth: 0 }}>
-                    <div className="row" style={{ gap: 8 }}>
-                      <b style={{ fontSize: 15, fontWeight: 600 }}>{activeThemeMeta.name}</b>
-                      <span className={`theme-badge ${activeThemeMeta.official ? "official" : ""}`}>{activeThemeMeta.badge}</span>
-                    </div>
-                    <div className="mut sm" style={{ fontSize: 12, marginTop: 2 }}>{activeThemeMeta.desc}</div>
-                  </div>
-                </div>
-                <div className="theme-modal-mini-hud" aria-hidden="true">
-                  <strong>198</strong>
-                  <em>FPS</em>
-                  <span>GPU 64°C</span>
-                  <em>172W</em>
-                </div>
-              </div>
-
-              <div className="theme-gallery-grid" role="radiogroup" aria-label="Galeria de temas do aplicativo">
-                {ALL_THEMES.map((t) => {
-                  const active = curTheme === t.id;
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      className={`theme-gcard ${active ? "on" : ""}`}
-                      onClick={() => selectTheme(t.id)}
-                    >
-                      <div className="theme-gcard-head">
-                        <MonolithMark size={36} mode="static" withBadge theme={t.id} />
-                        <div style={{ minWidth: 0 }}>
-                          <b>{t.name}</b>
-                          <span className={`theme-badge ${t.official ? "official" : ""}`} style={{ marginTop: 4, display: "inline-block" }}>
-                            {t.badge}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="theme-gcard-desc">{t.desc}</div>
-                      <div className="theme-gcard-foot">
-                        <span className="theme-swatches" aria-hidden="true">
-                          <i className="theme-swatch" style={{ background: "#141415" }} />
-                          <i className="theme-swatch" style={{ background: t.pri }} />
-                          <i className="theme-swatch" style={{ background: t.sec }} />
-                        </span>
-                        <span className="theme-state">
-                          {active ? (
-                            <>
-                              {Ui.checkXs}
-                              Em uso
-                            </>
-                          ) : (
-                            "Aplicar"
-                          )}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>,
-          document.querySelector(".window") ?? document.body,
-        )}
     </>
   );
 }

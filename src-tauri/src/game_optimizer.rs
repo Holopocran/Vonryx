@@ -3187,6 +3187,7 @@ mod tests {
             name: "Jogo Desconhecido 3000".into(),
             launcher: "Manual".into(),
             install_dir: String::new(),
+            installed: true,
             cover_url: None,
             hero_url: None,
             exe_path: None,
@@ -3194,6 +3195,7 @@ mod tests {
             genres: Vec::new(),
             developer: None,
             release_year: None,
+            playtime_mins: 0,
         };
         let plan = get_plan(&unknown, "fps", &[]);
         assert!(plan.supported && plan.config_found);
@@ -3218,6 +3220,7 @@ mod tests {
             name: "The Witcher 3: Wild Hunt".into(),
             launcher: "Steam".into(),
             install_dir: String::new(),
+            installed: true,
             cover_url: None,
             hero_url: None,
             exe_path: None,
@@ -3225,6 +3228,7 @@ mod tests {
             genres: Vec::new(),
             developer: None,
             release_year: None,
+            playtime_mins: 0,
         };
         let spec = build_spec(&w3, Preset::Recommended, &igpu).unwrap();
         let val = |k: &str| {
@@ -3287,6 +3291,7 @@ mod tests {
             name: "Delta Force".into(),
             launcher: "Steam".into(),
             install_dir: tmp.to_string_lossy().to_string(),
+            installed: true,
             cover_url: None,
             hero_url: None,
             exe_path: None,
@@ -3294,6 +3299,7 @@ mod tests {
             genres: Vec::new(),
             developer: None,
             release_year: None,
+            playtime_mins: 0,
         };
 
         let spec = build_spec(&df, Preset::Recommended, &hw).unwrap();
@@ -3340,6 +3346,7 @@ mod tests {
             name: name.into(),
             launcher: "Steam".into(),
             install_dir: String::new(),
+            installed: true,
             cover_url: None,
             hero_url: None,
             exe_path: None,
@@ -3347,6 +3354,7 @@ mod tests {
             genres: genres.iter().map(|s| (*s).into()).collect(),
             developer: None,
             release_year: None,
+            playtime_mins: 0,
         };
         let high_gpu = HwProfile {
             vendor: "AMD".into(),
