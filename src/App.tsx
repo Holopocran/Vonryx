@@ -5,6 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, fmt, formatUpdateLabel, formatVersionBuild, CaptureStatus, Check, Config, Diagnosis, Game, GameMetadataInput, GameOptimizationPlan, LibraryIntegrationsConfig, MetadataCandidate, MetadataSourcesConfig, Metrics, normalizeTheme, OptimizedGameProfile, OverlayConfig, OverlayPosition, OverlayStyle, Session, StoreConnectorEvent, StoreConnectorStatus, ThemeId, TweakBackup, UpdateStatus } from "./api";
 import { MonolithLoader, MonolithMark, SplashScreen, ThemeContext } from "./MonolithMark";
 import { exportFpsShareCard } from "./shareCard";
+import { CardRenderHelpers, CardSize, VirtualGameFeed } from "./VirtualGameFeed";
 import "./App.css";
 
 type Page = "painel" | "diagnostico" | "jogos" | "sessoes" | "config";
@@ -164,7 +165,6 @@ const NAV: { id: Page; label: string }[] = [
 const scoreColor = (s: number) => (s >= 85 ? "var(--grn)" : s >= 65 ? "var(--yel)" : "var(--red)");
 const scoreTag = (s: number) => (s >= 85 ? "Otimizado" : s >= 65 ? "Pode melhorar" : "Atenção");
 const stagger = (i: number): CSSProperties => ({ "--i": Math.min(i, 10) } as CSSProperties);
-const vtId = (id: string) => `vgame_${id.replace(/[^a-zA-Z0-9]/g, "_")}`;
 const isGpuOnly = (m: Metrics) => m.avg_fps <= 0 && m.gpu_busy_pct != null;
 
 type GameplayStats = {
@@ -970,6 +970,7 @@ export default function App() {
             )}
             {page === "jogos" && !selectedGameId && (
               <Jogos
+                scrollRef={mainRef}
                 games={games}
                 setGames={setGames}
                 sessions={sessions}
@@ -1616,7 +1617,6 @@ function gameMetaLine(g: Game): string {
 type LibStatusTab = "installed" | "all" | "uninstalled" | "optimized" | "favorites";
 type LibSort = "name_asc" | "name_desc" | "last_session" | "fps_desc" | "playtime_desc" | "year_desc" | "year_asc" | "launcher";
 type LibGroup = "none" | "launcher" | "install" | "genre" | "letter" | "optimized";
-type CardSize = "sm" | "md" | "lg";
 
 type FilterPreset = {
   id: string;
@@ -1657,14 +1657,8 @@ function fmtPlaytime(mins?: number): string | null {
   return h >= 10 ? `${Math.round(h)} h` : `${h.toFixed(1).replace(".", ",")} h`;
 }
 
-function buildPageTokens(cur: number, total: number): (number | "dots")[] {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-  if (cur <= 4) return [1, 2, 3, 4, 5, "dots", total];
-  if (cur >= total - 3) return [1, "dots", total - 4, total - 3, total - 2, total - 1, total];
-  return [1, "dots", cur - 1, cur, cur + 1, "dots", total];
-}
-
-function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedGames, favIds, hiddenIds, onToggleFav, cap, animations, notify, onStop, onOpen }: {
+function Jogos({ scrollRef, games, setGames, sessions, optimizedProfiles, refreshOptimizedGames, favIds, hiddenIds, onToggleFav, cap, animations, notify, onStop, onOpen }: {
+  scrollRef: RefObject<HTMLElement | null>;
   games: Game[]; setGames: (g: Game[]) => void; sessions: Session[]; optimizedProfiles: Record<string, OptimizedGameProfile>;
   refreshOptimizedGames: () => void; favIds: Set<string>; hiddenIds: Set<string>; onToggleFav: (id: string) => void;
   cap: CaptureStatus | null; animations: boolean; notify: (m: string, e?: boolean) => void; onStop: () => void; onOpen: (id: string) => void;
@@ -1690,18 +1684,11 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
   const [showHidden, setShowHidden] = useState(false);
   const [presets, setPresets] = useState<FilterPreset[]>(() => loadFilterPresets());
   const [presetDraft, setPresetDraft] = useState("");
-  const [page, setPage] = useState<number>(() => {
-    const saved = Number(sessionStorage.getItem("vonryx-lib-page") || "1");
-    return Number.isFinite(saved) && saved >= 1 ? Math.floor(saved) : 1;
-  });
-  const [pageDir, setPageDir] = useState<"next" | "prev">("next");
-  const [pageAnimKey, setPageAnimKey] = useState(0);
   const [view, setView] = useState<"grid" | "list">(() => (localStorage.getItem("vonryx-games-view") === "list" ? "list" : "grid"));
   const [cardSize, setCardSize] = useState<CardSize>(() => {
     const saved = localStorage.getItem("vonryx-card-size");
     return saved === "sm" || saved === "lg" ? saved : "md";
   });
-  const [morphed, setMorphed] = useState(false);
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
   const [newPath, setNewPath] = useState("");
@@ -1713,7 +1700,6 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
   useEffect(() => { sessionStorage.setItem("vonryx-lib-tab", tab); }, [tab]);
   useEffect(() => { sessionStorage.setItem("vonryx-lib-launchers", JSON.stringify(selLaunchers)); }, [selLaunchers]);
   useEffect(() => { sessionStorage.setItem("vonryx-lib-genres", JSON.stringify(selGenres)); }, [selGenres]);
-  useEffect(() => { sessionStorage.setItem("vonryx-lib-page", String(page)); }, [page]);
   useEffect(() => { localStorage.setItem("vonryx-lib-sort", sort); }, [sort]);
   useEffect(() => { localStorage.setItem("vonryx-lib-group", group); }, [group]);
   useEffect(() => { localStorage.setItem("vonryx-card-size", cardSize); }, [cardSize]);
@@ -1838,73 +1824,19 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
     return sorted;
   }, [q, games, list, sortGames]);
 
-  // Paginação fixa adaptada à densidade (mantém a tela enxuta sem rolagem infinita)
-  const pageSize = view === "list" ? 24 : cardSize === "sm" ? 40 : cardSize === "lg" ? 18 : 28;
-  const activePool = list.length > 0 ? list : outsideMatches;
-  const totalPages = Math.max(1, Math.ceil(activePool.length / pageSize));
-  const safePage = Math.min(page, totalPages);
-  const pageStart = (safePage - 1) * pageSize;
-  const pageEnd = Math.min(activePool.length, pageStart + pageSize);
-
-  // Volta para a página 1 apenas quando os filtros mudam de fato (preserva a página ao voltar dos detalhes)
+  // Volta ao topo da rolagem apenas quando filtros/aba/ordenação mudam (preserva posição ao voltar dos detalhes)
   const filterSig = `${tab}|${q}|${selLaunchers.join(",")}|${selGenres.join(",")}|${onlyMeasured}|${onlyOptimized}|${onlyWithCover}|${showHidden}|${sort}|${group}`;
   useEffect(() => {
-    if (filterSigRef.current !== null && filterSigRef.current !== filterSig) {
-      setPage(1);
+    if (filterSigRef.current !== null && filterSigRef.current !== filterSig && scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
     }
     filterSigRef.current = filterSig;
-  }, [filterSig]);
-
-  useEffect(() => {
-    if (page > totalPages) setPage(totalPages);
-  }, [page, totalPages]);
-
-  const goToPage = useCallback(
-    (next: number) => {
-      const clamped = Math.max(1, Math.min(totalPages, next));
-      if (clamped === safePage) return;
-      setPageDir(clamped > safePage ? "next" : "prev");
-      setMorphed(false);
-      setPage(clamped);
-      setPageAnimKey((k) => k + 1);
-    },
-    [safePage, totalPages],
-  );
-
-  // Atalhos PageDown / PageUp para trocar de página rapidamente sem rolar a tela
-  useEffect(() => {
-    if (totalPages <= 1 || adding) return;
-    const onKey = (e: KeyboardEvent) => {
-      const tag = (document.activeElement?.tagName || "").toLowerCase();
-      if (tag === "input" || tag === "textarea" || tag === "select") return;
-      if (e.key === "PageDown") {
-        e.preventDefault();
-        goToPage(safePage + 1);
-      } else if (e.key === "PageUp") {
-        e.preventDefault();
-        goToPage(safePage - 1);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [totalPages, adding, safePage, goToPage]);
-
-  const displayed = useMemo(
-    () => (list.length > 0 ? list.slice(pageStart, pageStart + pageSize) : []),
-    [list, pageStart, pageSize],
-  );
-  const displayedOutside = useMemo(
-    () =>
-      list.length === 0
-        ? outsideMatches.slice(pageStart, pageStart + pageSize)
-        : outsideMatches.slice(0, 28),
-    [list.length, outsideMatches, pageStart, pageSize],
-  );
+  }, [filterSig, scrollRef]);
 
   const groupedSections = useMemo(() => {
     if (group === "none") return null;
     const map = new Map<string, Game[]>();
-    for (const g of displayed) {
+    for (const g of list) {
       let key = "Outros";
       if (group === "launcher") key = g.launcher;
       else if (group === "install") key = isGameInstalled(g) ? "Instalados" : "Não instalados";
@@ -1929,7 +1861,7 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
       entries.sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], "pt-BR"));
     }
     return entries;
-  }, [displayed, group, optimizedProfiles]);
+  }, [list, group, optimizedProfiles]);
 
   const clearAllFilters = () => {
     setSelLaunchers([]);
@@ -1997,15 +1929,11 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
     if (next === view) return;
     localStorage.setItem("vonryx-games-view", next);
     const doc = document as DocWithVT;
-    if (animations && displayed.length <= 48 && typeof doc.startViewTransition === "function") {
+    if (animations && typeof doc.startViewTransition === "function") {
       doc.startViewTransition(() => {
-        flushSync(() => {
-          setMorphed(true);
-          setView(next);
-        });
+        flushSync(() => setView(next));
       });
     } else {
-      setMorphed(false);
       setView(next);
     }
   };
@@ -2014,22 +1942,14 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
     if (next === cardSize) return;
     localStorage.setItem("vonryx-card-size", next);
     const doc = document as DocWithVT;
-    if (animations && view === "grid" && displayed.length <= 48 && typeof doc.startViewTransition === "function") {
+    if (animations && view === "grid" && typeof doc.startViewTransition === "function") {
       doc.startViewTransition(() => {
-        flushSync(() => {
-          setMorphed(true);
-          setCardSize(next);
-        });
+        flushSync(() => setCardSize(next));
       });
     } else {
-      setMorphed(false);
       setCardSize(next);
     }
   };
-
-  useEffect(() => {
-    setMorphed(false);
-  }, [tab, group]);
 
   const rescan = async () => {
     setBusy(true);
@@ -2093,163 +2013,24 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
     }
   };
 
-  const itemStyle = (g: Game, idx: number): CSSProperties => ({
-    ...(!morphed && idx < 48 ? ({ "--i": Math.min(idx, 18) } as CSSProperties) : {}),
-    ...(animations && idx < 24 && displayed.length <= 48 ? ({ viewTransitionName: vtId(g.id) } as CSSProperties) : {}),
-  });
+  const cardHelpers = useMemo<CardRenderHelpers>(
+    () => ({
+      isGameInstalled,
+      gameMetaLine,
+      fmtPlaytime,
+      presetName,
+      isGpuOnly,
+      gameplayStats,
+      icons: {
+        zapXs: Ui.zapXs,
+        starXs: Ui.starXs,
+        starFillXs: Ui.starFillXs,
+      },
+    }),
+    [],
+  );
 
-  const stageSwapClass = !morphed && pageAnimKey > 0 ? `lib-stage-swap dir-${pageDir}` : "";
-
-  const renderItems = (items: Game[], stageKey?: string) =>
-    view === "grid" ? (
-      <div key={stageKey} className={`games size-${cardSize} ${stageSwapClass}`}>
-        {items.map((g, idx) => {
-          const inst = isGameInstalled(g);
-          const live = cap?.active && cap.game_name === g.name;
-          const opt = inst ? optimizedProfiles[g.id] : undefined;
-          const fav = favIds.has(g.id);
-          const meta = gameMetaLine(g);
-          const gSess = byGame[g.id] || [];
-          const pt = fmtPlaytime(g.playtime_mins);
-          return (
-            <div
-              key={g.id}
-              className={`gcard clickable ${!morphed && idx < 48 ? (pageAnimKey > 0 ? "swap-in" : "stagger") : ""} ${live ? "live" : ""} ${opt ? "optimized" : ""} ${!inst ? "uninstalled" : ""}`}
-              style={itemStyle(g, idx)}
-              onClick={() => onOpen(g.id)}
-            >
-              <div className={`cover ${g.cover_url ? "" : "fallback"} ${opt ? "has-opt" : ""}`}>
-                {g.cover_url && <img className="cover-img" src={g.cover_url} alt="" loading="lazy" decoding="async" />}
-                <span className="cover-badge">{g.launcher}</span>
-                {opt ? (
-                  <span className="cover-opt" title={`Otimizado pelo VONRYX · Perfil ${presetName(opt.preset)}`}>
-                    {Ui.zapXs}
-                    {presetName(opt.preset)}
-                  </span>
-                ) : !inst ? (
-                  <span className="cover-uninst">Não instalado</span>
-                ) : null}
-                {g.release_year && <span className="cover-year">{g.release_year}</span>}
-                <button
-                  type="button"
-                  className={`cover-fav ${fav ? "on" : ""}`}
-                  title={fav ? "Remover dos favoritos" : "Favoritar"}
-                  aria-label={fav ? "Remover dos favoritos" : "Favoritar"}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleFav(g.id);
-                  }}
-                >
-                  {fav ? Ui.starFillXs : Ui.starXs}
-                </button>
-                {!g.cover_url && <span className="cover-title">{g.name}</span>}
-              </div>
-              <div className="ginfo">
-                <b title={g.name}>{g.name}</b>
-                <span className="gmeta" title={meta || g.launcher}>
-                  {meta || (g.release_year ? `${g.launcher} · ${g.release_year}` : g.launcher)}
-                </span>
-                <small className={live ? "c-cyan" : undefined}>
-                  {live ? (
-                    <>
-                      <span className="live-dot" />
-                      Gravando agora
-                    </>
-                  ) : gSess.length ? (
-                    `${gSess.length} ${gSess.length === 1 ? "sessão" : "sessões"}`
-                  ) : pt ? (
-                    `${pt} jogados`
-                  ) : inst ? (
-                    "Sem medições"
-                  ) : (
-                    "Disponível na conta"
-                  )}
-                </small>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    ) : (
-      <div key={stageKey} className={`games-list ${stageSwapClass}`}>
-        {items.map((g, idx) => {
-          const inst = isGameInstalled(g);
-          const live = cap?.active && cap.game_name === g.name;
-          const opt = inst ? optimizedProfiles[g.id] : undefined;
-          const fav = favIds.has(g.id);
-          const meta = gameMetaLine(g);
-          const gSess = byGame[g.id] || [];
-          const last = gSess[0]?.metrics;
-          const pt = fmtPlaytime(g.playtime_mins);
-          const mainStat = last
-            ? isGpuOnly(last)
-              ? `${fmt(last.gpu_busy_pct!, 1)}% GPU`
-              : `${fmt(gameplayStats(last).avg, 1)} FPS`
-            : null;
-          return (
-            <div
-              key={g.id}
-              className={`card grow-row clickable ${!morphed && idx < 48 ? (pageAnimKey > 0 ? "swap-in" : "stagger") : ""} ${live ? "live" : ""} ${opt ? "optimized" : ""} ${!inst ? "uninstalled" : ""}`}
-              style={itemStyle(g, idx)}
-              onClick={() => onOpen(g.id)}
-            >
-              <div className={`thumb ${g.cover_url ? "" : "fallback"}`}>
-                {g.cover_url ? (
-                  <img className="thumb-img" src={g.cover_url} alt="" loading="lazy" decoding="async" />
-                ) : (
-                  <span>{g.name.slice(0, 2).toUpperCase()}</span>
-                )}
-              </div>
-              <div className="grow">
-                <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-                  <b className="grow-name">{g.name}</b>
-                  <span className="tag">{g.launcher}</span>
-                  {!inst && <span className="tag">Não instalado</span>}
-                  {opt && <span className="tag applied">{Ui.zapXs} {presetName(opt.preset)}</span>}
-                  {g.release_year && <span className="tag year">{g.release_year}</span>}
-                </div>
-                <div className="mut sm grow-path" title={g.exe_path || g.install_dir}>
-                  {meta || g.exe_path || g.install_dir || (inst ? g.launcher : `Na sua conta ${g.launcher}`)}
-                </div>
-              </div>
-              <div className="grow-metric">
-                {mainStat ? (
-                  <>
-                    <b className="c-cyan">{mainStat}</b>
-                    <small>{gSess.length} {gSess.length === 1 ? "sessão" : "sessões"}</small>
-                  </>
-                ) : pt ? (
-                  <span className="grow-sess">{pt}</span>
-                ) : (
-                  <span className="grow-sess">{inst ? "Sem medições" : "Na conta"}</span>
-                )}
-              </div>
-              <button
-                type="button"
-                className="btn ghost icon-btn"
-                title={fav ? "Remover dos favoritos" : "Favoritar"}
-                aria-label={fav ? "Remover dos favoritos" : "Favoritar"}
-                style={fav ? { color: "var(--yel)", borderColor: "rgba(250, 204, 21, 0.36)" } : undefined}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleFav(g.id);
-                }}
-              >
-                {fav ? Ui.starFillXs : Ui.starXs}
-              </button>
-              {live && (
-                <div className="row">
-                  <span className="tag auto">
-                    <span className="live-dot" />
-                    Gravando
-                  </span>
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    );
+  const liveGameName = cap?.active ? cap.game_name : null;
 
   return (
     <>
@@ -2413,36 +2194,6 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
                 </svg>
               </button>
             </div>
-
-            {totalPages > 1 && (
-              <div className="mini-pager" role="navigation" aria-label="Paginação rápida">
-                <button
-                  type="button"
-                  disabled={safePage <= 1}
-                  title="Página anterior (PageUp)"
-                  aria-label="Página anterior"
-                  onClick={() => goToPage(safePage - 1)}
-                >
-                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M9.75 3.75L5.5 8l4.25 4.25" />
-                  </svg>
-                </button>
-                <span className="mini-pager-pos" title={`Exibindo ${pageStart + 1}–${pageEnd} de ${activePool.length}`}>
-                  <b>{safePage}</b>/{totalPages}
-                </span>
-                <button
-                  type="button"
-                  disabled={safePage >= totalPages}
-                  title="Próxima página (PageDown)"
-                  aria-label="Próxima página"
-                  onClick={() => goToPage(safePage + 1)}
-                >
-                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M6.25 3.75L10.5 8l-4.25 4.25" />
-                  </svg>
-                </button>
-              </div>
-            )}
           </div>
         </div>
 
@@ -2581,22 +2332,22 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
         </div>
       ) : (
         <>
-          {list.length > 0 &&
-            (groupedSections ? (
-              <div key={`grp-${safePage}-${pageAnimKey}`} className={`lib-groups ${stageSwapClass}`}>
-                {groupedSections.map(([heading, items]) => (
-                  <section key={heading}>
-                    <div className="lib-group-head">
-                      <b>{heading}</b>
-                      <span>{items.length}</span>
-                    </div>
-                    {renderItems(items)}
-                  </section>
-                ))}
-              </div>
-            ) : (
-              renderItems(displayed, `pg-${safePage}-${pageAnimKey}`)
-            ))}
+          {list.length > 0 && (
+            <VirtualGameFeed
+              items={list}
+              groups={groupedSections}
+              view={view}
+              cardSize={cardSize}
+              scrollRef={scrollRef}
+              byGame={byGame}
+              optimizedProfiles={optimizedProfiles}
+              favIds={favIds}
+              liveGameName={liveGameName}
+              onOpen={onOpen}
+              onToggleFav={onToggleFav}
+              helpers={cardHelpers}
+            />
+          )}
 
           {outsideMatches.length > 0 && (
             <div className="global-search-sec">
@@ -2628,62 +2379,24 @@ function Jogos({ games, setGames, sessions, optimizedProfiles, refreshOptimizedG
                   Ver todos os jogos
                 </button>
               </div>
-              {renderItems(displayedOutside, list.length === 0 ? `out-${safePage}-${pageAnimKey}` : undefined)}
+              <VirtualGameFeed
+                items={outsideMatches}
+                groups={null}
+                view={view}
+                cardSize={cardSize}
+                scrollRef={scrollRef}
+                byGame={byGame}
+                optimizedProfiles={optimizedProfiles}
+                favIds={favIds}
+                liveGameName={liveGameName}
+                onOpen={onOpen}
+                onToggleFav={onToggleFav}
+                helpers={cardHelpers}
+                showBackToTop={list.length === 0}
+              />
             </div>
           )}
         </>
-      )}
-
-      {totalPages > 1 && (
-        <nav className="lib-pager" aria-label="Navegação por páginas da biblioteca">
-          <div className="lib-pager-info">
-            Mostrando <b>{fmt(pageStart + 1)}–{fmt(pageEnd)}</b> de <b>{fmt(activePool.length)}</b> jogos
-          </div>
-
-          <div className="lib-pager-controls">
-            <button
-              type="button"
-              className="btn ghost sm"
-              disabled={safePage <= 1}
-              onClick={() => goToPage(safePage - 1)}
-            >
-              <svg className="ui-ic sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M9.75 3.75L5.5 8l4.25 4.25" />
-              </svg>
-              Anterior
-            </button>
-
-            <div className="lib-pager-nums">
-              {buildPageTokens(safePage, totalPages).map((tok, i) =>
-                tok === "dots" ? (
-                  <span key={`d-${i}`} className="lib-pager-dots">…</span>
-                ) : (
-                  <button
-                    key={tok}
-                    type="button"
-                    className={`lib-pager-num ${tok === safePage ? "on" : ""}`}
-                    aria-current={tok === safePage ? "page" : undefined}
-                    onClick={() => goToPage(tok)}
-                  >
-                    {tok}
-                  </button>
-                ),
-              )}
-            </div>
-
-            <button
-              type="button"
-              className="btn primary sm"
-              disabled={safePage >= totalPages}
-              onClick={() => goToPage(safePage + 1)}
-            >
-              Próxima
-              <svg className="ui-ic sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M6.25 3.75L10.5 8l-4.25 4.25" />
-              </svg>
-            </button>
-          </div>
-        </nav>
       )}
 
       {adding &&
