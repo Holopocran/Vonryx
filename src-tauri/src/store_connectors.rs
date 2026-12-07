@@ -34,9 +34,9 @@ const EPIC_CLIENT_ID: &str = "34a02cf8f4414e29b15921876da36f9a";
 const EPIC_AUTH_BASIC: &str =
     "MzRhMDJjZjhmNDQxNGUyOWIxNTkyMTg3NmRhMzZmOWE6ZGFhZmJjY2M3Mzc3NDUwMzlkZmZlNTNkOTRmYzc2Y2Y=";
 
-const UBISOFT_APP_ID: &str = "b8fde481-327d-4031-85ce-7c10a202a700";
+const UBISOFT_APP_ID: &str = "f35adcb5-1911-440c-b1c9-48fdc1701c68";
 const UBISOFT_WEB_APP_ID: &str = "314d4fef-e568-454a-ae06-43e3bece12a6";
-const UBISOFT_GENOME_ID: &str = "fbd6791c-a6c6-4206-a75e-77234080b87b";
+const UBISOFT_GENOME_ID: &str = "5b36b900-65d8-47f3-93c8-86bdaa48ab50";
 
 const EA_OWNED_GAMES_HASH: &str =
     "779f1cd1355699752e20c0b3877847f4e3010ef5de131c248e98f8eff84f0718";
@@ -844,6 +844,15 @@ const UBISOFT_INIT_OBSERVER_JS: &str = r#"
 (function() {
   if (window.__vonryxUbiHooked) return;
   window.__vonryxUbiHooked = true;
+  // Limpa sessão antiga em cache se veio de um AppId descontinuado (evita ticket 403/401 antigo)
+  try {
+    const TARGET_APP = 'f35adcb5-1911-440c-b1c9-48fdc1701c68';
+    if (location.hostname === 'connect.ubisoft.com' && localStorage.getItem('__vonryxUbiAppId') !== TARGET_APP) {
+      localStorage.removeItem('PRODloginData');
+      localStorage.removeItem('PRODrememberMe');
+      localStorage.setItem('__vonryxUbiAppId', TARGET_APP);
+    }
+  } catch (_) {}
   const absorb = (j) => {
     if (!j || typeof j !== 'object') return;
     const prev = window.__vonryxUbiSession || {};
@@ -2013,52 +2022,67 @@ fn parse_ea_owned_games_json(raw: &str) -> (Vec<Game>, Option<String>, Vec<Strin
 // CONECTOR 7: UBISOFT CONNECT (login oficial connect.ubisoft.com → GraphQL AllGames)
 // =========================================================================
 
-fn ubisoft_exchange_remember_me(
+fn ubisoft_exchange_remember_me_for_app(
     remember_me: &str,
+    app_id: &str,
 ) -> Result<(String, String, Option<String>, Option<String>), String> {
     let body_bytes = br#"{"rememberMe":true}"#;
-    let mut last_st = 0u32;
-    for app_id in [UBISOFT_APP_ID, UBISOFT_WEB_APP_ID] {
-        let hdr = format!(
-            "Authorization: rm_v1 t={remember_me}\r\nUbi-AppId: {app_id}\r\nContent-Type: application/json\r\nAccept: application/json\r\nOrigin: https://connect.ubisoft.com\r\nReferer: https://connect.ubisoft.com/\r\n"
-        );
-        let (st, resp) = https_request(
-            "POST",
-            "public-ubiservices.ubi.com",
-            "/v3/profiles/sessions",
-            Some(&hdr),
-            Some(body_bytes),
-        )?;
-        last_st = st;
-        if st == 200 {
-            let v: Value = serde_json::from_str(&resp).map_err(|e| format!("JSON sessão Ubisoft inválido: {e}"))?;
-            let ticket = v.get("ticket").and_then(|x| x.as_str()).unwrap_or("").to_string();
-            let sid = v.get("sessionId").and_then(|x| x.as_str()).unwrap_or("").to_string();
-            let next_rm = v
-                .get("rememberMeTicket")
-                .and_then(|x| x.as_str())
-                .filter(|s| !s.is_empty())
-                .map(String::from);
-            let name = v
-                .get("nameOnPlatform")
-                .and_then(|x| x.as_str())
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(String::from);
-            if !ticket.is_empty() && !sid.is_empty() {
-                return Ok((ticket, sid, next_rm, name));
-            }
+    let hdr = format!(
+        "Authorization: rm_v1 t={remember_me}\r\nUbi-AppId: {app_id}\r\nContent-Type: application/json\r\nAccept: application/json\r\nOrigin: https://connect.ubisoft.com\r\nReferer: https://connect.ubisoft.com/\r\n"
+    );
+    let (st, resp) = https_request(
+        "POST",
+        "public-ubiservices.ubi.com",
+        "/v3/profiles/sessions",
+        Some(&hdr),
+        Some(body_bytes),
+    )?;
+    if st == 200 {
+        let v: Value = serde_json::from_str(&resp).map_err(|e| format!("JSON sessão Ubisoft inválido: {e}"))?;
+        let ticket = v.get("ticket").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        let sid = v.get("sessionId").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        let next_rm = v
+            .get("rememberMeTicket")
+            .and_then(|x| x.as_str())
+            .filter(|s| !s.is_empty())
+            .map(String::from);
+        let name = v
+            .get("nameOnPlatform")
+            .and_then(|x| x.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from);
+        if !ticket.is_empty() && !sid.is_empty() {
+            return Ok((ticket, sid, next_rm, name));
         }
     }
-    Err(format!("Falha ao renovar sessão Ubisoft (HTTP {last_st})."))
+    let excerpt: String = resp.chars().take(180).collect();
+    logger::warn("CONNECTOR", format!("ubisoft sessions app_id={app_id} HTTP {st}: {excerpt}"));
+    Err(format!("Falha ao renovar sessão Ubisoft (HTTP {st})."))
+}
+
+fn ubisoft_exchange_remember_me(
+    remember_me: &str,
+) -> Result<(String, String, String, Option<String>, Option<String>), String> {
+    let mut last_err = String::new();
+    for app_id in [UBISOFT_APP_ID, UBISOFT_WEB_APP_ID] {
+        match ubisoft_exchange_remember_me_for_app(remember_me, app_id) {
+            Ok((ticket, sid, next_rm, name)) => {
+                return Ok((app_id.to_string(), ticket, sid, next_rm, name));
+            }
+            Err(e) => last_err = e,
+        }
+    }
+    Err(last_err)
 }
 
 fn sync_ubisoft_with_remember_me(
     remember_me: &str,
     fallback_account: Option<String>,
 ) -> Result<StoreConnectorEvent, String> {
-    let (ticket, session_id, next_rm, name) = ubisoft_exchange_remember_me(remember_me)?;
+    let (app_id, ticket, session_id, next_rm, name) = ubisoft_exchange_remember_me(remember_me)?;
     sync_ubisoft_with_session(
+        &app_id,
         &ticket,
         &session_id,
         next_rm.as_deref().or(Some(remember_me)),
@@ -2092,10 +2116,12 @@ fn finish_ubisoft_callback(json_str: &str) -> Result<StoreConnectorEvent, String
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(String::from);
+    let mut active_app_id = UBISOFT_APP_ID.to_string();
 
     if (ticket.is_empty() || session_id.is_empty()) && remember_me.is_some() {
         let rm = remember_me.clone().unwrap();
-        let (t, sid, next_rm, name) = ubisoft_exchange_remember_me(&rm)?;
+        let (aid, t, sid, next_rm, name) = ubisoft_exchange_remember_me(&rm)?;
+        active_app_id = aid;
         ticket = t;
         session_id = sid;
         if next_rm.is_some() {
@@ -2110,21 +2136,45 @@ fn finish_ubisoft_callback(json_str: &str) -> Result<StoreConnectorEvent, String
         return Err("Sessão Ubisoft incompleta (ticket/sessionId ausentes).".into());
     }
 
-    match sync_ubisoft_with_session(&ticket, &session_id, remember_me.as_deref(), account.clone()) {
+    match sync_ubisoft_with_session(&active_app_id, &ticket, &session_id, remember_me.as_deref(), account.clone()) {
         Ok(ev) => Ok(ev),
         Err(first_err) => {
-            // Se o ticket em cache no localStorage já estava expirado, renova via rememberMeTicket
+            // Se o ticket veio expirado ou o AppId primário não tem escopo GraphQL, emite novo ticket casado via rememberMeTicket
             if let Some(rm) = remember_me {
                 logger::info("CONNECTOR", format!("ubisoft renovando ticket via rememberMe ({first_err})"));
-                sync_ubisoft_with_remember_me(&rm, account)
-            } else {
-                Err(first_err)
+                let alt_app = if active_app_id == UBISOFT_APP_ID {
+                    UBISOFT_WEB_APP_ID
+                } else {
+                    UBISOFT_APP_ID
+                };
+                if let Ok((t2, sid2, next_rm, name2)) = ubisoft_exchange_remember_me_for_app(&rm, alt_app) {
+                    if let Ok(ev) = sync_ubisoft_with_session(
+                        alt_app,
+                        &t2,
+                        &sid2,
+                        next_rm.as_deref().or(Some(&rm)),
+                        name2.or_else(|| account.clone()),
+                    ) {
+                        return Ok(ev);
+                    }
+                }
+                if let Ok((t3, sid3, next_rm3, name3)) = ubisoft_exchange_remember_me_for_app(&rm, &active_app_id) {
+                    return sync_ubisoft_with_session(
+                        &active_app_id,
+                        &t3,
+                        &sid3,
+                        next_rm3.as_deref().or(Some(&rm)),
+                        name3.or(account),
+                    );
+                }
             }
+            Err(first_err)
         }
     }
 }
 
 fn sync_ubisoft_with_session(
+    app_id: &str,
     ticket: &str,
     session_id: &str,
     remember_me: Option<&str>,
@@ -2141,51 +2191,55 @@ fn sync_ubisoft_with_session(
     let payload = serde_json::to_vec(&gql).map_err(|e| e.to_string())?;
 
     let mut games = Vec::new();
-    let mut last_st = 0u32;
     let mut succeeded = false;
 
-    for app_id in [UBISOFT_APP_ID, UBISOFT_WEB_APP_ID] {
-        let hdr = format!(
-            "Authorization: Ubi_v1 t={ticket}\r\nUbi-AppId: {app_id}\r\nUbi-SessionId: {session_id}\r\nContent-Type: application/json\r\nAccept: application/json\r\nOrigin: https://connect.ubisoft.com\r\nReferer: https://connect.ubisoft.com/\r\n"
-        );
-        let (st, body) = https_request(
-            "POST",
-            "public-ubiservices.ubi.com",
-            "/v1/profiles/me/uplay/graphql",
-            Some(&hdr),
-            Some(&payload),
-        )?;
-        last_st = st;
-        if st == 200 {
-            games = parse_ubisoft_graphql_json(&body);
-            succeeded = true;
-            break;
-        }
-        logger::warn("CONNECTOR", format!("ubisoft graphql app_id={app_id} HTTP {st}"));
+    let hdr = format!(
+        "Authorization: Ubi_v1 t={ticket}\r\nUbi-AppId: {app_id}\r\nUbi-SessionId: {session_id}\r\nContent-Type: application/json\r\nAccept: application/json\r\nOrigin: https://connect.ubisoft.com\r\nReferer: https://connect.ubisoft.com/\r\n"
+    );
+    let (st, body) = https_request(
+        "POST",
+        "public-ubiservices.ubi.com",
+        "/v1/profiles/me/uplay/graphql",
+        Some(&hdr),
+        Some(&payload),
+    )?;
+    if st == 200 {
+        games = parse_ubisoft_graphql_json(&body);
+        succeeded = true;
+    } else {
+        let excerpt: String = body.chars().take(180).collect();
+        logger::warn("CONNECTOR", format!("ubisoft graphql app_id={app_id} HTTP {st}: {excerpt}"));
     }
 
     // Fallback para endpoint REST de jogos possuídos caso o GraphQL retorne vazio ou erro
     if !succeeded || games.is_empty() {
-        let hdr = format!(
-            "Authorization: Ubi_v1 t={ticket}\r\nUbi-AppId: {UBISOFT_APP_ID}\r\nUbi-SessionId: {session_id}\r\nAccept: application/json\r\nOrigin: https://connect.ubisoft.com\r\nReferer: https://connect.ubisoft.com/\r\n"
+        let rest_hdr = format!(
+            "Authorization: Ubi_v1 t={ticket}\r\nUbi-AppId: {app_id}\r\nUbi-SessionId: {session_id}\r\nAccept: application/json\r\nOrigin: https://connect.ubisoft.com\r\nReferer: https://connect.ubisoft.com/\r\n"
         );
-        if let Ok((200, body)) = https_request(
+        match https_request(
             "GET",
             "public-ubiservices.ubi.com",
             "/v1/profiles/me/club/aggregation/website/games/owned",
-            Some(&hdr),
+            Some(&rest_hdr),
             None,
         ) {
-            let fallback = parse_ubisoft_owned_rest_json(&body);
-            if !fallback.is_empty() {
-                games = fallback;
-                succeeded = true;
+            Ok((200, rbody)) => {
+                let fallback = parse_ubisoft_owned_rest_json(&rbody);
+                if !fallback.is_empty() {
+                    games = fallback;
+                    succeeded = true;
+                }
             }
+            Ok((rst, rbody)) => {
+                let excerpt: String = rbody.chars().take(160).collect();
+                logger::warn("CONNECTOR", format!("ubisoft rest owned app_id={app_id} HTTP {rst}: {excerpt}"));
+            }
+            Err(_) => {}
         }
     }
 
     if !succeeded {
-        return Err(format!("Falha ao consultar biblioteca Ubisoft Connect (HTTP {last_st})."));
+        return Err(format!("Falha ao consultar biblioteca Ubisoft Connect (HTTP {st})."));
     }
 
     if let Some(rm) = remember_me {
