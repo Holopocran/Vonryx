@@ -1,91 +1,66 @@
 # VONRYX
 
-> **Diagnóstico de PC, Telemetria de FPS In-Game, Overlay Anti-Cheat Safe, Otimizador 1-Clique (Windows + Jogos), Auto-Update Assinado e Gerador de Showcase Interativo.**
+> **Biblioteca de jogos unificada, diagnóstico de PC, telemetria real de FPS in-game, overlay anti-cheat safe (6 estilos), otimizador 1-clique (Windows + 100% dos jogos), atualizações automáticas inteligentes e relatório de desempenho em HTML/PDF.**
 
-Versão atual: **`v0.3 · Build 1` (`0.3.1`)** · Plataforma: **Windows 10/11 (x64)** · Stack: **Tauri 2 (Rust 2024) + React 19 + TypeScript + Vite 8 + Intel PresentMon 2.6.0**
+Versão atual: **`v0.3.2` (`0.3.2-20`)** · Plataforma: **Windows 10/11 (x64)** · Stack: **Tauri 2 (Rust 2024) + React 19 + TypeScript + Vite 8 + Intel PresentMon 2.6.0**
 
 <p align="center">
-  <img src="docs/design-lab/icones/04-roxo-laranja/master-1024.png" alt="Ícone Oficial VONRYX — Obsidian Monolith #04 (Roxo & Laranja)" width="180" />
+  <img src="docs/design-lab/icones/04-roxo-laranja/master-1024.png" alt="Ícone Oficial VONRYX — Obsidian Monolith #04 (Roxo & Laranja)" width="160" />
 </p>
 
 ---
 
 ## Principais Funcionalidades
 
-### 1. Biblioteca de Jogos & Metadados Nativos
-- Detecção automática em **8 launchers**: **Steam**, **Epic Games**, **Ubisoft Connect**, **GOG Galaxy**, **Rockstar Games Launcher**, **Xbox App**, **EA app** e **Battle.net**, além de **jogos manuais** com seletor nativo de `.exe` do Windows (`GetOpenFileNameW`).
-- Download nativo de **capas verticais, banners widescreen (`hero_url`), gêneros, estúdio e ano** via `winhttp.dll` (Steam `IStoreBrowseService` + `appdetails` + `storesearch` + GOG v2 API), com cache local persistente (`metadata_cache.json`). Funciona nativamente em qualquer PC sem depender de servidor externo.
-- Alternância entre visualização **Cards** e **Lista** com animação suave (View Transitions API), desativável em **Ajustes**, além de navegação pelos botões **Voltar/Avançar do mouse** (`XBUTTON1`/`XBUTTON2`) e `Alt + Setas`.
-- **Abrir jogo direto pelo VONRYX:** dentro dos detalhes de cada jogo, dois botões explícitos — **Jogar** (abre normalmente sem medir) e **Jogar e medir** (abre já ativando telemetria e overlay, ou anexa imediatamente se o jogo já estiver rodando).
+### 1. Biblioteca de Jogos estilo Playnite & Integrações de 13 Lojas PC
+- **Detecção automática de jogos instalados e não instalados** via **Ajustes → Integrações de jogos**:
+  - **Steam** (`libraryfolders.vdf`, `appinfo.vdf` v39/v40/v41, `localconfig.vdf`, `librarycache` + SteamID64 / Steam Web API opcional)
+  - **Epic Games** (manifests instalados + `catcache.bin` Base64 JSON com capas e banners nativos)
+  - **GOG Galaxy** (leitura nativa somente leitura de `galaxy-2.0.db` via `winsqlite3.dll`, zero dependências externas)
+  - **Playnite** (leitor próprio em Rust de LiteDB v4 BSON para `games.db`, `genres.db` e `companies.db`)
+  - **EA app**, **Ubisoft Connect**, **Xbox / Microsoft Store**, **Battle.net**, **Riot Games**, **Amazon Games**, **itch.io**, **Rockstar Games Launcher** e **Minecraft Java Edition** (**SKlauncher**, Prism, Modrinth, TLauncher e Oficial), além de **jogos manuais** via seletor nativo `.exe` (`GetOpenFileNameW`).
+- **Filtros, organização e visual adaptável a qualquer monitor:**
+  - Abas rápidas (*Instalados* por padrão, *Todos*, *Não instalados*, *Otimizados* e *Favoritos*), busca por nome/estúdio/gênero, painel expansível multi-seleção por loja/gênero/status, ordenação, agrupamento, favoritos/ocultos e **Presets de filtro salvos**.
+  - Seletor de tamanho dos cards (**`P` / `M` / `G`**), alternância **Grade / Lista** (2 colunas em telas ultrawide), preenchimento fluido para monitores **16:9, 16:10, 21:9 ultrawide e 32:9**, ano de lançamento padronizado na capa e carregamento progressivo (`IntersectionObserver`) para bibliotecas com 1.000+ jogos.
+- **6 fontes de metadados + upload manual:** **Steam Store**, **Xbox / Microsoft Store**, **GOG Catalog**, **LaunchBox GamesDB**, **CheapShark** + chaves opcionais **SteamGridDB** e **RAWG.io**, botão único **Atualizar** (preenche apenas o que falta) e envio manual de capa/banner (`PNG`, `JPG`, `WebP`, `GIF`).
+- **Jogar, Jogar e medir e Instalar em 1 clique:** ao iniciar um jogo pelo app, o VONRYX recolhe para a bandeja do sistema e reabre automaticamente ao encerrar a partida já exibindo a nova sessão; jogos não instalados oferecem botão **Instalar** em 1 clique no launcher correspondente.
 
-### 2. Otimizador por Jogo em 1 Clique (Hardware-Aware + Backup & Reverter)
-- Ao abrir qualquer jogo na aba **Jogos**, o VONRYX lê os arquivos reais de configuração do jogo e calcula 3 perfis adaptados ao hardware do PC (GPU dedicada vs. integrada/iGPU, VRAM, threads de CPU e taxa máxima em Hz do monitor): **Qualidade**, **Recomendado ★** e **Máximo FPS**.
-- **Detecção automática de iGPU / pouca VRAM (`< 5,5 GB`):** desativa recursos incompatíveis (como Frame Generation / Anti-Lag em GPUs Intel UHD), ajusta corretamente enums oficiais de upscaling (FSR 2 / XeSS / DLSS) e sugere escala de resolução (**720p / 900p**) quando o hardware ou a telemetria real (`< 35 FPS`) exigem alívio de carga.
-- **21 perfis dedicados + detector genérico Unreal Engine (`GameUserSettings.ini`)**:
-  - *Counter-Strike 2* (`cs2_video.txt`), *Valorant* (`GameUserSettings.ini`), *Fortnite* (`GameUserSettings.ini`)
-  - *Cyberpunk 2077* (`UserSettings.json`), *Red Dead Redemption 2* (`system.xml`), *Elden Ring* (`GraphicsConfig.xml`)
-  - *Call of Duty / Warzone* (`options.4.cod24.cst` / `cod23` / `cod22`)
-  - *Grand Theft Auto V / Enhanced* (`settings.xml`)
-  - *Battlefield 6* (`PROFSAVE_profile` + `user.cfg` com threads Frostbite) e *Battlefield 4* (`PROFSAVE_profile`)
-  - *Assassin's Creed Origins* (`ACO.ini`), *Mirage* (`ACMirage.ini`) e *Black Flag / Resynced* (`Assassin4.ini`)
-  - *Diablo IV* (`LocalPrefs.txt`), *The Witcher 3: Wild Hunt* (`dx12user.settings` / `user.settings`)
-  - *Ghost Recon Wildlands* (`GRW.ini`) e *Breakpoint* (`GRB.ini`)
-  - *Tom Clancy's The Division* e *The Division 2* (`graphic settings.cfg`)
-  - *Crimson Desert* (`user_engine_option_save.xml`) e *Rise of the Tomb Raider* (`HKCU\Software\Crystal Dynamics\...\Graphics`)
-  - Qualquer jogo Unreal Engine com `GameUserSettings.ini` (ex.: *Minecraft Dungeons*)
-- **Fluxo automático `Antes → Otimizar → Depois`:** ao aplicar um perfil, a última sessão sem rótulo é marcada automaticamente como `Antes` e a próxima sessão medida recebe automaticamente `Depois · <Perfil>`.
-- Exibe o **diff exato (`Valor atual → Novo valor` + motivo)** antes de aplicar, bloqueia se o jogo estiver aberto, cria **backup imutável byte-a-byte** do original e oferece botão **Reverter original**.
-- Para jogos sem perfil de arquivo mapeado, gera **recomendações inteligentes baseadas na telemetria real** daquele jogo.
+### 2. Otimizador por Jogo em 1 Clique (100% dos Jogos + Recomendação Personalizada)
+- **Melhor opção automática na primeira abertura:** analisa o perfil/gêneros do jogo, sua GPU/VRAM, a taxa em Hz do monitor e sessões anteriores para pré-selecionar a melhor opção (**Qualidade**, **Equilibrado** ou **Máximo FPS**), posicionar o destaque `★` e explicar o motivo no seu PC.
+- **24 perfis dedicados + detector genérico Unreal Engine + Otimizador Universal Windows/Runtime para 100% dos jogos:**
+  - *Counter-Strike 2*, *Valorant*, *Fortnite*, *Cyberpunk 2077*, *Red Dead Redemption 2*, *Elden Ring*, *Call of Duty / Warzone*, *Grand Theft Auto V / Enhanced*, *Battlefield 6* e *Battlefield 4*, *Delta Force* (`UserSystemSettingHD.ini`), *Assassin's Creed Origins / Mirage / Black Flag*, *Diablo IV*, *The Witcher 3*, *Ghost Recon Wildlands / Breakpoint*, *The Division / The Division 2*, *Crimson Desert*, *Rise of the Tomb Raider*, *Zelda on PC* (`settings.ini`) e *Minecraft Java Edition* (`options.txt`).
+  - Qualquer jogo sem arquivo dedicado (inclusive jogos manuais) recebe otimizações Windows + Runtime (GPU de Alto Desempenho, Flip Model/VRR, DPI nativo, prioridade de CPU, timer de 1 ms e energia durante a partida).
+- **Segurança total:** exibe o diff exato (`Atual → Novo`), preserva o perfil aplicado visível nos cards/lista/detalhes, bloqueia alterações com o jogo aberto, grava **backup imutável byte-a-byte** e reverte em 1 clique. Fluxo automático **`Antes → Depois · <Perfil>`**.
 
-### 3. Diagnóstico Raio-X do PC & Otimização Segura do Windows (1 Clique)
-- Inventário completo via WMI, Registro e `cfgmgr32.dll` (incluindo detecção real de **Resizable BAR / AMD SAM** pelo intervalo PCIe `ResType_MemLarge` e distinção correta de discos USB vs. HDD interno), gerando nota de **0 a 100**.
-- **5 ajustes seguros do Windows aplicáveis em 1 clique** (individual ou **Otimizar Windows**) com **backup automático** e **Reverter / Reverter tudo**:
-  1. **Plano de energia** (`Alto desempenho`, com fallback para `Equilibrado`)
-  2. **Modo de Jogo do Windows**
-  3. **Gravação em segundo plano do Xbox Game Bar (Game DVR)**
-  4. **Agendamento de GPU acelerado por hardware (HAGS)** *(com aviso de reinicialização)*
-  5. **Taxa de atualização máxima nativa do monitor** via `user32.dll` (`EnumDisplaySettingsW` + validação `CDS_TEST` + `ChangeDisplaySettingsW`)
-- Itens de **BIOS (XMP/DOCP/EXPO, ReBAR/SAM)**, **hardware** e **segurança (VBS/HVCI)** permanecem somente guiados passo a passo.
+### 3. Diagnóstico Raio-X do PC & Otimizador Seguro do Windows
+- Inventário nativo via WMI, Registro e `cfgmgr32.dll` (leitura real de **Resizable BAR / AMD SAM** via `ResType_MemLarge` e distinção correta de discos USB vs. internos), gerando nota **0–100**.
+- **5 ajustes seguros do Windows em 1 clique** (individual ou **Otimizar Windows**) com backup imutável e **Restaurar / Restaurar tudo**: Plano de Energia, Modo de Jogo, Xbox Game DVR, HAGS (com aviso de reinício) e Taxa de atualização máxima nativa do monitor (`EnumDisplaySettingsW` + `CDS_TEST` + `ChangeDisplaySettingsW`).
 
-### 4. Telemetria Real (PresentMon 2.6.0) + FPS In-Game Real + Fallback Anti-Cheat
-- Captura **automática em segundo plano** ao abrir jogos (quando elevado / instalado via setup) ou iniciada pelo botão **Jogar e medir** (funciona com FPS ao vivo no overlay tanto elevado quanto no modo standalone sem Admin, via relay compartilhado sem lock exclusivo).
-- Usa **Intel PresentMon 2.6.0** via ETW do Windows (zero injeção de DLL), com flags `--no_track_input --set_circular_buffer_size 16384` (imune a perda de frames com mouses 1000–8000 Hz).
-- **Filtro automático de FPS In-Game:** calcula a mediana da sessão e descarta picos irreais de telas de carregamento e menus 2D, exibindo **FPS médio in-game**, **FPS mínimo in-game** e **FPS máximo in-game** — com botão no gráfico para alternar entre **Só in-game (sem menus)** e **Sessão completa**.
-- Coletor paralelo nativo via **PDH (`PdhAddEnglishCounterW`, independente do idioma do Windows) + `sysinfo`**:
-  - Em jogos normais: enriquece a sessão com **CPU %** e **pico de VRAM (GB)** reais.
-  - Em jogos com anti-cheat que bloqueiam frames do PresentMon (ex.: *Battlefield 6*): assume automaticamente como **fallback anti-cheat**, registrando **GPU %, CPU %, pico de VRAM e linha do tempo** sem perder a sessão.
+### 4. Telemetria Real (PresentMon 2.6.0) + FPS In-Game + Fallback Anti-Cheat
+- Sessão ETW standby iniciada desde o boot em modo elevado (captura FPS real mesmo em jogos com anti-cheat rigoroso como *Battlefield 6*), zero injeção de DLL, `--no_track_input --set_circular_buffer_size 32768`, janela de 2000 frames calibrada para monitores **144 / 200 / 240 / 360+ Hz** e suporte a **Minecraft Java (`javaw.exe`)** ignorando launchers.
+- **Zero PowerShell (`PowerShell spawns: 0`):** elevação 100% nativa via Win32 `ShellExecuteExW("runas")` (`win_elevate.rs` + `--capture-relay`), eliminando alertas de falso positivo no Windows Defender.
+- **Filtro automático `in-game`:** descarta telas de loading e picos de menu 2D para exibir **FPS médio, mínimo e máximo in-game**; gráfico SVG responsivo (`ResizeObserver` + `getScreenCTM`) com mira alinhada ao cursor em qualquer largura de monitor e alternância **`in-game` / `Sessão completa`**.
+- **Coletor paralelo nativo (AMD ADL2 / NVIDIA NVML / PDH `PdhAddEnglishCounterW` / `sysinfo`):** registra uso real de GPU %, temperatura, clock, watts, ventoinha, CPU %, RAM e VRAM, assumindo automaticamente como fallback em jogos onde anti-cheat bloqueia frames.
 
-### 5. Overlay In-Game Transparente (5 Estilos + Anti-Cheat Safe)
-- Janela transparente **click-through** (`WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE`), criação **lazy**, renderização limpa sem rastro/fantasma no WebView2 transparente e visibilidade inteligente apenas quando o jogo está em foco (`GetForegroundWindow`).
-- **5 estilos selecionáveis em Ajustes** (ou ao vivo no jogo):
-  - `01 · Laser Pill` · `02 · Telemetry Strip` · `03 · Cockpit Card` · `04 · Stealth Floating` · `05 · Dynamic Pulse Dock` (alerta automático de stutter)
-- **Atalhos globais nativos Win32 (`RegisterHotKey`):**
-  - `Alt + Shift + O` — Mostrar / esconder overlay
-  - `Alt + Shift + P` — Alternar entre os 5 estilos
-- Opacidade e posição nos 4 cantos configuráveis + modo **Prévia ao vivo** e **Simular stutter** nos Ajustes.
+### 5. Overlay In-Game Click-Through (6 Estilos + Pro Telemetry)
+- Janela transparente click-through ultraleve sem `backdrop-filter` nem animações contínuas a 200 Hz (zero interferência em `Independent Flip` DX12/Vulkan), criação lazy e exibição somente quando o jogo em captura está em primeiro plano (`GetForegroundWindow`).
+- **6 estilos selecionáveis** (`01 · Laser Pill`, `02 · Telemetry Strip`, `03 · Cockpit Card`, `04 · Stealth Floating`, `05 · Dynamic Pulse Dock` e **`06 · Pro Telemetry`** estilo Afterburner/RTSS), tamanho `80%–130%`, seletor de métricas, 4 cantos, opacidade e leitura nativa automática via Shared Memory do **MSI Afterburner** e **RTSS** (sem injetar OSD fantasma no RTSS).
+- Atalhos globais Win32 (`RegisterHotKey`): `Alt + Shift + O` (ligar/desligar captando o jogo em foco) e `Alt + Shift + P` (alternar estilo).
 
-### 6. Página Showcase Interativa & Card PNG Compartilhável (1 Clique)
-- Botão **Compartilhar card** dentro de qualquer jogo gera um **card PNG 1200×675** no tema ativo (hardware, FPS in-game, 1% Low, Mín–Máx, frametime, gráfico neon e delta `Antes → Depois`), copia direto para a área de transferência (`Ctrl+V` no WhatsApp/Discord) e salva em `%LOCALAPPDATA%\VONRYX\cards\`.
-- Botão **Gerar minha página** gera `%LOCALAPPDATA%\VONRYX\reports\VONRYX_Relatorio.html` respeitando o **tema ativo no app** (**Roxo & Laranja** oficial ou **Vermelho & Ciano** clássico) e as métricas de **FPS in-game**:
-  - Hero com partículas, 4 KPIs e carrossel de jogos;
-  - Barra fixa com menu retrátil `Jogos ▾` por gênero;
-  - **Capítulo 01 · Infra & BIOS** em palco orbital 3D;
-  - Capítulos individuais por jogo com banner, gráfico SVG animado de linha do tempo e comparador interativo de sessões;
-  - **Placar Geral** filtrável/ordenável + **Ficha da Máquina**.
+### 6. Relatório de Desempenho (Unslop + PDF) & Card PNG Compartilhável
+- **Gerar minha página** exporta `%LOCALAPPDATA%\VONRYX\reports\VONRYX_Relatorio.html` no mesmo sistema **grafite fosco** do app (`Inter` + `JetBrains Mono` tabular, sem partículas ou glows), com Score Ring, painel **Setup e saúde do PC**, gráficos de FPS de 256 px com mira interativa, placar comparativo tabular e botão **Salvar PDF** (`@media print`).
+- **Compartilhar card** gera um **card PNG 1200×675** (hardware, FPS in-game, 1% low, frametime, gráfico e delta `Antes → Depois`), copia direto para a área de transferência e salva em `%LOCALAPPDATA%\VONRYX\cards\`.
 
-### 7. Atualizações Automáticas com Assinatura Ed25519
-- Integração nativa com **`tauri-plugin-updater`** apontando para **GitHub Releases** (`latest.json`) com verificação criptográfica **Ed25519**.
-- Checa silenciosamente em segundo plano (**máx. 1 vez a cada 6 horas**, nunca durante jogos), baixa, valida a assinatura Ed25519 e **aplica automaticamente** (`installMode: "quiet"`) reiniciando o VONRYX sozinho — ou aguarda o fim da captura se houver jogo aberto.
-- Pipeline automatizado em [`.github/workflows/release.yml`](.github/workflows/release.yml): só dispara em tags semver (`v*.*.*`), extrai as notas automaticamente do [`CHANGELOG.md`](CHANGELOG.md), compila/assina o instalador NSIS e publica como rascunho.
+### 7. Atualizações Automáticas Inteligentes (Assinatura Ed25519)
+- Verifica novas releases no boot (5 s), a cada **15 minutos** em segundo plano e após o fim de partidas (nunca durante o jogo), baixa e valida a assinatura **Ed25519** silenciosamente e avisa no banner, na barra superior e na bandeja do sistema — o usuário apenas aceita para instalar e reiniciar.
+- Durante uma captura ativa, oferece **Parar monitoramento e reiniciar** (salva a sessão com segurança, limpa RTSS/overlay, encerra o PresentMon standby sem locks e aplica o NSIS silencioso) ou **Ao fechar o jogo** (aplica automaticamente assim que a partida terminar). Caso o UAC seja cancelado, a atualização permanece pronta em memória para tentar novamente sem rebaixar.
 
 ---
 
-## Identidade Visual
+## Identidade Visual (Unslop · Grafite Fosco)
 
-- **Tema oficial (`★ Oficial`):** Fundo Violeta-Obsidiana (`#07050C` / `#0E0B16` / `#141022` / `#1C1630`), Roxo Ultravioleta primário (`#A855F7` / `#C084FC`) e Laranja Solar secundário (`#FF7A18` / `#FF9842`).
-- **Tema alternativo (`Clássico`):** Vermelho Carmesim (`#FF2D55`) & Ciano Elétrico (`#22D3EE`), selecionável em **Ajustes → Tema do aplicativo** (aplicado ao app, splash, overlay e Showcase HTML).
-- **Ícone oficial:** **#04 Obsidian Monolith** (versão Roxo & Laranja) com ignição animada do núcleo V, loader **2B Border-Beam** e splash screen de entrada ([MonolithMark.tsx](src/MonolithMark.tsx)).
-- **Arquivo visual completo:** [docs/design-lab/index.html](docs/design-lab/index.html) e [docs/design-lab/comparativo-icones.md](docs/design-lab/comparativo-icones.md).
+- **Identidade única oficial — Roxo & Laranja sobre grafite fosco:** superfícies neutras (`#0f0f10` / `#141415` / `#19191b` / `#232325`) com bordas hairline (`8%`), destaque primário **Roxo `#a855f7`** (botões primários `#9333ea` com contraste AA) e telemetria secundária **Laranja `#ff7a18`**.
+- **Tipografia:** **Inter** (400/500/600, *sentence case*), **JetBrains Mono** (`tabular-nums` para métricas) e **Chakra Petch** exclusivamente na marca `VONRYX`. Ícones lineares SVG `16 px` (`stroke-width: 1.5`), grade de espaçamento `4 px` e ícone oficial **#04 Obsidian Monolith** ([MonolithMark.tsx](src/MonolithMark.tsx)).
 
 ---
 
@@ -94,49 +69,41 @@ Versão atual: **`v0.3 · Build 1` (`0.3.1`)** · Plataforma: **Windows 10/11 (x
 ```text
 C:\Dev\VONRYX
 ├── .github/workflows/release.yml      # CI/CD de release assinada (tags v*.*.*, NSIS + latest.json)
-├── CHANGELOG.md                       # Histórico de versões (extraído automaticamente nas releases)
+├── CHANGELOG.md                       # Histórico detalhado de versões (extraído nas releases)
 ├── README.md                          # Este arquivo
+├── SECURITY.md                        # Política de segurança, privacidade e assinatura de código
 ├── docs/
-│   ├── index.html                     # Landing Page oficial (GitHub Pages) com download dinâmico e temas duais
-│   ├── ARQUITETURA.md                 # Arquitetura técnica, comandos Tauri, IPC e storage
-│   ├── HISTORICO_E_DECISOES.md        # Registro completo das versões, bugs resolvidos e roadmap
-│   └── design-lab/                    # Comparadores HTML de ícones, animações, overlays e Brand Kit Animado
+│   ├── index.html                     # Site oficial (GitHub Pages) no padrão Unslop
+│   ├── mapa.html                      # Mapa interativo do app com interface fiel ao VONRYX
+│   ├── releases.html                  # Página de downloads oficiais (API GitHub Releases)
+│   ├── changelog.html                 # Linha do tempo filtrável de mudanças
+│   ├── seguranca.html                 # Privacidade local, anti-cheat e assinatura de código
+│   ├── site.css                       # Design system compartilhado do site (grafite fosco)
+│   ├── ARQUITETURA.md                 # Arquitetura técnica (21 módulos Rust, 49 comandos IPC)
+│   ├── HISTORICO_E_DECISOES.md        # Registro completo v0.1.0 → v0.3.2-20 e decisões técnicas
+│   └── design-lab/                    # Arquivo histórico de ícones, overlays e Brand Kit
 ├── public/
 │   ├── favicon.svg                    # Favicon Monolith V (roxo/laranja)
 │   └── fonts/                         # Fontes locais (Chakra Petch, Inter, JetBrains Mono)
 ├── report-template/
-│   └── report.html                    # Template completo do Showcase HTML embutido no binário
-├── src/                               # Frontend React + TypeScript (Vite)
+│   └── report.html                    # Template do Relatório de Desempenho (Unslop + PDF)
+├── src/                               # Frontend React 19 + TypeScript (Vite 8)
 │   ├── App.tsx                        # Janela principal (Jogos, Painel, Diagnóstico, Sessões, Ajustes)
-│   ├── App.css                        # Temas Roxo/Laranja (oficial) + Vermelho/Ciano, animações e banner de update
-│   ├── shareCard.ts                   # Gerador Canvas 1200×675 do Card PNG compartilhável (Clipboard + disco)
-│   ├── OverlayApp.tsx                 # Janela do Overlay in-game (5 estilos + stutter alert)
-│   ├── overlay.css                    # Estilos do Overlay click-through
-│   ├── MonolithMark.tsx               # Ícone SVG Monolith V, SplashScreen e loader 2B Border-Beam
-│   ├── api.ts                         # Tipagens e wrappers tipados dos 36 comandos Tauri
+│   ├── App.css                        # Matte Graphite Instrument System (4 px grid, P/M/G, ultrawide)
+│   ├── OverlayApp.tsx                 # Janela do Overlay in-game (6 estilos + Pro Telemetry)
+│   ├── overlay.css                    # Estilos click-through sem blur/ghosting
+│   ├── MonolithMark.tsx               # SVG Monolith V, SplashScreen e loader 2B Border-Beam
+│   ├── shareCard.ts                   # Gerador Canvas 1200×675 de Card PNG compartilhável
+│   ├── api.ts                         # Tipagens e wrappers dos 49 comandos IPC
 │   ├── fonts.css                      # Declarações @font-face locais
 │   └── main.tsx                       # Roteador entre janela principal e janela overlay
-└── src-tauri/                         # Backend nativo Rust (Tauri 2)
-    ├── Cargo.toml                     # Dependências enxutas (10 crates)
-    ├── tauri.conf.json                # Configuração de janela, CSP, ícones, updater Ed25519 e bundle NSIS
+└── src-tauri/                         # Backend nativo Rust 2024 (Tauri 2 — 21 módulos)
+    ├── Cargo.toml                     # 10 crates diretos (zero bloat)
+    ├── tauri.conf.json                # Janela frameless, CSP, updater Ed25519 e NSIS perMachine
     ├── binaries/                      # Intel PresentMon 2.6.0 + licença MIT
-    ├── icons/                         # Pacote completo de ícones (ICO, ICNS, PNG, Appx, master 1024px)
-    ├── nsis/hooks.nsh                 # Hooks de instalação (tarefa agendada elevada) e desinstalação
-    └── src/
-        ├── lib.rs                     # Bootstrap Tauri, janela adaptativa, bandeja e 36 comandos
-        ├── diagnostics.rs             # WMI, Registro e detecção real de ReBAR/SAM (cfgmgr32.dll)
-        ├── tweaks.rs                  # 5 ajustes seguros do Windows + backup/reversão
-        ├── games.rs                   # Detecção em 8 launchers + jogos manuais + inicialização nativa
-        ├── metadata.rs                # Capas/banners/gêneros/estúdio/ano nativos (winhttp.dll)
-        ├── game_optimizer.rs          # Otimizador 1-clique hardware-aware (21 perfis + Unreal + Antes/Depois) + backup
-        ├── capture.rs                 # Monitoramento automático/manual + PresentMon stdout live + relay compartilhado
-        ├── metrics.rs                 # Parser CSV PresentMon v1/v2, FPS in-game (médio/mín/máx), 1%/0,1% Low e stutters
-        ├── telemetry.rs               # Coletor PDH (GPU 3D %, VRAM GB) + CPU % (fallback anti-cheat)
-        ├── overlay.rs                 # Janela Win32 click-through, GetForegroundWindow e RegisterHotKey
-        ├── updater.rs                 # Auto-update silencioso Ed25519 (cooldown 6h, download + restart seguro)
-        ├── report.rs                  # Injeção de dados no Showcase HTML autônomo
-        ├── single_instance.rs         # Named Event cross-elevation com SDDL (sem travar WebView2)
-        └── store.rs                   # Persistência atômica em %LOCALAPPDATA%\VONRYX
+    ├── icons/                         # Ícones oficiais (ICO DIB32, ICNS, PNG, Appx)
+    ├── nsis/hooks.nsh                 # Hooks NSIS (atalho Menu Iniciar + tarefa agendada elevada)
+    └── src/                           # 21 módulos nativos (ver docs/ARQUITETURA.md)
 ```
 
 ---
@@ -144,11 +111,11 @@ C:\Dev\VONRYX
 ## Como Desenvolver, Testar e Compilar
 
 ### Pré-requisitos
-- **Node.js 22+** e **pnpm**
-- **Rust (`rustc` / `cargo` 1.95+ / edition 2024)** + MSVC Build Tools
+- **Node.js 22+** e **pnpm 10+**
+- **Rust (`rustc` / `cargo` edition 2024)** + MSVC Build Tools
 - **Windows 10/11 x64** com WebView2 Runtime
 
-### Comandos
+### Comandos (PowerShell)
 ```powershell
 # Instalar dependências do frontend
 pnpm install
@@ -159,43 +126,28 @@ pnpm tauri dev
 # Checagem TypeScript + build de produção do frontend
 pnpm build
 
-# Rodar os testes unitários Rust (31 testes)
-cd src-tauri
-cargo test
-
-# Compilar executável standalone rápido (sem empacotar NSIS)
-cd ..
-pnpm tauri build --no-bundle
+# Rodar todos os testes unitários Rust (59 testes)
+cargo test --manifest-path src-tauri\Cargo.toml
 
 # Compilar executável final + instalador NSIS (x64) + assinatura .sig
 $env:TAURI_SIGNING_PRIVATE_KEY = "$env:USERPROFILE\.tauri\vonryx.key"
 pnpm tauri build
 ```
 
-### Artefatos Gerados
-- **Executável standalone:** `src-tauri\target\release\vonryx.exe` (~8,2 MB)
-- **Instalador Windows (NSIS, Português BR):** `src-tauri\target\release\bundle\nsis\VONRYX_0.3.0_x64-setup.exe` (~3,4 MB)
-- **Assinatura Ed25519 (updater):** `src-tauri\target\release\bundle\nsis\VONRYX_0.3.0_x64-setup.exe.sig`
-
 ---
 
-## Documentação Adicional
-- [**Landing Page Oficial (GitHub Pages)**](docs/index.html) (`https://holopocran.github.io/Vonryx/`)
-- [**Changelog (v0.3.0 / v0.2.2 / v0.2.1 / v0.2.0 / v0.1.0)**](CHANGELOG.md)
+## Documentação e Páginas Web
+- [**Site Oficial (GitHub Pages)**](docs/index.html) (`https://holopocran.github.io/Vonryx/`)
+- [**Mapa Interativo do App**](docs/mapa.html) (`https://holopocran.github.io/Vonryx/mapa.html`)
+- [**Releases / Downloads**](docs/releases.html) · [**Changelog Web**](docs/changelog.html) · [**Privacidade & Segurança Web**](docs/seguranca.html)
+- [**Changelog Markdown**](CHANGELOG.md)
 - [**Arquitetura Técnica Completa**](docs/ARQUITETURA.md)
-- [**Histórico Consolidado, Decisões e Roadmap**](docs/HISTORICO_E_DECISOES.md)
-- [**Design Lab (Ícones, Animações, Overlays e Brand Kit)**](docs/design-lab/index.html)
-- [**Brand Kit Visual, Tiny Workers & Motion-Freeze**](docs/design-lab/brand-kit.html)
-- [**Segurança, Privacidade & Política de Assinatura**](SECURITY.md)
-
----
-
-## Download & Assinatura de Código
-- Baixe a versão mais recente para Windows 10/11 (x64) em [**GitHub Releases**](https://github.com/Holopocran/Vonryx/releases/latest).
-- Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). Consulte nossa política completa em [SECURITY.md](SECURITY.md).
+- [**Histórico Consolidado e Decisões**](docs/HISTORICO_E_DECISOES.md)
+- [**Política de Segurança e Assinatura**](SECURITY.md)
 
 ---
 
 ## Licença & Privacidade
 - Distribuído sob a licença [**MIT**](LICENSE) (código aberto, aprovado pela OSI). Inclui [Intel PresentMon](src-tauri/binaries/PRESENTMON_LICENSE.txt) (licença MIT).
-- **Zero telemetria externa:** todos os diagnósticos, backups e sessões ficam 100% locais em `%LOCALAPPDATA%\VONRYX\`. Consulte [SECURITY.md](SECURITY.md) para detalhes da política de privacidade e assinatura de código.
+- Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). Consulte [SECURITY.md](SECURITY.md).
+- **Zero telemetria externa:** todos os diagnósticos, backups e sessões ficam 100% locais em `%LOCALAPPDATA%\VONRYX\`.

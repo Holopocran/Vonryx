@@ -1,183 +1,204 @@
 <!doctype html>
-<html lang="pt-BR" data-theme="purple-orange">
+<html lang="pt-BR">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>VONRYX — Changelog &amp; Histórico de Versões</title>
-<meta name="description" content="Histórico completo de novidades, melhorias e correções de cada versão oficial do VONRYX para Windows." />
-<link rel="icon" type="image/png" href="design-lab/icones/04-roxo-laranja/preview-64.png" />
+<title>VONRYX — Changelog</title>
+<meta name="description" content="Histórico completo de novidades, melhorias e correções em cada versão do VONRYX." />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120' fill='none'%3E%3Crect x='4' y='4' width='112' height='112' rx='24' fill='%23141415' stroke='%232c2c30' stroke-width='3'/%3E%3Cpolygon points='18,24 41,24 60,65 79,24 102,24 67,99 53,99' fill='%23232325'/%3E%3Cpath d='M79 24 L102 24 L84 64' stroke='%23ff7a18' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M60 83 L36 32 M60 83 L84 32' stroke='%23a855f7' stroke-width='4.2' stroke-linecap='round'/%3E%3C/svg%3E" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="design-lab/lab-fx.css?v=6" />
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="site.css" />
 <style>
-  :root {
-    --display: "Chakra Petch", "Segoe UI", sans-serif;
-    --sans: Inter, "Segoe UI", sans-serif;
-    --mono: "JetBrains Mono", Consolas, monospace;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html { scroll-behavior: smooth; }
-  body { font: 14.5px/1.6 var(--sans); min-height: 100vh; overflow-x: hidden; }
-
-  .hero-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 24px; }
-  .kicker { font: 700 11px/1 var(--mono); letter-spacing: 0.22em; text-transform: uppercase; color: var(--pri); margin-bottom: 8px; }
-  h1 { font: 700 40px/1.06 var(--display); letter-spacing: 0.01em; }
-  @media (max-width: 640px) { h1 { font-size: 30px; } }
-  .sub { color: var(--mut); max-width: 640px; margin-top: 8px; font-size: 15px; }
-
-  .stats-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 26px; }
-  @media (max-width: 780px) { .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .stat-card {
-    background: linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.01)), var(--panel);
-    border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px;
-    transition: background-color var(--lab-ease), border-color var(--lab-ease);
-  }
-  .stat-card small { display: block; font: 700 10px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mut); margin-bottom: 6px; }
-  .stat-card b { font: 700 24px/1 var(--display); color: var(--txt); }
-  .stat-card b em { font-style: normal; color: var(--sec); font-size: 13px; margin-left: 4px; font-family: var(--mono); }
-
   .filter-bar {
-    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-    margin-bottom: 26px; padding: 10px 14px; border-radius: 12px;
-    background: var(--bg2); border: 1px solid var(--line);
-    transition: background-color var(--lab-ease), border-color var(--lab-ease);
+    margin: 24px 0 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
   }
-  .filters { display: flex; gap: 6px; flex-wrap: wrap; }
-  .f-btn {
-    border: 1px solid transparent; background: transparent; color: var(--mut); cursor: pointer;
-    font: 700 11px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase;
-    padding: 7px 12px; border-radius: 8px; transition: 0.2s;
+  .ver-jumps {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
   }
-  .f-btn:hover { color: var(--txt); background: rgba(255,255,255,0.04); }
-  .f-btn.on { background: rgba(var(--pri-rgb), 0.2); border-color: rgba(var(--pri-rgb), 0.55); color: var(--pri-tint); }
-  .ver-jumps { display: flex; gap: 6px; flex-wrap: wrap; }
   .ver-jumps a {
-    text-decoration: none; font: 700 11px/1 var(--mono); color: var(--mut);
-    padding: 6px 9px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel);
-    transition: border-color 0.2s, color 0.2s;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--soft);
+    font: 500 12px/1 var(--mono);
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    transition: border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
   }
-  .ver-jumps a:hover { border-color: var(--sec); color: var(--txt); }
-
-  /* Timeline */
-  .timeline { position: relative; display: flex; flex-direction: column; gap: 22px; padding-left: 28px; }
-  .timeline::before {
-    content: ""; position: absolute; left: 9px; top: 14px; bottom: 14px; width: 2px;
-    background: linear-gradient(180deg, var(--pri), var(--sec), rgba(var(--pri-rgb), 0.15));
-    border-radius: 99px;
+  .ver-jumps a:hover {
+    border-color: var(--line-hi);
+    color: var(--txt);
   }
-  @media (max-width: 640px) { .timeline { padding-left: 0; } .timeline::before, .rel-dot { display: none; } }
 
+  .timeline {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
   .rel-card {
-    position: relative;
-    background: linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.01)), var(--panel);
-    border: 1px solid var(--line); border-radius: 18px; padding: 24px 26px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 24px;
+    scroll-margin-top: 72px;
   }
-  .rel-card.latest { border-color: rgba(var(--pri-rgb), 0.58); }
-  .rel-dot {
-    position: absolute; left: -26px; top: 28px; width: 14px; height: 14px; border-radius: 50%;
-    background: var(--bg); border: 2.5px solid var(--pri);
-    box-shadow: 0 0 14px rgba(var(--pri-rgb), 0.8);
+  .rel-card.latest {
+    border-color: rgba(var(--pri-rgb), 0.42);
   }
-  .rel-card.latest .rel-dot { background: var(--pri); box-shadow: 0 0 18px var(--pri); }
-
   .rel-head {
-    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
-    padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding-bottom: 16px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--line);
   }
-  .rel-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .rel-ver { font: 700 26px/1 var(--display); letter-spacing: 0.02em; }
-  .rel-badge {
-    font: 700 10px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase;
-    padding: 5px 9px; border-radius: 99px;
-    background: linear-gradient(90deg, rgba(var(--pri-rgb), 0.25), rgba(var(--sec-rgb), 0.22));
-    border: 1px solid rgba(var(--pri-rgb), 0.55); color: var(--pri-tint);
+  .rel-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
   }
-  .rel-date { font: 600 11.5px/1 var(--mono); color: var(--mut); }
-  .rel-dl {
-    text-decoration: none; font: 700 11px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase;
-    padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(var(--pri-rgb), 0.45);
-    background: rgba(var(--pri-rgb), 0.14); color: var(--pri-tint);
-    transition: background-color 0.2s, color 0.2s, transform 0.2s;
+  .rel-ver {
+    font: 500 22px/1 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--txt);
   }
-  .rel-dl:hover { background: var(--pri); color: #fff; transform: translateY(-1px); }
+  .rel-date {
+    font: 400 12.5px/1 var(--mono);
+    color: var(--mut);
+  }
 
-  .chg-list { list-style: none; display: flex; flex-direction: column; gap: 11px; }
+  .chg-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
   .chg-item {
-    display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: baseline;
-    font-size: 13.8px; color: var(--mut);
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: 14px;
+    align-items: baseline;
+    font-size: 13.8px;
+    color: var(--soft);
   }
-  @media (max-width: 640px) { .chg-item { grid-template-columns: 1fr; gap: 5px; } }
-  .chg-item strong { color: var(--txt); }
-  .chg-item code {
-    font: 600 11.5px/1 var(--mono); color: var(--sec-tint);
-    background: rgba(var(--sec-rgb), 0.12); border: 1px solid rgba(var(--sec-rgb), 0.25);
-    padding: 2px 6px; border-radius: 5px;
+  .chg-item.hidden {
+    display: none;
   }
-  .tag {
-    display: inline-flex; justify-content: center; font: 700 9.5px/1 var(--mono); letter-spacing: 0.1em;
-    text-transform: uppercase; padding: 5px 8px; border-radius: 6px; text-align: center;
+  .chg-item strong {
+    font-weight: 500;
+    color: var(--txt);
   }
-  .tag.new { background: rgba(var(--pri-rgb), 0.18); border: 1px solid rgba(var(--pri-rgb), 0.48); color: var(--pri-tint); }
-  .tag.imp { background: rgba(var(--sec-rgb), 0.16); border: 1px solid rgba(var(--sec-rgb), 0.45); color: var(--sec-tint); }
-  .tag.fix { background: rgba(34, 197, 94, 0.14); border: 1px solid rgba(34, 197, 94, 0.42); color: #bbf7d0; }
-  .chg-item.hidden { display: none; }
+  .cat-tag {
+    height: 22px;
+    border-radius: 6px;
+    font: 500 11px/1 var(--mono);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--line);
+  }
+  .cat-tag.new {
+    background: rgba(var(--pri-rgb), 0.14);
+    border-color: rgba(var(--pri-rgb), 0.34);
+    color: var(--pri-tint);
+  }
+  .cat-tag.imp {
+    background: rgba(var(--sec-rgb), 0.14);
+    border-color: rgba(var(--sec-rgb), 0.34);
+    color: var(--sec-tint);
+  }
+  .cat-tag.fix {
+    background: rgba(var(--grn-rgb), 0.12);
+    border-color: rgba(var(--grn-rgb), 0.32);
+    color: var(--grn);
+  }
 
-  footer {
-    margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--line);
-    display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap;
-    font-size: 13px; color: var(--mut);
+  @media (max-width: 640px) {
+    .chg-item {
+      grid-template-columns: 1fr;
+      gap: 6px;
+    }
+    .cat-tag {
+      width: fit-content;
+      padding: 0 8px;
+    }
   }
-  footer a { color: var(--pri-tint); text-decoration: none; }
-  footer a:hover { text-decoration: underline; }
 </style>
 </head>
 <body>
-<div class="laser"></div>
+
 <header class="site-header">
-  <div class="wrap site-nav-inner">
-    <a class="site-brand" href="index.html" data-esc-back title="Voltar ao início (ESC)">
-      <span class="xfade">
-        <img class="layer-base" src="design-lab/icones/04-roxo-laranja/preview-64.png" alt="VONRYX" />
-        <img class="layer-alt" src="design-lab/icones/04-obsidian-monolith/preview-64.png" alt="VONRYX" />
-      </span>
-      <span class="site-brand-word">VON<b>RYX</b></span>
+  <div class="wrap site-nav">
+    <a class="brand" href="index.html">
+      <svg width="26" height="26" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+        <rect x="4" y="4" width="112" height="112" rx="24" fill="#19191b" stroke="rgba(237,237,237,0.14)" stroke-width="3"/>
+        <polygon points="18,24 41,24 60,65 79,24 102,24 67,99 53,99" fill="#232325"/>
+        <path d="M79 24 L102 24 L84 64" stroke="#ff7a18" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M60 83 L36 32 M60 83 L84 32" stroke="#a855f7" stroke-width="4.5" stroke-linecap="round"/>
+      </svg>
+      <span class="brand-word">VON<b>RYX</b></span>
     </a>
-    <nav class="site-nav-links" aria-label="Navegação">
-      <a href="index.html" title="Atalho: ESC">Início <kbd>ESC</kbd></a>
+
+    <nav class="nav-links" aria-label="Navegação principal">
+      <a href="index.html">Início</a>
+      <a href="mapa.html">Mapa do App</a>
       <a href="releases.html">Releases</a>
       <a href="changelog.html" class="on">Changelog</a>
       <a href="seguranca.html">Segurança</a>
     </nav>
-    <div class="lab-theme-switch" role="group" aria-label="Alternar tema">
-      <button type="button" class="on" data-lab-theme="purple-orange"><i class="sw-dot po" aria-hidden="true"></i>Roxo &amp; Laranja</button>
-      <button type="button" data-lab-theme="crimson-cyan"><i class="sw-dot cc" aria-hidden="true"></i>Vermelho &amp; Ciano</button>
+
+    <div class="nav-end">
+      <a class="btn primary sm" href="releases.html">Baixar v0.3.2</a>
+      <button type="button" class="nav-menu-btn" id="menu-btn" aria-label="Abrir menu">
+        <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></svg>
+      </button>
     </div>
+  </div>
+  <div class="mobile-drawer" id="mobile-drawer">
+    <a href="index.html">Início</a>
+    <a href="mapa.html">Mapa do App</a>
+    <a href="releases.html">Releases</a>
+    <a href="changelog.html" class="on">Changelog</a>
+    <a href="seguranca.html">Segurança</a>
   </div>
 </header>
-<main class="wrap">
 
-  <div class="hero-head">
-    <div>
-      <div class="kicker">Histórico de Versões</div>
-      <h1><b>Changelog</b></h1>
-      <p class="sub">Novidades, melhorias e correções de cada versão lançada.</p>
-    </div>
+<main class="wrap">
+  <div class="page-top">
+    <div class="kicker">Histórico de versões</div>
+    <h1>Changelog do VONRYX</h1>
+    <p class="lead">Cada recurso novo, melhoria de desempenho e correção registrada desde a primeira versão</p>
   </div>
 
-  <div class="stats-row" id="stats-row">
-    <div class="stat-card"><small>Versão Atual</small><b>v0.3.2 <em>ESTÁVEL</em></b></div>
-    <div class="stat-card"><small>Perfis no Otimizador</small><b>100% <em>DOS JOGOS</em></b></div>
-    <div class="stat-card"><small>Estilos de Overlay</small><b>6 <em>HUDs</em></b></div>
-    <div class="stat-card"><small>Atualização</small><b>Automática <em>SILENCIOSA</em></b></div>
+  <div class="stats-4">
+    <div class="stat-card"><small>Versão atual</small><b class="pri">v0.3.2</b><span>Identidade única grafite fosco</span></div>
+    <div class="stat-card"><small>Otimizador</small><b class="ok">100% jogos</b><span>24 perfis + Unreal + Universal</span></div>
+    <div class="stat-card"><small>Overlay</small><b class="sec">6 estilos</b><span>Inclui Pro Telemetry</span></div>
+    <div class="stat-card"><small>Lojas PC</small><b>13 fontes</b><span>Instalados + não instalados</span></div>
   </div>
 
   <div class="filter-bar">
-    <div class="filters" role="group" aria-label="Filtrar mudanças">
-      <button type="button" class="f-btn on" data-filter="all">Tudo</button>
-      <button type="button" class="f-btn" data-filter="new">Novidades</button>
-      <button type="button" class="f-btn" data-filter="imp">Melhorias</button>
-      <button type="button" class="f-btn" data-filter="fix">Correções</button>
+    <div class="seg-bar" role="group" aria-label="Filtrar mudanças">
+      <button type="button" class="seg-btn on" data-filter="all">Tudo</button>
+      <button type="button" class="seg-btn" data-filter="new">Novidades</button>
+      <button type="button" class="seg-btn" data-filter="imp">Melhorias</button>
+      <button type="button" class="seg-btn" data-filter="fix">Correções</button>
     </div>
     <div class="ver-jumps">
       <a href="#v032">v0.3.2</a>
@@ -193,197 +214,159 @@
   <div class="timeline" id="timeline">
     <!-- v0.3.2 -->
     <article class="rel-card latest" id="v032">
-      <span class="rel-dot" aria-hidden="true"></span>
       <div class="rel-head">
         <div class="rel-title">
           <span class="rel-ver">v0.3.2</span>
-          <span class="rel-badge">★ Atual</span>
+          <span class="tag pri">Atual</span>
           <span class="rel-date">07/12/2026</span>
         </div>
-        <a class="rel-dl" href="https://github.com/Holopocran/Vonryx/releases/download/v0.3.2-20/VONRYX_0.3.2-20_x64-setup.exe" download>↓ Baixar .exe</a>
+        <a class="btn sm" href="https://github.com/Holopocran/Vonryx/releases/download/v0.3.2-20/VONRYX_0.3.2-20_x64-setup.exe" download>Baixar .exe</a>
       </div>
       <ul class="chg-list">
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Biblioteca adaptada a qualquer tela e proporção (16:9, 21:9 ultrawide, 32:9 e janelas compactas):</strong> removida a limitação fixa de largura na aba <strong>Jogos</strong> para preencher toda a área útil com colunas automáticas nos tamanhos <strong>P / M / G</strong> e modo lista em 2 colunas em monitores ultrawide.</div></li>
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Mira do gráfico de FPS alinhada ao mouse em qualquer monitor:</strong> corrigido o desalinhamento entre o cursor e o marcador do gráfico de telemetria em telas largas (com ajuste automático à largura real do card via <code>ResizeObserver</code> e conversão exata de coordenadas SVG) e simplificado o botão de filtro para <strong>in-game</strong>.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Atualizações automáticas entregues em segundo plano (só aceitar e reiniciar):</strong> o VONRYX agora detecta novas versões ao abrir, a cada 15 minutos e após o fim de partidas (sem nunca interferir durante o jogo), baixa e verifica a assinatura digital silenciosamente e notifica no banner, na barra superior e na bandeja do sistema com opção de <strong>Aceitar e reiniciar</strong> ou agendar <strong>Ao fechar o jogo</strong>.</div></li>
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Botão "Parar monitoramento e reiniciar" corrigido:</strong> atualizar durante uma captura ativa agora encerra o monitoramento com segurança, salva a sessão medida, limpa o RTSS/overlay, desliga o PresentMon sem travar arquivos e reinicia o VONRYX já na nova versão (preservando a atualização pronta para nova tentativa caso o UAC seja cancelado).</div></li>
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Cards em tamanho Pequeno, Médio ou Grande + ano padronizado:</strong> adicionado seletor <strong>P / M / G</strong> na barra da aba <strong>Jogos</strong> para alternar o tamanho das capas e padronizado o canto superior direito dos cards para exibir sempre o <strong>ano de lançamento</strong>.</div></li>
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Relatório de desempenho reformulado (padrão grafite fosco + PDF):</strong> a página HTML gerada pelo app foi reconstruída na mesma identidade visual limpa do aplicativo (sem partículas, grade neon ou brilhos), com gráficos de FPS de 256px com mira interativa, painel de setup e saúde lado a lado, placar tabular e botão <strong>Salvar PDF</strong>.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Filtros, ordenação, grupos e presets estilo Playnite + jogos não instalados:</strong> a aba <strong>Jogos</strong> agora conta com abas rápidas (<em>Instalados</em> por padrão, <em>Todos</em>, <em>Não instalados</em>, <em>Otimizados</em> e <em>Favoritos</em>), filtros multi-seleção por loja, gênero e estado, ordenação, agrupamento, favoritos/ocultos, presets de filtro salvos, carregamento progressivo para grandes bibliotecas e botão <strong>Instalar</strong> em 1 clique — integrando <strong>Steam</strong>, <strong>Epic Games</strong>, <strong>GOG Galaxy</strong>, <strong>Playnite</strong>, <strong>EA app</strong>, <strong>Ubisoft Connect</strong>, <strong>Xbox</strong>, <strong>Battle.net</strong>, <strong>Riot Games</strong>, <strong>Amazon Games</strong>, <strong>itch.io</strong>, <strong>Rockstar</strong> e <strong>Minecraft</strong> via <strong>Ajustes → Integrações de jogos</strong>.</div></li>
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Identidade visual única oficial (Roxo &amp; Laranja):</strong> removidos os temas extras e a Galeria de Temas para manter o visual grafite fosco com destaque roxo limpo e consistente em todo o aplicativo, overlay e Showcase.</div></li>
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Interface refinada em grafite fosco:</strong> todas as telas do app foram padronizadas em grafite neutro sem glows neon, grade de fundo ou pulsos ociosos — preservando os 8 temas nas cores de destaque, gráficos, Score Ring e logo Monolith com contraste AA verificado, tipografia <strong>Inter</strong> + <strong>JetBrains Mono</strong> com números tabulares e <em>sentence case</em> (mantendo <strong>Chakra Petch</strong> na marca <code>VONRYX</code>), ícones lineares consistentes, grade de espaçamento 4px e gráfico de FPS ampliado.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Suporte completo a Minecraft Java Edition (SKlauncher e launchers Java):</strong> agora detecta automaticamente o <strong>Minecraft</strong> (via SKlauncher, Prism, Modrinth, TLauncher ou Launcher oficial), abre o SKlauncher direto pelo app, mede FPS automaticamente no processo Java do jogo (ignorando o launcher), baixa capa/banner oficiais do Minecraft e traz perfil dedicado de otimização para <code>options.txt</code> (inclusive para instâncias com mods).</div></li>
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Botão único "Atualizar" em Fontes de metadados:</strong> simplificado para um único botão <strong>Atualizar</strong>, que ignora jogos já completos e preenche somente capa, banner, estúdio, gêneros e ano que ainda faltam.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Melhor opção personalizada para cada jogo na primeira abertura:</strong> ao abrir um jogo ainda não otimizado, o VONRYX analisa o perfil do jogo, sua GPU/VRAM, o Hz do monitor e o histórico de FPS para pré-selecionar automaticamente a melhor opção (<strong>Qualidade</strong>, <strong>Equilibrado</strong> ou <strong>Máximo FPS</strong>), mover o selo <code>★</code> para ela e explicar o motivo específico da recomendação.</div></li>
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Página Personalizada mais limpa:</strong> removida a barra excessiva de botões de sessões e rótulos técnicos repetidos nos cards de jogos do resumo, mantendo o foco direto nos indicadores e no gráfico.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Minimizar para a bandeja ao jogar e reabrir ao encerrar (estilo EA App):</strong> ao clicar em <strong>Jogar</strong> ou <strong>Jogar e medir</strong>, o VONRYX recolhe automaticamente para a área de notificação e volta sozinho para a tela assim que o jogo ou o monitoramento finalizar, já mostrando o resultado da nova sessão.</div></li>
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Perfil de otimização salvo e visível em todo o app:</strong> abrir um jogo já otimizado agora carrega automaticamente o perfil salvo (com <code>✓</code> na aba ativa, data de salvamento e distinção clara entre perfil ativo, trocar ou reaplicar), corrige falsos ajustes pendentes após jogar títulos Unreal Engine como <em>Delta Force</em> e exibe o perfil otimizado (<code>⚡ Máximo FPS</code> / <code>⚡ Recomendado</code> / <code>⚡ Qualidade</code>) nos cards da biblioteca, lista, topo do jogo e resumo do Painel.</div></li>
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Fim do overlay fantasma e controle direto do usuário:</strong> removida a escrita de texto no OSD do RivaTuner (causa do overlay fantasma sobre o Afterburner) e a opção redundante nos Ajustes — a leitura de sensores do Afterburner e FPS do RTSS agora funciona de forma 100% nativa e automática no próprio overlay do VONRYX; removido também o botão <em>Testar na tela</em> / prévia simulada, unificando o liga/desliga direto entre Ajustes, bandeja e <code>Alt+Shift+O</code>.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>LaunchBox GamesDB como fonte nativa de metadados:</strong> adicionada a base gratuita <strong>LaunchBox GamesDB</strong> (sem precisar de chave) para encontrar capas em alta resolução, banners fanart, estúdio, ano e gêneros de jogos de PC, consoles e emuladores (como <em>Zelda: Breath of the Wild</em>).</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Envio manual de fotos para capa e banner nos Metadados:</strong> agora você pode subir ou arrastar imagens direto do seu PC (PNG, JPG ou WebP) para personalizar a capa vertical e o banner de fundo de qualquer jogo — perfeito para jogos fora da Steam ou emulados — com prévia instantânea.</div></li>
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Galeria de Temas sem cortes, popups protegidos ao selecionar texto e capa limpa:</strong> corrigido o layout do modal da <em>Galeria de Temas</em> para exibir todos os 8 temas sem cortar nomes ou badges, corrigido o fechamento acidental de popups ao selecionar textos e movido o botão de remover jogo manual para dentro da página do jogo para não sobrepor o contador de FPS na capa.</div></li>
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Overlay ultraleve sem interferir no FPS de jogos DX12/Vulkan:</strong> removidos o desfoque de fundo e as animações contínuas que competiam com a renderização do jogo (causando leituras incorretas de FPS baixo e stutters falsos em títulos DX12 como <em>Rise of the Tomb Raider</em>), enxugada a janela do overlay por estilo e priorizado o sensor real da placa de vídeo para o uso de GPU%.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>8 temas duplos completos com barra compacta + Galeria de Temas:</strong> adicionados <em>Esmeralda &amp; Dourado</em>, <em>Azul &amp; Magenta</em>, <em>Âmbar &amp; Gelo</em>, <em>Lima &amp; Violeta</em>, <em>Turquesa &amp; Coral</em> e <em>Titânio &amp; Brasa</em> (aplicados no app, ícone Monolith, overlay e cartões), com troca instantânea por bolinhas de cor em 1 linha nos Ajustes e modal de galeria para manter a tela limpa.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Otimizador em 1 clique em 100% dos jogos:</strong> todos os jogos (inclusive jogos adicionados manualmente e títulos fora dos 23 perfis gráficos dedicados) agora contam com os perfis Recomendado, Máximo FPS e Qualidade com reversão em 1 clique — configurando GPU de Alto Desempenho no Windows, Flip Model/VRR, DPI nativo e boost automático de prioridade de CPU, timer de 1 ms e energia durante a partida, além de perfil dedicado para <em>Zelda on PC</em>.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Perfil dedicado para Delta Force no Otimizador por Jogo:</strong> agora identifica automaticamente as configurações gráficas do jogo e otimiza Névoa Volumétrica, Iluminação Global, Sombras, Reflexos, Partículas, Texturas, V-Sync e taxa de atualização nos presets Recomendado, Máximo FPS e Qualidade, com reversão em 1 clique.</div></li>
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Abertura do GTA V / jogos Rockstar corrigida:</strong> jogos do Rockstar Games Launcher agora iniciam pelo redirecionador oficial do launcher, evitando o erro <code>ERR_NO_LAUNCHER</code> ao abrir direto pelo VONRYX.</div></li>
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Histórico de sessões mais limpo:</strong> removida a caixa de texto repetida nos cards do histórico de sessões para deixar a visualização mais direta.</div></li>
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Download de metadados corrigido e muito mais rápido:</strong> resolvido o erro que mantinha a janela de busca carregando sem parar e paralelizadas todas as fontes (Steam, Xbox, GOG, SteamGridDB e RAWG) para responder em ~1–2 segundos.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Overlay Pro Telemetry (estilo Afterburner / RTSS) + sensores completos:</strong> agora mede temperatura, clock, consumo em watts e ventoinha da GPU, clock da CPU, RAM, VRAM e API gráfica (<code>D3D12</code>/<code>Vulkan</code>) nativamente, com controle de tamanho (80%–130%), seleção de métricas e integração automática com MSI Afterburner e RTSS (incluindo espelhamento opcional em Tela Cheia Exclusiva).</div></li>
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>FPS ao vivo em jogos com anti-cheat (ex.: Battlefield 6):</strong> a leitura de telemetria agora fica pronta desde a abertura do VONRYX (antes do jogo abrir), garantindo FPS real mesmo em jogos com anti-cheat rigoroso.</div></li>
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Mais compatibilidade com o Windows Defender:</strong> eliminadas chamadas a scripts externos, usando apenas elevação nativa do Windows para evitar alertas de falso positivo.</div></li>
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Otimizado para monitores 144 / 200 / 240+ Hz:</strong> rolagem calibrada ao intervalo real da tela, cards com isolamento de pintura GPU, atualização mais rápida do overlay (4 Hz), janela ampliada de 2000 frames para 1%/0,1% Low em FPS alto e gráfico de frametime com referência na taxa do monitor.</div></li>
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Card lateral de captura adaptado a cada tema com botão Parar:</strong> mostra apenas o nome do jogo no topo com indicador pulsante e botão <strong>Parar</strong> seguindo as cores do tema ativo (laranja em Roxo &amp; Laranja, ciano em Vermelho &amp; Ciano).</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Mais fontes de metadados + busca direta no app:</strong> agora baixa capas, banners, estúdio e gêneros automaticamente da <strong>Steam</strong>, <strong>Xbox / Microsoft Store</strong>, <strong>GOG</strong> e <strong>CheapShark</strong> (além de suporte opcional a <strong>SteamGridDB</strong> e <strong>RAWG.io</strong> em Ajustes) e permite buscar ou escolher a capa direto na página de cada jogo.</div></li>
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Rolagem suave nos menus e na biblioteca de jogos:</strong> navegação com rolagem fluida de alta taxa de atualização e campos de texto limpos sem exemplos em marca d'água.</div></li>
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Reabertura automática após atualização:</strong> corrigido problema que impedia o VONRYX de abrir sozinho após concluir uma atualização silenciosa.</div></li>
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Overlay pelo atalho (<code>Alt+Shift+O</code>) com FPS real:</strong> ativar o overlay pelo atalho agora inicia imediatamente a leitura real no jogo em foco (inclusive jogos fora da biblioteca, jogos Xbox e após Alt+Tab), sem abrir dados simulados de prévia.</div></li>
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Adicionar jogos manualmente corrigido:</strong> resolvido o erro em que a tela escurecia sem abrir a janela de adicionar jogo e aprimorada a abertura do seletor de executável (<code>.exe</code>).</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Nova Página Personalizada (Showcase VONRYX):</strong> redesenhada do zero na identidade oficial do aplicativo com troca ao vivo entre os dois temas, onda neon, partículas suaves, Score Ring, ficha do setup, gráficos interativos por sessão e placar filtrável.</div></li>
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Interface focada 100% em resultado:</strong> Otimizador por Jogo e Otimizador do Windows redesenhados para oferecer perfis diretos em 1 clique sem poluição técnica.</div></li>
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Atalho garantido no Menu Iniciar:</strong> corrigido problema em que o VONRYX podia sumir da busca do Menu Iniciar após atualizações automáticas.</div></li>
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Ajustes mais limpos + atalho <code>ESC</code>:</strong> opções de suporte organizadas de forma discreta e navegação rápida com a tecla <code>ESC</code> nos detalhes dos jogos.</div></li>
+        <li class="chg-item" data-cat="new"><span class="cat-tag new">Novidade</span><div><strong>Mapa Interativo do App + site oficial reformulados (Unslop):</strong> nova página <a href="mapa.html" style="color:var(--pri-tint);text-decoration:none;">Mapa do App</a> reproduzindo fielmente as 5 telas, detalhes com gráfico de FPS, otimizador, simulador de atualização e os 6 overlays, além de todo o site unificado no padrão grafite fosco.</div></li>
+        <li class="chg-item" data-cat="imp"><span class="cat-tag imp">Melhoria</span><div><strong>Biblioteca adaptada a qualquer tela e proporção (16:9, 21:9 ultrawide, 32:9):</strong> removida a limitação fixa de largura na aba <strong>Jogos</strong> para preencher toda a área útil com colunas automáticas nos tamanhos <strong>P / M / G</strong> e modo lista em 2 colunas em monitores largos.</div></li>
+        <li class="chg-item" data-cat="fix"><span class="cat-tag fix">Correção</span><div><strong>Mira do gráfico de FPS alinhada ao cursor em qualquer monitor:</strong> corrigido o desalinhamento em telas largas usando <code>ResizeObserver</code> e <code>getScreenCTM()</code>; rótulo do filtro simplificado para <strong>in-game</strong>.</div></li>
+        <li class="chg-item" data-cat="new"><span class="cat-tag new">Novidade</span><div><strong>Atualizações automáticas em segundo plano (só aceitar e reiniciar):</strong> verifica novas versões no boot (5 s), a cada 15 minutos e após o fim de partidas (nunca durante o jogo), baixa e valida a assinatura Ed25519 silenciosamente e notifica no banner, na barra superior e na bandeja, com opção <strong>Ao fechar o jogo</strong>.</div></li>
+        <li class="chg-item" data-cat="fix"><span class="cat-tag fix">Correção</span><div><strong>Botão "Parar monitoramento e reiniciar" funcionando de ponta a ponta:</strong> encerra a captura com segurança salvando a sessão, limpa RTSS/overlay, desliga o PresentMon standby sem locks e preserva o pacote em memória caso o UAC seja cancelado.</div></li>
+        <li class="chg-item" data-cat="imp"><span class="cat-tag imp">Melhoria</span><div><strong>Cards em tamanho Pequeno, Médio ou Grande + ano padronizado:</strong> adicionado seletor <strong>P / M / G</strong> salvo automaticamente e padronizado o canto superior direito das capas para exibir sempre o <strong>ano de lançamento</strong>.</div></li>
+        <li class="chg-item" data-cat="imp"><span class="cat-tag imp">Melhoria</span><div><strong>Relatório de desempenho reformulado (grafite fosco + PDF):</strong> reconstruído na identidade limpa do app, sem partículas ou glows, com gráficos de 256 px com mira interativa, painel de setup/saúde lado a lado, placar tabular e botão <strong>Salvar PDF</strong>.</div></li>
+        <li class="chg-item" data-cat="new"><span class="cat-tag new">Novidade</span><div><strong>Filtros, ordenação, grupos e presets estilo Playnite + 13 lojas PC (com jogos não instalados):</strong> integra Steam (<code>appinfo.vdf</code>/<code>localconfig.vdf</code>), Epic (<code>catcache.bin</code>), GOG Galaxy (<code>winsqlite3.dll</code>), Playnite (LiteDB v4), EA app, Ubisoft Connect, Xbox, Battle.net, Riot, Amazon, itch.io, Rockstar e Minecraft, com botão <strong>Instalar</strong> em 1 clique.</div></li>
+        <li class="chg-item" data-cat="imp"><span class="cat-tag imp">Melhoria</span><div><strong>Interface refinada em grafite fosco (Unslop) e identidade única Roxo &amp; Laranja:</strong> rampa neutra grafite sem glows ou grade neon, tipografia Inter + JetBrains Mono com números tabulares, ícones lineares 16 px e identidade visual única em todo o aplicativo.</div></li>
+        <li class="chg-item" data-cat="new"><span class="cat-tag new">Novidade</span><div><strong>Suporte completo a Minecraft Java Edition (SKlauncher e launchers Java):</strong> detecção automática, abertura direta via SKlauncher, medição no processo <code>javaw.exe</code> real e perfil dedicado para <code>options.txt</code>.</div></li>
+        <li class="chg-item" data-cat="new"><span class="cat-tag new">Novidade</span><div><strong>Recomendação personalizada na primeira abertura:</strong> analisa o jogo, sua GPU/VRAM, Hz do monitor e sessões anteriores para sugerir a melhor opção (Qualidade, Equilibrado ou Máximo FPS) com explicação clara.</div></li>
+        <li class="chg-item" data-cat="new"><span class="cat-tag new">Novidade</span><div><strong>Minimizar para a bandeja ao jogar e reabrir ao encerrar:</strong> ao clicar em Jogar ou Jogar e medir, o app recolhe discretamente e volta sozinho ao fim da partida.</div></li>
+        <li class="chg-item" data-cat="new"><span class="cat-tag new">Novidade</span><div><strong>Otimizador 1-clique em 100% dos jogos + Delta Force + Zelda on PC:</strong> 24 perfis dedicados + detector Unreal Engine + Universal Windows/Runtime com backup byte-a-byte e reversão em 1 clique.</div></li>
+        <li class="chg-item" data-cat="new"><span class="cat-tag new">Novidade</span><div><strong>Overlay 06 · Pro Telemetry + sensores nativos AMD ADL2 / NVIDIA NVML:</strong> leitura técnica completa + ponte passiva com MSI Afterburner/RTSS (fim do OSD fantasma), sem blur no DWM e calibrado para monitores 144/200/240/360+ Hz.</div></li>
+        <li class="chg-item" data-cat="new"><span class="cat-tag new">Novidade</span><div><strong>6 fontes de metadados + upload manual de capa/banner:</strong> Steam, Xbox, GOG, LaunchBox GamesDB e CheapShark (+ chaves opcionais SteamGridDB e RAWG) com botão único <strong>Atualizar</strong>.</div></li>
+        <li class="chg-item" data-cat="fix"><span class="cat-tag fix">Correção</span><div><strong>Zero PowerShell (fim do falso positivo no Windows Defender):</strong> todas as elevações migradas para Win32 nativo (<code>ShellExecuteExW</code>) e PresentMon standby iniciado desde o boot para captar FPS real em jogos com anti-cheat.</div></li>
       </ul>
     </article>
 
     <!-- v0.3.1 -->
     <article class="rel-card" id="v031">
-      <span class="rel-dot" aria-hidden="true"></span>
       <div class="rel-head">
         <div class="rel-title">
           <span class="rel-ver">v0.3.1</span>
           <span class="rel-date">03/12/2026</span>
         </div>
-        <a class="rel-dl" href="https://github.com/Holopocran/Vonryx/releases/download/v0.3.1/VONRYX_0.3.1_x64-setup.exe" download>↓ Baixar .exe</a>
+        <a class="btn ghost sm" href="https://github.com/Holopocran/Vonryx/releases/download/v0.3.1/VONRYX_0.3.1_x64-setup.exe" download>Baixar .exe</a>
       </div>
       <ul class="chg-list">
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Overlay corrigido nos 4 cantos + visual sem cortes:</strong> alinhamento preciso em monitores com qualquer resolução ou escala do Windows, garantindo que todos os 5 estilos (inclusive o <code>Laser Pill</code>) apareçam inteiros na tela.</div></li>
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Estabilidade ao abrir o Overlay em diferentes PCs:</strong> corrigido travamento que ocorria ao ativar a prévia do overlay em algumas máquinas e melhorada a estabilidade durante medições longas.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Diagnóstico de suporte integrado:</strong> facilita o envio rápido de diagnóstico caso você precise de ajuda em Ajustes → Suporte.</div></li>
+        <li class="chg-item" data-cat="fix"><span class="cat-tag fix">Correção</span><div><strong>Overlay corrigido nos 4 cantos em qualquer DPI/escala:</strong> alinhamento preciso em monitores de todas as resoluções garantindo visualização inteira sem cortes.</div></li>
+        <li class="chg-item" data-cat="fix"><span class="cat-tag fix">Correção</span><div><strong>Estabilidade ao abrir o overlay e durante medições longas:</strong> eliminados travamentos em configurações específicas do WebView2.</div></li>
+        <li class="chg-item" data-cat="new"><span class="cat-tag new">Novidade</span><div><strong>Logs rotativos e diagnóstico de suporte integrado:</strong> visualização rápida em Ajustes → Suporte.</div></li>
       </ul>
     </article>
 
     <!-- v0.3.0 -->
     <article class="rel-card" id="v030">
-      <span class="rel-dot" aria-hidden="true"></span>
       <div class="rel-head">
         <div class="rel-title">
           <span class="rel-ver">v0.3.0</span>
           <span class="rel-date">02/12/2026</span>
         </div>
-        <a class="rel-dl" href="https://github.com/Holopocran/Vonryx/releases/download/v0.3.0/VONRYX_0.3.0_x64-setup.exe" download>↓ Baixar .exe</a>
+        <a class="btn ghost sm" href="https://github.com/Holopocran/Vonryx/releases/download/v0.3.0/VONRYX_0.3.0_x64-setup.exe" download>Baixar .exe</a>
       </div>
       <ul class="chg-list">
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Card PNG Compartilhável em 1 Clique (<code>Compartilhar card</code>):</strong> gera um card no tema ativo com seu hardware, FPS real (Médio, 1% Low, Mín–Máx), gráfico neon e comparativo <code>Antes → Depois</code> pronto para colar no WhatsApp ou Discord.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Comparativo Automático <code>Antes → Otimizar → Depois</code>:</strong> ao otimizar um jogo, o VONRYX organiza automaticamente suas medições para destacar o ganho real de FPS sem precisar renomear nada.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>+7 Novos Jogos no Otimizador (21 dedicados + suporte ampliado):</strong> adicionados <em>Counter-Strike 2</em>, <em>Valorant</em>, <em>Fortnite</em>, <em>Red Dead Redemption 2</em>, <em>Cyberpunk 2077</em>, <em>Elden Ring</em> e <em>Call of Duty / Warzone</em>, calibrados para o seu hardware e 100% reversíveis.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Novo Site Oficial VONRYX:</strong> apresentação completa, downloads diretos e troca de tema sincronizada ao vivo.</div></li>
+        <li class="chg-item" data-cat="new"><span class="cat-tag new">Novidade</span><div><strong>Card PNG compartilhável em 1 clique:</strong> gera card 1200×675 com hardware, FPS in-game, 1% low e delta <code>Antes → Depois</code> pronto para colar no Discord/WhatsApp.</div></li>
+        <li class="chg-item" data-cat="new"><span class="cat-tag new">Novidade</span><div><strong>Fluxo automático Antes → Otimizar → Depois:</strong> rotulagem automática das sessões antes e depois de otimizar um jogo.</div></li>
+        <li class="chg-item" data-cat="new"><span class="cat-tag new">Novidade</span><div><strong>+7 perfis dedicados no otimizador (21 jogos):</strong> Counter-Strike 2, Valorant, Fortnite, Red Dead Redemption 2, Cyberpunk 2077, Elden Ring e Call of Duty / Warzone.</div></li>
       </ul>
     </article>
 
     <!-- v0.2.2 -->
     <article class="rel-card" id="v022">
-      <span class="rel-dot" aria-hidden="true"></span>
       <div class="rel-head">
         <div class="rel-title">
           <span class="rel-ver">v0.2.2</span>
           <span class="rel-date">02/12/2026</span>
         </div>
-        <a class="rel-dl" href="https://github.com/Holopocran/Vonryx/releases/download/v0.2.2/VONRYX_0.2.2_x64-setup.exe" download>↓ Baixar .exe</a>
+        <a class="btn ghost sm" href="https://github.com/Holopocran/Vonryx/releases/download/v0.2.2/VONRYX_0.2.2_x64-setup.exe" download>Baixar .exe</a>
       </div>
       <ul class="chg-list">
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Instalador Windows com identidade visual oficial VONRYX:</strong> novo ícone oficial e artes exclusivas do assistente de instalação na paleta Roxo &amp; Laranja.</div></li>
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Distribuição direta de versões:</strong> novas atualizações chegam automaticamente e com verificação de integridade.</div></li>
+        <li class="chg-item" data-cat="imp"><span class="cat-tag imp">Melhoria</span><div><strong>Instalador NSIS oficial:</strong> ícone nativo DIB32 e artes exclusivas do assistente de instalação Windows.</div></li>
+        <li class="chg-item" data-cat="imp"><span class="cat-tag imp">Melhoria</span><div><strong>Publicação automática de releases assinadas:</strong> distribuição direta com validação criptográfica Ed25519.</div></li>
       </ul>
     </article>
 
     <!-- v0.2.1 -->
     <article class="rel-card" id="v021">
-      <span class="rel-dot" aria-hidden="true"></span>
       <div class="rel-head">
         <div class="rel-title">
           <span class="rel-ver">v0.2.1</span>
           <span class="rel-date">02/12/2026</span>
         </div>
-        <a class="rel-dl" href="https://github.com/Holopocran/Vonryx/releases/download/v0.2.1/VONRYX_0.2.1_x64-setup.exe" download>↓ Baixar .exe</a>
+        <a class="btn ghost sm" href="https://github.com/Holopocran/Vonryx/releases/download/v0.2.1/VONRYX_0.2.1_x64-setup.exe" download>Baixar .exe</a>
       </div>
       <ul class="chg-list">
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Atualização 100% automática e silenciosa:</strong> aplica atualizações em segundo plano e reabre o app sozinho sem interromper o uso.</div></li>
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Proteção durante partidas:</strong> se uma atualização chegar enquanto você joga, ela aguarda o fim da partida para aplicar com segurança.</div></li>
-        <li class="chg-item" data-cat="imp"><span class="tag imp">Melhoria</span><div><strong>Indicador discreto de progresso:</strong> exibe o andamento na barra de título e em Ajustes.</div></li>
+        <li class="chg-item" data-cat="imp"><span class="cat-tag imp">Melhoria</span><div><strong>Atualização silenciosa com proteção em partidas:</strong> nunca interrompe uma captura ativa e exibe progresso discreto na barra superior.</div></li>
       </ul>
     </article>
 
     <!-- v0.2.0 -->
     <article class="rel-card" id="v020">
-      <span class="rel-dot" aria-hidden="true"></span>
       <div class="rel-head">
         <div class="rel-title">
           <span class="rel-ver">v0.2.0</span>
           <span class="rel-date">01/12/2026</span>
         </div>
-        <a class="rel-dl" href="https://github.com/Holopocran/Vonryx/releases/download/v0.2.0/VONRYX_0.2.0_x64-setup.exe" download>↓ Baixar .exe</a>
+        <a class="btn ghost sm" href="https://github.com/Holopocran/Vonryx/releases/download/v0.2.0/VONRYX_0.2.0_x64-setup.exe" download>Baixar .exe</a>
       </div>
       <ul class="chg-list">
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Atualizações automáticas:</strong> mantém o aplicativo sempre em dia em segundo plano sem atrapalhar suas partidas.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Identidade visual com dois temas:</strong> tema oficial <strong>★ Roxo &amp; Laranja</strong> e opção clássica <strong>Vermelho &amp; Ciano</strong> aplicados ao app, overlay e Showcase.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Abrir jogo direto pelo VONRYX:</strong> botões <strong>Jogar</strong> e <strong>Jogar e medir</strong> integrados a 8 launchers (Steam, Epic, Ubisoft, GOG, Xbox, EA, Battle.net, Rockstar) e jogos manuais.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Métricas de FPS in-game reais (Médio, Mínimo e Máximo):</strong> filtro automático que ignora telas de carregamento e menus para mostrar o desempenho verdadeiro da partida.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Otimizador inteligente por hardware:</strong> calibração automática para placas integradas e GPUs com pouca VRAM, incluindo perfis dedicados para <em>The Witcher 3</em> e <em>GTA V</em>.</div></li>
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Overlay ao vivo sem precisar executar como Administrador:</strong> medição de FPS em tempo real funcionando direto na inicialização padrão.</div></li>
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Correção visual do overlay:</strong> eliminados rastros visuais na tela e garantido ocultamento imediato ao desativar.</div></li>
-        <li class="chg-item" data-cat="fix"><span class="tag fix">Correção</span><div><strong>Fluidez corrigida em <em>The Witcher 3</em>:</strong> resolvido problema de câmera lenta em placas integradas.</div></li>
+        <li class="chg-item" data-cat="new"><span class="cat-tag new">Novidade</span><div><strong>Atualizações automáticas Ed25519 + abertura direta de jogos:</strong> botões Jogar e Jogar e medir integrados aos launchers.</div></li>
+        <li class="chg-item" data-cat="new"><span class="cat-tag new">Novidade</span><div><strong>Filtro de FPS in-game (Médio, Mínimo e Máximo):</strong> descarta telas de carregamento e menus 2D para medir apenas o desempenho real.</div></li>
+        <li class="chg-item" data-cat="fix"><span class="cat-tag fix">Correção</span><div><strong>Otimizador calibrado para iGPU / baixa VRAM e correção visual do overlay:</strong> resolvido frame pacing lento no The Witcher 3 em GPU integrada e eliminados rastros no overlay transparente.</div></li>
       </ul>
     </article>
 
     <!-- v0.1.0 -->
     <article class="rel-card" id="v010">
-      <span class="rel-dot" aria-hidden="true"></span>
       <div class="rel-head">
         <div class="rel-title">
           <span class="rel-ver">v0.1.0</span>
-          <span class="rel-badge">Release Inicial</span>
+          <span class="tag">Release inicial</span>
           <span class="rel-date">30/11/2026</span>
         </div>
-        <a class="rel-dl" href="https://github.com/Holopocran/Vonryx/releases/download/v0.1.0/VONRYX_0.1.0_x64-setup.exe" download>↓ Baixar .exe</a>
+        <a class="btn ghost sm" href="https://github.com/Holopocran/Vonryx/releases/download/v0.1.0/VONRYX_0.1.0_x64-setup.exe" download>Baixar .exe</a>
       </div>
       <ul class="chg-list">
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Diagnóstico completo do PC com Score VONRYX (0–100):</strong> analisa automaticamente processador, placa de vídeo, memória, monitor e saúde do sistema para apontar onde ganhar mais FPS.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Otimizador do Windows em 1 clique:</strong> aplica melhorias seguras de desempenho com restauração rápida ao padrão original.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Detecção automática em 8 launchers:</strong> importa sua biblioteca completa com capas e banners automáticos.</div></li>
-        <li class="chg-item" data-cat="new"><span class="tag new">Novidade</span><div><strong>Medição real de FPS (100% anti-cheat safe)</strong> + <strong>Overlay em 5 estilos</strong> (<code>Alt+Shift+O</code> / <code>Alt+Shift+P</code>) + <strong>Showcase interativo</strong>.</div></li>
+        <li class="chg-item" data-cat="new"><span class="cat-tag new">Novidade</span><div><strong>Diagnóstico completo com Score 0–100 + Otimizador do Windows em 1 clique:</strong> leitura real de hardware e ReBAR/SAM via <code>cfgmgr32.dll</code>.</div></li>
+        <li class="chg-item" data-cat="new"><span class="cat-tag new">Novidade</span><div><strong>Telemetria PresentMon 2.6.0 anti-cheat safe, Overlay em 5 estilos e Relatório HTML:</strong> base completa do aplicativo desktop nativo para Windows.</div></li>
       </ul>
     </article>
   </div>
 
-  <footer>
-    <div><strong>VONRYX</strong> · Software Open Source (Licença MIT)</div>
-    <div style="display:flex;gap:16px;flex-wrap:wrap;">
-      <a href="index.html">Site Oficial</a>
-      <a href="releases.html">Releases</a>
-      <a href="seguranca.html">Privacidade &amp; Segurança</a>
+  <footer class="site-footer">
+    <div class="footer-row">
+      <div><strong style="font-family:var(--disp);letter-spacing:0.12em;color:var(--txt);">VONRYX</strong> · Software Open Source (Licença MIT)</div>
+      <div class="footer-links">
+        <a href="index.html">Início</a>
+        <a href="mapa.html">Mapa do App</a>
+        <a href="releases.html">Releases</a>
+        <a href="seguranca.html">Privacidade &amp; Segurança</a>
+      </div>
     </div>
   </footer>
 </main>
 
-<script src="design-lab/lab-fx.js?v=6"></script>
 <script>
-  window.VonryxLab.bindFocus("#stats-row", ".stat-card");
-  window.VonryxLab.bindFocus("#timeline", ".rel-card");
+const menuBtn = document.getElementById("menu-btn");
+const drawer = document.getElementById("mobile-drawer");
+menuBtn?.addEventListener("click", () => drawer.classList.toggle("open"));
 
-  document.querySelectorAll("[data-filter]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const f = btn.dataset.filter;
-      document.querySelectorAll("[data-filter]").forEach((b) => b.classList.toggle("on", b === btn));
-      document.querySelectorAll(".chg-item").forEach((li) => {
-        li.classList.toggle("hidden", f !== "all" && li.dataset.cat !== f);
-      });
-      document.querySelectorAll(".rel-card").forEach((card) => {
-        const anyVisible = card.querySelectorAll(".chg-item:not(.hidden)").length > 0;
-        card.style.display = anyVisible ? "" : "none";
-      });
+document.querySelectorAll("[data-filter]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const f = btn.dataset.filter;
+    document.querySelectorAll("[data-filter]").forEach((b) => b.classList.toggle("on", b === btn));
+    document.querySelectorAll(".chg-item").forEach((li) => {
+      li.classList.toggle("hidden", f !== "all" && li.dataset.cat !== f);
+    });
+    document.querySelectorAll(".rel-card").forEach((card) => {
+      const anyVisible = card.querySelectorAll(".chg-item:not(.hidden)").length > 0;
+      card.style.display = anyVisible ? "" : "none";
     });
   });
+});
 </script>
 </body>
 </html>

@@ -2,10 +2,11 @@
 
 Todos os comparadores interativos e ativos visuais criados durante a definição da identidade do VONRYX foram salvos nesta pasta (`docs/design-lab/`):
 
-- **Hub geral:** [index.html](index.html)
+- **Mapa Interativo do App (sistema grafite fosco atual):** [../mapa.html](../mapa.html)
+- **Hub Design Lab:** [index.html](index.html)
 - **Comparador interativo de ícones (Win 11 Taskbar, Bandeja 16px, tamanhos reais):** [comparar-icones.html](comparar-icones.html)
 - **Laboratório de animações do Monolith V (Splash + 2A/2B Border-Beam):** [preview-animacao-monolith.html](preview-animacao-monolith.html)
-- **Laboratório interativo dos 5 Overlays:** [comparar-overlays.html](comparar-overlays.html)
+- **Laboratório histórico dos overlays (01–05; app atual conta com 6 estilos incluindo Pro Telemetry):** [comparar-overlays.html](comparar-overlays.html)
 
 ---
 

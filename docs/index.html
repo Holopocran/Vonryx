@@ -1,964 +1,638 @@
 <!doctype html>
-<html lang="pt-BR" data-theme="purple-orange">
+<html lang="pt-BR">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>VONRYX — Diagnóstico de PC, Telemetria de FPS &amp; Otimizador 1-Clique</title>
-<meta name="description" content="App open-source para Windows 10/11: diagnóstico de PC (0–100), telemetria real PresentMon anti-cheat safe, overlay em 5 estilos, otimizador 1-clique por jogo e atualizações automáticas." />
-<meta property="og:title" content="VONRYX — Telemetria de FPS &amp; Otimizador 1-Clique para Windows" />
-<meta property="og:description" content="Diagnóstico Raio-X, FPS in-game real (sem injeção de DLL), 5 overlays e otimização automática para seus jogos." />
+<title>VONRYX — Telemetria real de FPS e otimização local para Windows</title>
+<meta name="description" content="Aplicativo open-source para Windows 10/11: biblioteca de 13 lojas PC, diagnóstico Raio-X (0–100), telemetria real PresentMon anti-cheat safe, 6 estilos de overlay, otimizador 1-clique e relatório HTML/PDF." />
+<meta property="og:title" content="VONRYX — Telemetria real de FPS e otimização local para Windows" />
+<meta property="og:description" content="Diagnóstico Raio-X, FPS in-game real sem injeção de DLL, 6 overlays incluindo Pro Telemetry e otimização em 1 clique para 100% dos seus jogos." />
 <meta property="og:image" content="https://holopocran.github.io/Vonryx/design-lab/brand-kit/vonryx-motion-freeze.jpg" />
-<link rel="icon" type="image/png" href="design-lab/icones/04-roxo-laranja/preview-64.png" />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120' fill='none'%3E%3Crect x='4' y='4' width='112' height='112' rx='24' fill='%23141415' stroke='%232c2c30' stroke-width='3'/%3E%3Cpolygon points='18,24 41,24 60,65 79,24 102,24 67,99 53,99' fill='%23232325'/%3E%3Cpath d='M79 24 L102 24 L84 64' stroke='%23ff7a18' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M60 83 L36 32 M60 83 L84 32' stroke='%23a855f7' stroke-width='4.2' stroke-linecap='round'/%3E%3C/svg%3E" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="site.css" />
 <style>
-  :root {
-    --bg: #07050c; --bg2: #0e0b16; --panel: #141022; --panel2: #1c1630;
-    --line: #2a2142; --line-hi: #44366b;
-    --txt: #f2effa; --mut: #9a91b3;
-    --pri: #a855f7; --pri-rgb: 168, 85, 247; --pri-tint: #e9d5ff;
-    --sec: #ff7a18; --sec-rgb: 255, 122, 24; --sec-tint: #ffd7b5;
-    --grn: #22c55e;
-    --display: "Chakra Petch", "Segoe UI", sans-serif;
-    --sans: Inter, "Segoe UI", sans-serif;
-    --mono: "JetBrains Mono", Consolas, monospace;
-    --ease: 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  .hero {
+    padding: 56px 0 40px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+    gap: 36px;
+    align-items: center;
   }
-  [data-theme="crimson-cyan"] {
-    --bg: #06070c; --bg2: #0a0d15; --panel: #0f1420; --panel2: #151c2c;
-    --line: #222e46; --line-hi: #384866;
-    --txt: #f1f5f9; --mut: #8e9cb2;
-    --pri: #ff2d55; --pri-rgb: 255, 45, 85; --pri-tint: #fecdd3;
-    --sec: #22d3ee; --sec-rgb: 34, 211, 238; --sec-tint: #cffafe;
+  .hero h1 {
+    font-size: clamp(32px, 4.1vw, 48px);
+    line-height: 1.08;
+    letter-spacing: -0.028em;
   }
-
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html { scroll-behavior: smooth; }
-  body {
-    position: relative; background: var(--bg); color: var(--txt);
-    font: 15px/1.6 var(--sans); min-height: 100vh; overflow-x: hidden;
-    transition: background-color var(--ease), color var(--ease);
+  .hero-actions {
+    margin-top: 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
   }
-  body::before, body::after {
-    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
-    transition: opacity var(--ease);
+  .hero-facts {
+    margin-top: 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    font: 400 12.5px/1.3 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--mut);
   }
-  body::before {
-    background:
-      radial-gradient(980px 500px at 15% -6%, rgba(168, 85, 247, 0.2), transparent 64%),
-      radial-gradient(820px 420px at 88% 6%, rgba(255, 122, 24, 0.14), transparent 64%);
-    opacity: 1;
-  }
-  body::after {
-    background:
-      radial-gradient(980px 500px at 15% -6%, rgba(255, 45, 85, 0.2), transparent 64%),
-      radial-gradient(820px 420px at 88% 6%, rgba(34, 211, 238, 0.14), transparent 64%);
-    opacity: 0;
-  }
-  [data-theme="crimson-cyan"] body::before { opacity: 0; }
-  [data-theme="crimson-cyan"] body::after  { opacity: 1; }
-
-  /* Subtle Cyber-Grid + Animated Particle Constellation Backdrop (GPU-friendly) */
-  .cyber-grid {
-    position: fixed; inset: 0; pointer-events: none; z-index: 0;
-    background:
-      linear-gradient(90deg, rgba(255,255,255,0.026) 1px, transparent 1px) 0 0 / 48px 48px,
-      linear-gradient(0deg, rgba(255,255,255,0.026) 1px, transparent 1px) 0 0 / 48px 48px;
-    mask-image: radial-gradient(ellipse at 50% 30%, #000 38%, transparent 94%);
-    -webkit-mask-image: radial-gradient(ellipse at 50% 30%, #000 38%, transparent 94%);
-    contain: strict;
-  }
-  #bg-particles {
-    position: fixed; inset: 0; width: 100%; height: 100%;
-    pointer-events: none; z-index: 0;
-    transform: translateZ(0); contain: strict;
+  .hero-facts b {
+    font-weight: 500;
+    color: var(--soft);
   }
 
-  .laser { height: 2px; position: sticky; top: 0; z-index: 50; background: linear-gradient(90deg, #a855f7, #ff7a18); box-shadow: 0 0 18px rgba(var(--pri-rgb), 0.7); }
-  .laser::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #ff2d55, #22d3ee); opacity: 0; will-change: opacity; transition: opacity var(--ease); }
-  [data-theme="crimson-cyan"] .laser::after { opacity: 1; }
-
-  .xfade { position: relative; display: block; overflow: hidden; transform: translateZ(0); }
-  .xfade img { display: block; width: 100%; height: 100%; object-fit: cover; }
-  .xfade .layer-alt { position: absolute; inset: 0; opacity: 0; will-change: opacity; transition: opacity var(--ease); pointer-events: none; }
-  [data-theme="crimson-cyan"] .xfade .layer-alt { opacity: 1; }
-
-  .wrap { position: relative; z-index: 1; max-width: 1160px; margin: 0 auto; padding: 0 24px; }
-
-  /* Navbar (no expensive backdrop-filter over 60fps canvas) */
-  header {
-    position: sticky; top: 2px; z-index: 40;
-    background: rgba(7, 5, 12, 0.93);
-    border-bottom: 1px solid rgba(255,255,255,0.08);
-    transition: background-color var(--ease);
+  /* Product Window Preview inside Hero */
+  .win-preview {
+    background: var(--panel);
+    border: 1px solid var(--line-hi);
+    border-radius: 14px;
+    overflow: hidden;
   }
-  [data-theme="crimson-cyan"] header { background: rgba(6, 7, 12, 0.93); }
-  .nav-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 64px; }
-  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--txt); transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
-  .brand:hover { transform: translateY(-1px); }
-  .brand-word { font: 700 20px/1 var(--display); letter-spacing: 0.16em; }
-  .brand-word b { color: var(--pri); text-shadow: 0 0 14px rgba(var(--pri-rgb), 0.72); transition: color var(--ease); }
-  .nav-links { display: flex; align-items: center; gap: 6px; }
-  .nav-links a {
-    position: relative; text-decoration: none; color: var(--mut); font: 600 13px/1 var(--sans);
-    padding: 8px 11px; border-radius: 8px;
-    transition: color 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.22s ease;
+  .wp-tb {
+    height: 36px;
+    padding: 0 12px;
+    background: var(--bg-chrome);
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font: 500 11.5px/1 var(--mono);
+    color: var(--mut);
   }
-  .nav-links a::after {
-    content: ""; position: absolute; left: 11px; right: 11px; bottom: 2px; height: 2px; border-radius: 2px;
-    background: linear-gradient(90deg, var(--pri), var(--sec));
-    transform: scaleX(0); transform-origin: left center;
-    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  .wp-tb-l {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
-  .nav-links a:hover { color: var(--txt); background: rgba(255, 255, 255, 0.04); }
-  .nav-links a:hover::after { transform: scaleX(1); }
-  @media (max-width: 780px) { .nav-links { display: none; } }
-
-  .theme-switch {
-    position: relative; display: inline-flex; align-items: center; gap: 2px;
-    padding: 3px; border-radius: 10px;
-    background: var(--bg2); border: 1px solid var(--line);
-    transition: border-color 0.35s ease, background-color 0.35s ease;
+  .wp-word {
+    font: 700 12.5px/1 var(--disp);
+    letter-spacing: 0.14em;
+    color: var(--txt);
   }
-  .theme-switch .theme-slider {
-    position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 7px;
-    pointer-events: none; z-index: 0;
-    background: linear-gradient(90deg, rgba(var(--pri-rgb), 0.28), rgba(var(--sec-rgb), 0.22));
-    box-shadow: inset 0 0 0 1px rgba(var(--pri-rgb), 0.58), 0 0 16px rgba(var(--pri-rgb), 0.24);
-    transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), width 0.42s cubic-bezier(0.22, 1, 0.36, 1), background 0.35s ease, box-shadow 0.35s ease;
-    will-change: transform, width;
+  .wp-word b { color: var(--pri); }
+  .wp-body {
+    display: grid;
+    grid-template-columns: 128px minmax(0, 1fr);
+    min-height: 312px;
   }
-  .theme-switch button {
-    position: relative; z-index: 1; border: 0; background: transparent; color: var(--mut); cursor: pointer;
-    font: 700 10.5px/1 var(--mono); padding: 7px 11px; border-radius: 7px;
-    display: inline-flex; align-items: center; gap: 6px;
-    transition: color 0.28s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  .wp-side {
+    background: var(--bg-chrome);
+    border-right: 1px solid var(--line);
+    padding: 12px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
   }
-  .theme-switch button:hover { color: var(--txt); }
-  .theme-switch button:active { transform: scale(0.96); }
-  .theme-switch button.on { color: #fff; }
-  .sw-dot {
-    width: 7px; height: 7px; border-radius: 50%; flex: none;
-    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
+  .wp-nav {
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font: 500 12px/1 var(--sans);
+    color: var(--mut);
   }
-  .sw-dot.po { background: linear-gradient(135deg, #a855f7, #ff7a18); }
-  .sw-dot.cc { background: linear-gradient(135deg, #ff2d55, #22d3ee); }
-  .theme-switch button.on .sw-dot { transform: scale(1.2); box-shadow: 0 0 8px rgba(var(--pri-rgb), 0.85); }
-
-  /* Hero */
-  .hero { padding: 64px 0 48px; display: grid; grid-template-columns: 1.05fr 1.15fr; gap: 38px; align-items: center; }
-  @media (max-width: 920px) { .hero { grid-template-columns: 1fr; padding-top: 38px; } }
-  h1 { font: 700 48px/1.05 var(--display); letter-spacing: 0.01em; margin-bottom: 16px; }
-  @media (max-width: 600px) { h1 { font-size: 36px; } }
-  h1 b { color: var(--pri); text-shadow: 0 0 22px rgba(var(--pri-rgb), 0.6); transition: color var(--ease); }
-  .hero-lead { color: var(--mut); font-size: 16px; max-width: 540px; margin-bottom: 26px; }
-
-  .cta-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-  .btn-dl {
-    position: relative; overflow: hidden; text-decoration: none;
-    display: inline-flex; align-items: center; gap: 11px;
-    padding: 15px 24px; border-radius: 12px; color: #fff;
-    font: 700 15px/1 var(--sans);
-    background: linear-gradient(135deg, #a855f7, #ff7a18);
-    box-shadow: 0 12px 34px rgba(var(--pri-rgb), 0.38);
-    will-change: transform;
-    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  .wp-nav.on {
+    background: var(--raised);
+    color: var(--txt);
+    border: 1px solid var(--line-hi);
   }
-  .btn-dl::after {
-    content: ""; position: absolute; inset: 0;
-    background: linear-gradient(135deg, #ff2d55, #22d3ee);
-    opacity: 0; will-change: opacity; transition: opacity var(--ease);
+  .wp-stage {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
-  [data-theme="crimson-cyan"] .btn-dl::after { opacity: 1; }
-  .btn-dl > * { position: relative; z-index: 1; }
-  .btn-dl:hover { transform: translateY(-3px) scale(1.015); }
-  .btn-dl:active { transform: translateY(0) scale(0.99); }
-  .btn-dl small { display: block; font: 600 11px/1.2 var(--mono); opacity: 0.9; margin-top: 3px; }
-  .btn-sec {
-    text-decoration: none; display: inline-flex; align-items: center; gap: 8px;
-    padding: 14px 18px; border-radius: 12px; color: var(--txt);
-    background: var(--panel); border: 1px solid var(--line-hi); font: 600 14px/1 var(--sans);
-    will-change: transform;
-    transition: border-color 0.24s ease, background-color var(--ease), transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  .wp-kpis {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
   }
-  .btn-sec:hover { border-color: var(--pri); transform: translateY(-2px); }
-
-  .hero-meta { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 16px; font: 600 11.5px/1 var(--mono); color: var(--mut); }
-  .hero-meta span { display: inline-flex; align-items: center; gap: 6px; }
-  .hero-meta b { color: var(--txt); }
-
-  .hero-art {
-    border-radius: 20px; border: 1px solid rgba(var(--pri-rgb), 0.45);
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
-    aspect-ratio: 16 / 9; background: #040308;
-    transition: border-color var(--ease);
-  }
-
-  /* Trust / Defender note */
-  .trust-bar {
-    margin-top: 18px; padding: 14px 18px; border-radius: 14px;
-    background: linear-gradient(90deg, rgba(34, 197, 94, 0.08), rgba(var(--pri-rgb), 0.08));
-    border: 1px solid rgba(34, 197, 94, 0.3);
-    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
-    font-size: 13px; color: var(--mut);
-  }
-  .trust-bar strong { color: var(--txt); }
-
-  /* Sections */
-  section { padding: 56px 0 12px; }
-  .kicker { font: 700 11px/1 var(--mono); letter-spacing: 0.22em; text-transform: uppercase; color: var(--pri); margin-bottom: 8px; transition: color var(--ease); }
-  h2 { font: 700 30px/1.12 var(--display); margin-bottom: 10px; }
-  .sec-sub { color: var(--mut); max-width: 680px; margin-bottom: 26px; }
-
-  .bento { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-  @media (max-width: 900px) { .bento { grid-template-columns: 1fr; } }
-  .feat {
-    position: relative; overflow: hidden;
-    background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01)), var(--panel);
-    border: 1px solid var(--line); border-radius: 16px; padding: 22px;
-    will-change: transform, opacity;
-    transition: border-color 0.28s ease, background-color var(--ease), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease, box-shadow 0.32s ease;
-  }
-  .feat::after, .hero-art::after, .art-frame::after {
-    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 4;
-    background: linear-gradient(112deg, transparent 36%, rgba(255,255,255,0.06) 50%, transparent 64%);
-    transform: translateX(-130%);
-    animation: siteSheen 6.5s ease-in-out infinite;
-  }
-  .feat:nth-child(2n)::after { animation-delay: 1.6s; }
-  .feat:nth-child(3n)::after { animation-delay: 3.1s; }
-  .hero-art img, .art-frame img { animation: siteFloat 8s ease-in-out infinite; }
-  .hero-art:hover img, .art-frame:hover img { animation-play-state: paused; transform: scale(1.03); }
-  @keyframes siteSheen { 0%, 18% { transform: translateX(-130%); } 54%, 100% { transform: translateX(135%); } }
-  @keyframes siteFloat { 0%, 100% { transform: scale(1.02) translateY(0); } 50% { transform: scale(1.06) translateY(-4px); } }
-  .feat-glow {
-    position: absolute; inset: 0; pointer-events: none; z-index: 3; border-radius: inherit; opacity: 0;
-    background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 50%), rgba(var(--pri-rgb), 0.22), rgba(var(--sec-rgb), 0.08) 44%, transparent 72%);
-    transition: opacity 0.28s ease;
-  }
-  .feat:hover > .feat-glow { opacity: 1; }
-  .has-focus .feat:not(:hover) { opacity: 0.52; transform: scale(0.986); }
-  .feat:hover {
-    z-index: 6; border-color: rgba(var(--pri-rgb), 0.9);
-    transform: translateY(-6px) scale(1.022);
-    box-shadow: 0 22px 54px rgba(0,0,0,0.6), 0 0 0 1.5px rgba(var(--pri-rgb), 0.65), 0 0 32px rgba(var(--pri-rgb), 0.28);
-  }
-  .feat-tag { font: 700 10.5px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--sec); margin-bottom: 10px; display: block; transition: color var(--ease); }
-  .feat h3 { font: 700 18px/1.2 var(--display); margin-bottom: 8px; }
-  .feat p { color: var(--mut); font-size: 13.5px; }
-
-  /* Interactive Overlay Preview */
-  .ov-stage {
-    position: relative; border-radius: 18px; overflow: hidden;
-    border: 1px solid var(--line-hi); background: #090710;
-    min-height: 280px; display: flex; flex-direction: column; justify-content: space-between; padding: 22px;
-  }
-  .ov-stage-bg { position: absolute; inset: 0; opacity: 0.28; }
-  .ov-stage-top { position: relative; z-index: 2; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-  .ov-tabs { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 26px; }
-  .ov-tabs button {
-    border: 1px solid var(--line-hi); background: rgba(7, 5, 12, 0.8); color: var(--mut);
-    font: 700 11px/1 var(--mono); padding: 9px 12px; border-radius: 9px; cursor: pointer; transition: 0.15s;
-  }
-  .ov-tabs button.on { background: rgba(var(--pri-rgb), 0.24); border-color: var(--pri); color: var(--txt); }
-  .ov-pill {
-    display: inline-flex; align-items: center; gap: 10px; height: 38px; padding: 0 14px 0 10px; border-radius: 99px;
-    background: rgba(9, 7, 16, 0.9); border: 1px solid rgba(var(--pri-rgb), 0.5); font-family: var(--mono);
-    box-shadow: 0 10px 26px rgba(0,0,0,0.55);
-  }
-  .ov-pill b { font: 700 18px/1 var(--display); color: #fff; }
-  .ov-pill em { font-style: normal; color: var(--sec); font-size: 10px; margin-left: 3px; }
-  .ov-pill span { font-size: 11px; color: var(--mut); }
-  .ov-card {
-    width: 245px; border-radius: 12px; background: rgba(9, 7, 16, 0.92);
-    border: 1px solid rgba(var(--pri-rgb), 0.45); overflow: hidden; box-shadow: 0 14px 36px rgba(0,0,0,0.65);
-  }
-  .ov-card-bar { height: 2px; background: linear-gradient(90deg, var(--pri), var(--sec)); }
-  .ov-card-body { padding: 11px 13px; font-family: var(--mono); }
-  .ov-card-fps { font: 700 30px/1 var(--display); color: #fff; }
-  .ov-card-row { display: flex; justify-content: space-between; font-size: 11px; color: var(--mut); margin-top: 6px; }
-  .ov-card-row strong { color: var(--txt); }
-
-  /* Showcase Split */
-  .split { display: grid; grid-template-columns: 1.1fr 1fr; gap: 28px; align-items: center; }
-  @media (max-width: 880px) { .split { grid-template-columns: 1fr; } }
-  .art-frame { border-radius: 18px; border: 1px solid var(--line-hi); aspect-ratio: 16 / 9; box-shadow: 0 20px 54px rgba(0,0,0,0.55); }
-
-  /* Install steps */
-  .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-  @media (max-width: 820px) { .steps { grid-template-columns: 1fr; } }
-  .step-num { font: 700 12px/1 var(--mono); color: var(--sec); margin-bottom: 8px; display: block; }
-
-  /* Footer */
-  footer {
-    margin-top: 72px; padding: 34px 0 46px; border-top: 1px solid var(--line);
-    color: var(--mut); font-size: 13px; display: flex; flex-direction: column; gap: 10px;
-  }
-  footer a { color: var(--pri-tint); text-decoration: none; }
-  footer a:hover { text-decoration: underline; }
-  .foot-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
-
-  /* ================= BOOT IGNITION SPLASH + HERO CHOREOGRAPHY ================= */
-  #boot-splash {
-    position: fixed; inset: 0; z-index: 9999;
+  .wp-kpi {
     background: var(--bg);
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
-    pointer-events: auto;
-    will-change: opacity, transform;
-    transition: opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1), transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 12px;
   }
-  #boot-splash::before {
-    content: ""; position: absolute; inset: 0; pointer-events: none;
-    background:
-      radial-gradient(520px 320px at 50% 46%, rgba(var(--pri-rgb), 0.22), transparent 70%),
-      radial-gradient(380px 240px at 58% 54%, rgba(var(--sec-rgb), 0.14), transparent 72%);
+  .wp-kpi small { display: block; font: 400 11px/1.2 var(--sans); color: var(--mut); }
+  .wp-kpi b { display: block; margin-top: 4px; font: 500 16px/1.1 var(--mono); font-variant-numeric: tabular-nums; color: var(--txt); }
+  .wp-chart {
+    background: var(--bg-chrome);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 12px;
   }
-  #boot-splash.done { opacity: 0; transform: scale(1.04); pointer-events: none; }
-  html.skip-splash #boot-splash { display: none !important; }
-  .boot-v { position: relative; z-index: 2; width: 112px; height: 112px; overflow: visible; }
-  .boot-v .b-beam { stroke-dasharray: 100; stroke-dashoffset: 100; animation: bootIgnite 0.78s cubic-bezier(0.22, 0.88, 0.32, 1) 0.08s forwards; }
-  .boot-v .b-glow { stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0; animation: bootIgnite 0.78s cubic-bezier(0.22, 0.88, 0.32, 1) 0.08s forwards, bootGlowIn 0.78s ease-out 0.08s forwards; }
-  .boot-v .b-spark { opacity: 0; transform-origin: 60px 83px; animation: bootSpark 0.75s ease-out 0.05s forwards; }
-  .boot-word {
-    position: relative; z-index: 2;
-    font: 700 28px/1 var(--display); letter-spacing: 0.44em; padding-left: 0.44em; color: #fff;
-    opacity: 0; transform: translateY(10px);
-    animation: bootWord 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0.34s forwards;
+  .wp-chart-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    font: 500 11.5px/1 var(--mono);
+    color: var(--soft);
   }
-  .boot-word b { color: var(--pri); text-shadow: 0 0 18px rgba(var(--pri-rgb), 0.85); }
-  .boot-bar {
-    position: relative; z-index: 2; width: 180px; height: 2px; border-radius: 99px;
-    background: rgba(255,255,255,0.08); overflow: hidden;
+  .wp-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 16px;
+    background: var(--bg-chrome);
+    border-top: 1px solid var(--line);
+    font: 400 12px/1.2 var(--sans);
+    color: var(--soft);
   }
-  .boot-bar i {
-    display: block; height: 100%; width: 100%;
-    background: linear-gradient(90deg, var(--pri), var(--sec));
-    transform-origin: left center; transform: scaleX(0);
-    animation: bootBar 0.88s cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards;
+  .wp-foot a {
+    color: var(--pri-tint);
+    text-decoration: none;
+    font-weight: 500;
   }
-  @keyframes bootIgnite { to { stroke-dashoffset: 0; } }
-  @keyframes bootGlowIn { 0% { opacity: 0; } 30% { opacity: 0.95; } 100% { opacity: 0.85; } }
-  @keyframes bootSpark { 0% { opacity: 0; transform: scale(0.3); } 30% { opacity: 1; transform: scale(1.3); } 100% { opacity: 0.4; transform: scale(0.95); } }
-  @keyframes bootWord { to { opacity: 1; transform: none; letter-spacing: 0.28em; padding-left: 0.28em; } }
-  @keyframes bootBar { to { transform: scaleX(1); } }
+  .wp-foot a:hover { text-decoration: underline; }
 
-  /* Hero choreographed entrance (runs cleanly as splash fades) */
-  .anim-in {
-    opacity: 0; transform: translateY(20px);
-    will-change: opacity, transform;
-    transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  .trust-strip {
+    padding: 14px 20px;
+    border-radius: 12px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    font-size: 13.5px;
+    color: var(--soft);
   }
-  .anim-in.art-in { transform: translateY(22px) scale(0.95); }
-  body.page-ready .anim-in { opacity: 1; transform: none; }
-  body.page-ready .d1 { transition-delay: 0.04s; }
-  body.page-ready .d2 { transition-delay: 0.11s; }
-  body.page-ready .d3 { transition-delay: 0.18s; }
-  body.page-ready .d4 { transition-delay: 0.25s; }
-  body.page-ready .d5 { transition-delay: 0.32s; }
-  body.page-ready .d6 { transition-delay: 0.20s; }
+  .trust-strip strong { font-weight: 500; color: var(--txt); }
+  .trust-strip a { color: var(--pri-tint); text-decoration: none; font-weight: 500; }
+  .trust-strip a:hover { text-decoration: underline; }
 
-  /* Scroll reveal for sections & cards */
-  .reveal {
-    opacity: 0; transform: translateY(24px);
-    will-change: opacity, transform;
-    transition: opacity 0.62s cubic-bezier(0.22, 1, 0.36, 1), transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+  /* Feature Grid */
+  .feat-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
   }
-  .reveal.in { opacity: 1; transform: none; }
-
-  /* Theme change circular wave — padrão oficial VONRYX (mantém slider do botão suave!) */
-  html.vt-switching *:not(.theme-switch):not(.theme-switch *),
-  html.vt-switching *:not(.theme-switch):not(.theme-switch *)::before,
-  html.vt-switching *:not(.theme-switch):not(.theme-switch *)::after {
-    transition: none !important;
+  .feat-card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation: none;
-    mix-blend-mode: normal;
+  .feat-ic {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    color: var(--soft);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 4px;
   }
-  ::view-transition-old(root) { z-index: 1; }
-  ::view-transition-new(root) {
-    z-index: 2;
-    animation: vtWave 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-  @keyframes vtWave {
-    from { clip-path: circle(0px at var(--vt-x, 50vw) var(--vt-y, 32px)); }
-    to   { clip-path: circle(var(--vt-r, 140vmax) at var(--vt-x, 50vw) var(--vt-y, 32px)); }
-  }
-  .theme-ring {
-    position: fixed; left: 0; top: 0; width: 24px; height: 24px; border-radius: 999px;
-    pointer-events: none; z-index: 9999; transform: translate(-50%, -50%) scale(0.2);
-    border: 2.5px solid var(--pri);
-    box-shadow: 0 0 28px rgba(var(--pri-rgb), 0.75), inset 0 0 20px rgba(var(--sec-rgb), 0.45);
-    animation: ringOut 0.66s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  }
-  @keyframes ringOut {
-    0%   { opacity: 0.95; transform: translate(-50%, -50%) scale(0.4); }
-    100% { opacity: 0; transform: translate(-50%, -50%) scale(85); }
+  .feat-card p {
+    font-size: 13.5px;
+    color: var(--soft);
+    line-height: 1.5;
   }
 
-  /* Side-page transition when navigating to/from Releases, Changelog & Segurança */
-  @view-transition { navigation: auto; }
-  main.wrap {
-    will-change: transform, opacity;
-    transition: transform 0.24s cubic-bezier(0.4, 0, 1, 1), opacity 0.22s ease;
+  /* Overlay Interactive Stage */
+  .ov-panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
   }
-  body.leaving-to-side main.wrap {
-    transform: translate3d(-44px, 0, 0);
-    opacity: 0;
+  .ov-top-bar {
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
   }
-  @keyframes homeReturnLeft {
-    from { opacity: 0; transform: translate3d(-40px, 0, 0); }
-    to   { opacity: 1; transform: translate3d(0, 0, 0); }
+  .ov-stage {
+    padding: 28px 24px;
+    background: var(--bg-chrome);
+    min-height: 216px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
   }
-  body.returning-from-side main.wrap {
-    animation: homeReturnLeft 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+  .ov-hud-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    border-radius: 8px;
+    background: var(--panel);
+    border: 1px solid rgba(var(--pri-rgb), 0.45);
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .ov-hud-card {
+    width: 288px;
+    padding: 14px 16px;
+    border-radius: 10px;
+    background: var(--panel);
+    border: 1px solid rgba(var(--pri-rgb), 0.45);
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    #boot-splash { display: none !important; }
-    .anim-in, .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
-    body.returning-from-side main.wrap { animation: none !important; }
+  /* Map Promo Card */
+  .map-callout {
+    background: var(--panel);
+    border: 1px solid var(--line-hi);
+    border-radius: 16px;
+    padding: 24px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+
+  /* Install Steps */
+  .steps-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .step-card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .step-card p {
+    font-size: 13.5px;
+    color: var(--soft);
+  }
+  .step-card strong {
+    font-weight: 500;
+    color: var(--txt);
+  }
+
+  @media (max-width: 960px) {
+    .hero,
+    .feat-grid,
+    .steps-3 {
+      grid-template-columns: 1fr;
+    }
+  }
+  @media (max-width: 560px) {
+    .wp-body { grid-template-columns: 1fr; }
+    .wp-side { display: none; }
+    .wp-kpis { grid-template-columns: 1fr; }
   }
 </style>
 </head>
 <body>
-<script>
-  // Sempre volta ao topo ao recarregar a página (F5)
-  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
-  if (window.location.hash) {
-    history.replaceState(null, "", window.location.pathname + window.location.search);
-  }
-  window.scrollTo(0, 0);
-  window.addEventListener("beforeunload", () => window.scrollTo(0, 0));
-  window.addEventListener("pageshow", () => window.scrollTo(0, 0));
-  try {
-    if (localStorage.getItem("vonryx-lab-theme") === "crimson-cyan") {
-      document.documentElement.dataset.theme = "crimson-cyan";
-    }
-    if (sessionStorage.getItem("vonryx-nav-from") === "sub") {
-      document.documentElement.classList.add("skip-splash");
-    }
-  } catch {}
-</script>
-<div id="boot-splash" aria-hidden="true">
-  <svg class="boot-v" viewBox="0 0 120 120" fill="none">
-    <defs>
-      <filter id="bootGlow" x="-45%" y="-45%" width="190%" height="190%">
-        <feGaussianBlur stdDeviation="3.4" result="b1" />
-        <feMerge><feMergeNode in="b1" /><feMergeNode in="SourceGraphic" /></feMerge>
-      </filter>
-    </defs>
-    <rect x="6" y="6" width="108" height="108" rx="26" fill="var(--bg2)" stroke="var(--line-hi)" stroke-width="1.8" />
-    <polygon points="18,24 31,32 56,92 53,99" fill="#3a3152" />
-    <polygon points="18,24 41,24 36,32 31,32" fill="#776b96" />
-    <polygon points="41,24 60,65 60,83 36,32" fill="#181227" />
-    <polygon points="102,24 89,32 64,92 67,99" fill="#3e2d3b" />
-    <polygon points="79,24 102,24 89,32 84,32" fill="var(--sec)" opacity="0.88" />
-    <polygon points="79,24 84,32 60,83 60,65" fill="#181227" />
-    <polygon points="53,99 67,99 64,92 60,83 56,92" fill="#1a142b" />
-    <circle class="b-spark" cx="60" cy="83" r="4.2" fill="var(--pri)" filter="url(#bootGlow)" />
-    <path class="b-glow" pathLength="100" d="M60 83 L36 32" stroke="var(--pri)" stroke-width="5.2" stroke-linecap="round" filter="url(#bootGlow)" />
-    <path class="b-glow" pathLength="100" d="M60 83 L84 32" stroke="var(--pri)" stroke-width="5.2" stroke-linecap="round" filter="url(#bootGlow)" />
-    <path class="b-beam" pathLength="100" d="M60 83 L36 32" stroke="var(--pri-tint)" stroke-width="2.2" stroke-linecap="round" />
-    <path class="b-beam" pathLength="100" d="M60 83 L84 32" stroke="var(--pri-tint)" stroke-width="2.2" stroke-linecap="round" />
-  </svg>
-  <div class="boot-word">VON<b>RYX</b></div>
-  <div class="boot-bar"><i></i></div>
-</div>
-<div class="cyber-grid" aria-hidden="true"></div>
-<canvas id="bg-particles" aria-hidden="true"></canvas>
-<div class="laser"></div>
 
-<header>
-  <div class="wrap nav-inner">
-    <a class="brand" href="#">
-      <span class="xfade" style="width:30px;height:30px;border-radius:8px;flex:none;">
-        <img class="layer-base" src="design-lab/icones/04-roxo-laranja/preview-64.png" alt="VONRYX" />
-        <img class="layer-alt" src="design-lab/icones/04-obsidian-monolith/preview-64.png" alt="VONRYX" />
-      </span>
+<header class="site-header">
+  <div class="wrap site-nav">
+    <a class="brand" href="index.html">
+      <svg width="26" height="26" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+        <rect x="4" y="4" width="112" height="112" rx="24" fill="#19191b" stroke="rgba(237,237,237,0.14)" stroke-width="3"/>
+        <polygon points="18,24 41,24 60,65 79,24 102,24 67,99 53,99" fill="#232325"/>
+        <path d="M79 24 L102 24 L84 64" stroke="#ff7a18" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M60 83 L36 32 M60 83 L84 32" stroke="#a855f7" stroke-width="4.5" stroke-linecap="round"/>
+      </svg>
       <span class="brand-word">VON<b>RYX</b></span>
     </a>
-    <nav class="nav-links">
-      <a href="#recursos">Recursos</a>
-      <a href="#overlay">Overlays</a>
-      <a href="#instalar">Como instalar</a>
+
+    <nav class="nav-links" aria-label="Navegação principal">
+      <a href="index.html" class="on">Início</a>
+      <a href="mapa.html">Mapa do App</a>
       <a href="releases.html">Releases</a>
       <a href="changelog.html">Changelog</a>
       <a href="seguranca.html">Segurança</a>
     </nav>
-    <div class="theme-switch" role="group" aria-label="Alternar tema">
-      <span class="theme-slider" aria-hidden="true"></span>
-      <button type="button" class="on" data-set-theme="purple-orange"><i class="sw-dot po" aria-hidden="true"></i>Roxo &amp; Laranja</button>
-      <button type="button" data-set-theme="crimson-cyan"><i class="sw-dot cc" aria-hidden="true"></i>Vermelho &amp; Ciano</button>
+
+    <div class="nav-end">
+      <a class="btn primary sm" id="nav-dl" href="releases.html">Baixar v0.3.2</a>
+      <button type="button" class="nav-menu-btn" id="menu-btn" aria-label="Abrir menu">
+        <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></svg>
+      </button>
     </div>
+  </div>
+  <div class="mobile-drawer" id="mobile-drawer">
+    <a href="index.html" class="on">Início</a>
+    <a href="mapa.html">Mapa do App</a>
+    <a href="releases.html">Releases</a>
+    <a href="changelog.html">Changelog</a>
+    <a href="seguranca.html">Segurança</a>
   </div>
 </header>
 
 <main class="wrap">
   <!-- HERO -->
-  <div class="hero">
+  <section class="hero" style="border-top:0;">
     <div>
-      <h1 class="anim-in d1">Performance real.<br><b>Zero</b> chute.</h1>
-      <p class="hero-lead anim-in d2">
-        Diagnóstico completo do PC, telemetria real de <strong>FPS in-game</strong>, overlay em 5 estilos e otimizador em 1 clique por jogo — leve, local e feito para extrair cada quadro.
+      <div class="kicker">Open-source para Windows 10 e 11 · x64</div>
+      <h1>Telemetria real de FPS e otimização local para seus jogos</h1>
+      <p class="lead">
+        Reúna sua biblioteca de 13 lojas PC, diagnostique o hardware, acompanhe FPS in-game sem injeção de DLL e otimize 100% dos jogos em 1 clique — tudo salvo apenas no seu PC.
       </p>
-      <div class="cta-row anim-in d3">
-        <a id="dl-main" class="btn-dl" href="releases.html">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <div>
-            <span id="dl-label">Baixar VONRYX</span>
-            <small id="dl-meta">Windows 10/11 · 64-bit</small>
-          </div>
+      <div class="hero-actions">
+        <a id="dl-main" class="btn primary lg" href="releases.html">
+          <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v8M4.75 7.5L8 10.75 11.25 7.5M2.75 13h10.5"/></svg>
+          <span id="dl-label">Baixar VONRYX v0.3.2</span>
         </a>
-        <a class="btn-sec" href="releases.html">Releases</a>
+        <a class="btn lg" href="mapa.html">Explorar mapa do app</a>
       </div>
-      <div class="hero-meta anim-in d4">
-        <span><b>100% Anti-Cheat Safe</b></span>
-        <span><b>Zero telemetria externa</b></span>
-        <span><b>~3,5 MB</b> ultraleve</span>
-      </div>
-    </div>
-
-    <div class="hero-art xfade anim-in art-in d6">
-      <img class="layer-base" src="design-lab/brand-kit/vonryx-motion-freeze.jpg?v=2" alt="VONRYX Motion-Freeze — Roxo &amp; Laranja" />
-      <img class="layer-alt" src="design-lab/brand-kit/vonryx-motion-freeze-crimson.jpg?v=2" alt="VONRYX Motion-Freeze — Vermelho &amp; Ciano" />
-    </div>
-  </div>
-
-  <div class="trust-bar anim-in d5">
-    <div><strong>✓ Código aberto (MIT) &amp; Microsoft Defender 100% limpo.</strong> Todos os dados ficam salvos apenas no seu PC.</div>
-    <div><a href="#instalar" style="color:var(--sec);font-weight:700;text-decoration:none;">Dica se o navegador avisar no download →</a></div>
-  </div>
-
-  <!-- FEATURES -->
-  <section id="recursos">
-    <div class="kicker">Tudo em um só lugar</div>
-    <h2>Feito para quem quer FPS de verdade</h2>
-    <p class="sec-sub">Sem bloatware e sem conta obrigatória — instale e use na hora.</p>
-    <div class="bento" id="bento-feats">
-      <div class="feat">
-        <span class="feat-tag">FPS In-Game Real</span>
-        <h3>Médio, Mínimo, Máximo e 1% Low</h3>
-        <p>Motor nativo de leitura em tempo real sem interferir no jogo — filtra automaticamente telas de carregamento e menus para mostrar apenas o FPS real da sua gameplay.</p>
-      </div>
-      <div class="feat">
-        <span class="feat-tag">Otimizador 1-Clique</span>
-        <h3>Perfis inteligentes por jogo</h3>
-        <p>Calibrado automaticamente para o seu PC (de placas integradas a GPUs topo de linha), com reversão em 1 clique e comparativo automático Antes → Depois.</p>
-      </div>
-      <div class="feat">
-        <span class="feat-tag">Diagnóstico Raio-X</span>
-        <h3>Score 0–100 + Otimizador do Windows</h3>
-        <p>Identifica gargalos escondidos no sistema e libera mais fluidez com otimizações seguras do Windows em 1 clique, 100% reversíveis.</p>
-      </div>
-      <div class="feat">
-        <span class="feat-tag">8 Launchers + Play</span>
-        <h3>Jogar ou Jogar e Medir</h3>
-        <p>Detecta Steam, Epic, Ubisoft, GOG, Xbox, EA, Battle.net, Rockstar e jogos manuais com capas automáticas e botão para abrir já medindo.</p>
-      </div>
-      <div class="feat">
-        <span class="feat-tag">Compartilhar</span>
-        <h3>Card de FPS + Showcase Interativo</h3>
-        <p>Gere em 1 clique um card PNG pronto para colar no WhatsApp/Discord com seu Antes → Depois, ou exporte um Showcase interativo completo.</p>
-      </div>
-      <div class="feat">
-        <span class="feat-tag">Sempre Atualizado</span>
-        <h3>Atualização Silenciosa</h3>
-        <p>Mantém o VONRYX sempre na versão mais recente em segundo plano (nunca durante partidas) sem precisar baixar instaladores manualmente.</p>
+      <div class="hero-facts">
+        <span id="dl-meta"><b>Windows 10/11</b> · 64-bit · ~3,4 MB</span>
+        <span><b>Anti-cheat safe</b> (PresentMon ETW)</span>
+        <span><b>0% telemetria externa</b></span>
       </div>
     </div>
-  </section>
 
-  <!-- INTERACTIVE OVERLAY -->
-  <section id="overlay">
-    <div class="kicker">Click-Through · Em Jogo</div>
-    <h2>5 estilos de Overlay em jogo</h2>
-    <p class="sec-sub">Só aparece quando o jogo está em foco — alterne estilos ao vivo sem sair da partida.</p>
-    <div class="ov-stage">
-      <div class="ov-stage-bg xfade">
-        <img class="layer-base" src="design-lab/brand-kit/vonryx-tiny-workers.jpg?v=2" alt="" />
-        <img class="layer-alt" src="design-lab/brand-kit/vonryx-tiny-workers-crimson.jpg?v=2" alt="" />
+    <!-- REAL PRODUCT PREVIEW -->
+    <div class="win-preview">
+      <div class="wp-tb">
+        <div class="wp-tb-l">
+          <svg width="16" height="16" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+            <rect x="4" y="4" width="112" height="112" rx="24" fill="#19191b" stroke="rgba(237,237,237,0.14)" stroke-width="3"/>
+            <polygon points="18,24 41,24 60,65 79,24 102,24 67,99 53,99" fill="#232325"/>
+            <path d="M79 24 L102 24 L84 64" stroke="#ff7a18" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M60 83 L36 32 M60 83 L84 32" stroke="#a855f7" stroke-width="4.5" stroke-linecap="round"/>
+          </svg>
+          <span class="wp-word">VON<b>RYX</b></span>
+          <span>v0.3.2</span>
+        </div>
+        <span style="display:inline-flex;align-items:center;gap:6px;"><span class="dot"></span>Monitor ativo</span>
       </div>
-      <div class="ov-stage-top">
-        <div id="ov-preview-box"></div>
-        <div style="font:700 11px/1.5 var(--mono);color:var(--pri-tint);background:rgba(7,5,12,0.78);padding:8px 12px;border-radius:9px;border:1px solid var(--line-hi);">
-          Alt+Shift+O · Mostrar / Esconder<br>Alt+Shift+P · Trocar estilo
+
+      <div class="wp-body">
+        <div class="wp-side">
+          <div class="wp-nav on"><span>Jogos</span><span class="mono" style="color:var(--mut);font-size:11px;">21</span></div>
+          <div class="wp-nav"><span>Painel</span></div>
+          <div class="wp-nav"><span>Diagnóstico</span></div>
+          <div class="wp-nav"><span>Sessões</span><span class="mono" style="color:var(--mut);font-size:11px;">12</span></div>
+          <div class="wp-nav"><span>Ajustes</span></div>
+        </div>
+        <div class="wp-stage">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div>
+              <div style="font-size:11px;color:var(--mut);">Delta Force · Depois · Máximo FPS</div>
+              <div style="font-size:15px;font-weight:500;">Desempenho medido in-game</div>
+            </div>
+            <span class="tag ok">+18,4% vs Antes</span>
+          </div>
+          <div class="wp-kpis">
+            <div class="wp-kpi"><small>Média in-game</small><b style="color:var(--pri-tint);">192,7 FPS</b></div>
+            <div class="wp-kpi"><small>1% low</small><b style="color:var(--sec-tint);">138,4 FPS</b></div>
+            <div class="wp-kpi"><small>Score do PC</small><b style="color:var(--grn);">94/100</b></div>
+          </div>
+          <div class="wp-chart">
+            <div class="wp-chart-head">
+              <span>Telemetria de FPS · in-game</span>
+              <span style="color:var(--sec-tint);">5,19 ms · 0 stutters</span>
+            </div>
+            <svg viewBox="0 0 420 96" style="width:100%;height:auto;display:block;" aria-hidden="true">
+              <defs><linearGradient id="hpArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ff7a18" stop-opacity="0.18"/><stop offset="100%" stop-color="#ff7a18" stop-opacity="0"/></linearGradient></defs>
+              <line x1="0" y1="20" x2="420" y2="20" stroke="rgba(237,237,237,0.07)"/>
+              <line x1="0" y1="54" x2="420" y2="54" stroke="rgba(237,237,237,0.07)"/>
+              <line x1="0" y1="88" x2="420" y2="88" stroke="rgba(237,237,237,0.07)"/>
+              <path d="M0,44 L24,38 L48,34 L72,41 L96,46 L120,35 L144,29 L168,39 L192,36 L216,32 L240,40 L264,37 L288,33 L312,26 L336,34 L360,42 L384,35 L420,31 L420,88 L0,88 Z" fill="url(#hpArea)"/>
+              <path d="M0,44 L24,38 L48,34 L72,41 L96,46 L120,35 L144,29 L168,39 L192,36 L216,32 L240,40 L264,37 L288,33 L312,26 L336,34 L360,42 L384,35 L420,31" fill="none" stroke="#ff7a18" stroke-width="2" stroke-linejoin="round"/>
+              <line x1="312" y1="10" x2="312" y2="88" stroke="rgba(237,237,237,0.22)" stroke-dasharray="3 3"/>
+              <circle cx="312" cy="26" r="4" fill="#ff7a18" stroke="#0f0f10" stroke-width="1.5"/>
+            </svg>
+          </div>
         </div>
       </div>
-      <div class="ov-tabs" id="ov-tabs">
-        <button type="button" class="on" data-ov="01">Laser Pill</button>
-        <button type="button" data-ov="02">Telemetry Strip</button>
-        <button type="button" data-ov="03">Cockpit Card</button>
-        <button type="button" data-ov="04">Stealth Floating</button>
-        <button type="button" data-ov="05">Dynamic Pulse</button>
+
+      <div class="wp-foot">
+        <span>Explore todas as 5 telas, otimizador, gráfico e 6 overlays ao vivo</span>
+        <a href="mapa.html">Abrir mapa interativo →</a>
       </div>
     </div>
   </section>
 
-  <!-- TINY WORKERS / BRAND SPLIT -->
-  <section>
-    <div class="split">
-      <div class="art-frame xfade">
-        <img class="layer-base" src="design-lab/brand-kit/vonryx-tiny-workers.jpg?v=2" alt="VONRYX Tiny Workers Diorama" />
-        <img class="layer-alt" src="design-lab/brand-kit/vonryx-tiny-workers-crimson.jpg?v=2" alt="VONRYX Tiny Workers Diorama Clássico" />
-      </div>
+  <div class="trust-strip">
+    <div><strong>Código aberto (MIT) · Microsoft Defender 100% limpo · Zero PowerShell.</strong> Todos os dados e backups ficam somente no seu computador.</div>
+    <a href="seguranca.html">Ler política de privacidade e segurança →</a>
+  </div>
+
+  <!-- RECURSOS -->
+  <section class="sec" id="recursos">
+    <div class="sec-head">
       <div>
-        <div class="kicker">Engenharia Ultraleve</div>
-        <h2>Dois temas oficiais, identidade própria</h2>
-        <p class="sec-sub" style="margin-bottom:0;">
-          Alterne entre <strong>★ Roxo &amp; Laranja (Oficial)</strong> e <strong>Vermelho &amp; Ciano (Clássico)</strong> em Ajustes — o tema sincroniza ao vivo no aplicativo, no splash, nos 5 overlays e no Showcase HTML.
-        </p>
+        <div class="kicker">Recursos principais</div>
+        <h2>Tudo para medir, organizar e extrair mais quadros</h2>
+        <p class="sec-sub">Sem conta obrigatória, sem nuvem e sem impacto no jogo</p>
       </div>
+    </div>
+
+    <div class="feat-grid">
+      <div class="feat-card">
+        <span class="feat-ic">
+          <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4.25" width="12" height="7.5" rx="3"/><path d="M5.5 6.5v3M4 8h3M10.5 7.25h.01M12 8.75h.01"/></svg>
+        </span>
+        <h3>Biblioteca estilo Playnite (13 lojas PC)</h3>
+        <p>Importa jogos instalados e não instalados da Steam, Epic, GOG Galaxy, Playnite, EA, Ubisoft, Xbox, Battle.net, Riot, Amazon, itch.io, Rockstar e Minecraft, com filtros salvos, cards P / M / G e instalação em 1 clique.</p>
+      </div>
+
+      <div class="feat-card">
+        <span class="feat-ic">
+          <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 1.75L3.5 9h4.25L7 14.25 12.5 7H8.25L9 1.75z"/></svg>
+        </span>
+        <h3>Otimizador 1-clique em 100% dos jogos</h3>
+        <p>Recomenda a melhor opção na primeira abertura de cada título, traz 24 perfis nativos + Unreal + otimização Universal Windows/Runtime, backup byte-a-byte imutável e fluxo automático Antes → Depois.</p>
+      </div>
+
+      <div class="feat-card">
+        <span class="feat-ic">
+          <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8.5h2.5l1.75-4.5 2.5 8 1.75-3.5H14"/></svg>
+        </span>
+        <h3>Telemetria in-game anti-cheat safe</h3>
+        <p>Usa Intel PresentMon 2.6.0 via ETW standby sem injeção de DLL, filtra menus e telas de carregamento automaticamente e conta com fallback nativo ADL2/NVML/PDH para jogos com anti-cheat rigoroso.</p>
+      </div>
+
+      <div class="feat-card">
+        <span class="feat-ic">
+          <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.25" y="2.25" width="11.5" height="11.5" rx="2"/><path d="M5 10.5V7M8 10.5V5.25M11 10.5V8"/></svg>
+        </span>
+        <h3>Raio-X do PC + 5 ajustes do Windows</h3>
+        <p>Verifica hardware, ReBAR/SAM real via cfgmgr32, taxa de atualização do monitor e aplica 5 otimizações seguras do Windows em 1 clique, todas 100% reversíveis.</p>
+      </div>
+
+      <div class="feat-card">
+        <span class="feat-ic">
+          <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5M12 9.5v3a1 1 0 01-1 1H3.5a1 1 0 01-1-1V5a1 1 0 011-1h3"/></svg>
+        </span>
+        <h3>Relatório HTML/PDF e Card PNG</h3>
+        <p>Exporte um relatório interativo de desempenho em grafite fosco pronto para salvar em PDF, ou copie em 1 clique um Card PNG 1200×675 com seu ganho Antes → Depois.</p>
+      </div>
+
+      <div class="feat-card">
+        <span class="feat-ic">
+          <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v8M4.75 7.5L8 10.75 11.25 7.5M2.75 13h10.5"/></svg>
+        </span>
+        <h3>Atualizações automáticas inteligentes</h3>
+        <p>Novas versões chegam e são verificadas (Ed25519) em segundo plano, nunca durante jogos. Você só aceita para reiniciar — ou agenda para aplicar automaticamente ao fechar o jogo.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 OVERLAYS -->
+  <section class="sec" id="overlays">
+    <div class="sec-head">
+      <div>
+        <div class="kicker">Click-through · 6 estilos HUD</div>
+        <h2>Overlay ultraleve em jogo (incluindo Pro Telemetry)</h2>
+        <p class="sec-sub">Aparece apenas quando o jogo está em primeiro plano, sem blur no DWM e com leitura nativa AMD ADL2, NVIDIA NVML e Afterburner/RTSS</p>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--mut);">
+        <kbd>Alt</kbd><kbd>Shift</kbd><kbd>O</kbd> <span>Mostrar/ocultar</span>
+        <span style="opacity:0.3;">·</span>
+        <kbd>Alt</kbd><kbd>Shift</kbd><kbd>P</kbd> <span>Trocar estilo</span>
+      </div>
+    </div>
+
+    <div class="ov-panel">
+      <div class="ov-top-bar">
+        <div class="seg-bar" id="ov-tabs">
+          <button type="button" class="seg-btn" data-ov="01">01 Laser Pill</button>
+          <button type="button" class="seg-btn" data-ov="02">02 Telemetry Strip</button>
+          <button type="button" class="seg-btn" data-ov="03">03 Cockpit Card</button>
+          <button type="button" class="seg-btn" data-ov="04">04 Stealth</button>
+          <button type="button" class="seg-btn" data-ov="05">05 Dynamic Pulse</button>
+          <button type="button" class="seg-btn on" data-ov="06">06 Pro Telemetry</button>
+        </div>
+        <span class="tag">4 Hz · 0% injeção</span>
+      </div>
+      <div class="ov-stage">
+        <div id="ov-preview-box"></div>
+        <div style="max-width:360px;font-size:13.5px;color:var(--soft);">
+          <div style="color:var(--txt);font-weight:500;margin-bottom:4px;">Estilo 06 · Pro Telemetry</div>
+          Exibe FPS, 1%/0,1% low, frametime, temperatura, clock, watts e ventoinha da GPU, uso/clock da CPU, VRAM, RAM e API gráfica (<code>D3D12</code> / <code>Vulkan</code>) com escala de 80% a 130%.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MAP CALLOUT -->
+  <section class="sec">
+    <div class="map-callout">
+      <div>
+        <div class="kicker">Teste sem instalar</div>
+        <h2 style="font-size:22px;">Veja o app por dentro antes de baixar</h2>
+        <p class="sec-sub" style="margin-top:6px;">O Mapa Interativo reproduz as 5 telas reais do VONRYX, os filtros de biblioteca, o gráfico de FPS e os módulos Rust conectados a cada recurso.</p>
+      </div>
+      <a class="btn primary lg" href="mapa.html">Abrir mapa interativo</a>
     </div>
   </section>
 
   <!-- INSTALL STEPS -->
-  <section id="instalar">
-    <div class="kicker">Instalação em 30 segundos</div>
-    <h2>Como instalar no Windows 10 / 11</h2>
-    <p class="sec-sub">Como o projeto é independente e open-source (com pedido de assinatura Authenticode em análise na SignPath Foundation), o navegador pode mostrar um aviso na primeira vez:</p>
-    <div class="steps" id="install-steps">
-      <div class="feat">
-        <span class="step-num">Etapa 1</span>
-        <h3>Baixe o instalador</h3>
-        <p>Clique em <strong>Baixar VONRYX</strong>. Se o navegador pausar o download, clique em <strong><code>...</code> → Manter → Mostrar mais → Manter assim mesmo</strong>.</p>
+  <section class="sec" id="instalar">
+    <div class="sec-head">
+      <div>
+        <div class="kicker">Instalação rápida</div>
+        <h2>Como instalar no Windows 10 ou 11</h2>
+        <p class="sec-sub">Projeto independente e open-source com pedido de certificado Authenticode na SignPath Foundation</p>
       </div>
-      <div class="feat">
-        <span class="step-num">Etapa 2</span>
+    </div>
+
+    <div class="steps-3">
+      <div class="step-card">
+        <span class="tag">Etapa 1</span>
+        <h3>Baixe o instalador oficial</h3>
+        <p>Clique em <strong>Baixar VONRYX</strong> ou escolha uma versão em <a href="releases.html" style="color:var(--pri-tint);text-decoration:none;">Releases</a>. Se o navegador exibir alerta por ser app independente, escolha <strong>Manter</strong>.</p>
+      </div>
+      <div class="step-card">
+        <span class="tag">Etapa 2</span>
         <h3>Execute o setup</h3>
-        <p>Se aparecer a tela azul do SmartScreen (<em>"O Windows protegeu o computador"</em>), clique em <strong>Mais informações → Executar assim mesmo</strong>.</p>
+        <p>Se aparecer a janela do Windows SmartScreen na primeira instalação, clique em <strong>Mais informações</strong> e em <strong>Executar assim mesmo</strong>. O instalador configura automaticamente a inicialização limpa.</p>
       </div>
-      <div class="feat">
-        <span class="step-num">Etapa 3</span>
-        <h3>Otimize e jogue</h3>
-        <p>Abra o VONRYX, escolha o perfil do seu jogo em 1 clique e acompanhe seu ganho real de FPS na hora.</p>
+      <div class="step-card">
+        <span class="tag">Etapa 3</span>
+        <h3>Otimize e acompanhe</h3>
+        <p>Abra o VONRYX, selecione qualquer jogo detectado para ver a melhor opção recomendada para o seu PC e clique em <strong>Jogar e medir</strong>.</p>
       </div>
     </div>
   </section>
 
-  <footer>
-    <div class="foot-row">
-      <div><strong>VONRYX</strong> · Software Open Source (Licença MIT) · Inclui Intel PresentMon</div>
-      <div style="display:flex;gap:16px;flex-wrap:wrap;">
+  <footer class="site-footer">
+    <div class="footer-row">
+      <div><strong style="font-family:var(--disp);letter-spacing:0.12em;color:var(--txt);">VONRYX</strong> · Software Open Source (Licença MIT) · Inclui Intel PresentMon</div>
+      <div class="footer-links">
+        <a href="mapa.html">Mapa do App</a>
         <a href="releases.html">Releases</a>
         <a href="changelog.html">Changelog</a>
         <a href="seguranca.html">Privacidade &amp; Segurança</a>
       </div>
     </div>
-    <div>Free code signing provided by <a href="https://signpath.io/" target="_blank" rel="noopener">SignPath.io</a>, certificate by <a href="https://signpath.org/" target="_blank" rel="noopener">SignPath Foundation</a>.</div>
+    <div class="footer-sub">Free code signing provided by <a href="https://signpath.io/" target="_blank" rel="noopener">SignPath.io</a>, certificate by <a href="https://signpath.org/" target="_blank" rel="noopener">SignPath Foundation</a>.</div>
   </footer>
 </main>
 
 <script>
-  let activeOvId = "01";
-  let ovState = { fps: 144, low1: 112, low01: 94, ms: 6.9, gpu: 96, sec: 134 };
-  function buildOvHtml(id, s) {
-    const t = `${String(Math.floor(s.sec / 60)).padStart(2, "0")}:${String(s.sec % 60).padStart(2, "0")}`;
-    const map = {
-      "01": `<div class="ov-pill"><b>${s.fps}<em>FPS</em></b><span>1% <strong style="color:#fff">${s.low1}</strong></span><span><strong style="color:#fff">${s.ms.toFixed(1)}</strong>ms</span><span>GPU <strong style="color:var(--sec)">${s.gpu}%</strong></span></div>`,
-      "02": `<div class="ov-card" style="width:290px"><div class="ov-card-bar"></div><div class="ov-card-body"><div style="display:flex;justify-content:space-between;align-items:baseline"><div class="ov-card-fps">${s.fps} <small style="font-size:11px;color:var(--sec)">FPS</small></div><div style="font-size:11px;color:var(--mut)">1% <strong style="color:#fff">${s.low1}</strong> · <strong style="color:#fff">${s.ms.toFixed(1)}</strong>ms</div></div><div style="height:24px;margin-top:8px;border-radius:6px;background:linear-gradient(90deg,rgba(var(--pri-rgb),0.2),rgba(var(--sec-rgb),0.2));border:1px solid rgba(255,255,255,0.08)"></div></div></div>`,
-      "03": `<div class="ov-card"><div class="ov-card-bar"></div><div class="ov-card-body"><div style="display:flex;justify-content:space-between;font-size:10px;color:var(--mut);margin-bottom:8px"><span>VON<b style="color:var(--pri)">RYX</b></span><span style="color:var(--pri-tint)">● ${t}</span></div><div class="ov-card-fps">${s.fps} <small style="font-size:12px;color:var(--sec)">FPS</small></div><div class="ov-card-row"><span>1% / 0.1% Low</span><strong>${s.low1} / ${s.low01}</strong></div><div class="ov-card-row"><span>GPU Busy</span><strong style="color:var(--sec)">${s.gpu}%</strong></div><div class="ov-card-row"><span>Stutters</span><strong style="color:var(--grn)">0</strong></div></div></div>`,
-      "04": `<div style="font-family:var(--mono);text-shadow:0 2px 6px #000"><div style="font:700 28px/1 var(--display);color:#fff">${s.fps} <small style="font:700 11px/1 var(--mono);color:var(--sec)">FPS</small> <span style="font:700 12px/1 var(--mono);color:var(--pri-tint)">${s.ms.toFixed(1)} ms</span></div><div style="font-size:11px;color:var(--txt);margin-top:4px">1% <b>${s.low1}</b> · GPU <b>${s.gpu}%</b> · <span style="color:var(--sec)">GPU</span> · ${t}</div></div>`,
-      "05": `<div style="display:flex;flex-direction:column;gap:6px"><div class="ov-pill" style="border-radius:10px"><b>${s.fps}<em>FPS</em></b><span>${s.ms.toFixed(1)}ms</span></div><div style="padding:6px 10px;border-radius:9px;background:linear-gradient(90deg,rgba(var(--pri-rgb),0.28),rgba(var(--sec-rgb),0.26));border:1px solid rgba(var(--sec-rgb),0.62);font:700 10.5px/1 var(--mono);color:#fff"><span style="background:var(--sec);color:#07050c;padding:2px 6px;border-radius:4px;margin-right:6px">ALERTA</span>STUTTER 38.2ms · GARGALO GPU</div></div>`
-    };
-    return map[id] || map["01"];
+const menuBtn = document.getElementById("menu-btn");
+const drawer = document.getElementById("mobile-drawer");
+menuBtn?.addEventListener("click", () => drawer.classList.toggle("open"));
+
+let activeOv = "06";
+function renderOv(id) {
+  activeOv = id;
+  const box = document.getElementById("ov-preview-box");
+  if (id === "01") {
+    box.innerHTML = `<div class="ov-hud-pill"><b style="font-size:20px;">185 <span style="color:var(--sec);font-size:11px;">FPS</span></b><span style="font-size:12px;color:var(--soft);">1% 132 · 5,4 ms · GPU 96%</span></div>`;
+  } else if (id === "02") {
+    box.innerHTML = `<div class="ov-hud-card"><div style="display:flex;justify-content:space-between;align-items:baseline;"><b style="font-size:24px;">185 <span style="color:var(--sec);font-size:11px;">FPS</span></b><span style="font-size:11.5px;color:var(--soft);">1% 132 · 5,4 ms</span></div><div style="height:28px;margin-top:10px;border-radius:6px;background:var(--bg-chrome);border:1px solid var(--line);display:flex;align-items:flex-end;gap:3px;padding:4px;">${[60,74,68,78,84,72,80,76,86,79,82,78].map((h)=>`<span style="flex:1;height:${h}%;background:var(--pri);border-radius:1px;"></span>`).join("")}</div></div>`;
+  } else if (id === "03") {
+    box.innerHTML = `<div class="ov-hud-card"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-bottom:6px;"><span>VON<b style="color:var(--pri);">RYX</b></span><span>04:18</span></div><b style="font-size:26px;">185 <span style="color:var(--sec);font-size:11px;">FPS</span></b><div style="display:flex;justify-content:space-between;font-size:12px;color:var(--soft);margin-top:8px;"><span>1% / 0,1% low</span><strong style="color:var(--txt);">132 / 114</strong></div><div style="display:flex;justify-content:space-between;font-size:12px;color:var(--soft);margin-top:4px;"><span>GPU / CPU</span><strong style="color:var(--sec-tint);">96% / 44%</strong></div></div>`;
+  } else if (id === "04") {
+    box.innerHTML = `<div class="mono"><div style="font-size:26px;font-weight:500;">185 <span style="font-size:12px;color:var(--sec);">FPS</span> <span style="font-size:12px;color:var(--soft);">5,4 ms</span></div><div style="font-size:12px;color:var(--soft);margin-top:4px;">1% 132 · GPU 96% · 04:18</div></div>`;
+  } else if (id === "05") {
+    box.innerHTML = `<div style="display:flex;flex-direction:column;gap:8px;"><div class="ov-hud-pill"><b style="font-size:20px;">185 <span style="color:var(--sec);font-size:11px;">FPS</span></b><span style="font-size:12px;color:var(--soft);">5,4 ms</span></div><span class="tag sec">Stutter 31,4 ms · Gargalo GPU</span></div>`;
+  } else {
+    box.innerHTML = `<div class="ov-hud-card" style="width:308px;"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-bottom:8px;"><span>D3D12 · 2560×1080</span><span style="color:var(--pri-tint);">PRO TELEMETRY</span></div><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px;"><span style="color:var(--pri-tint);">FPS</span><b>185 · 1% 132 · 5,4 ms</b></div><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px;"><span style="color:var(--sec-tint);">GPU</span><span>96% · 61 °C · 2840 MHz · 242 W</span></div><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px;"><span style="color:var(--soft);">CPU</span><span>44% · 58 °C · 4.05 GHz</span></div><div style="display:flex;justify-content:space-between;font-size:12.5px;"><span style="color:var(--soft);">MEM</span><span>VRAM 9,8 GB · RAM 14,2 GB</span></div></div>`;
   }
+  document.querySelectorAll("#ov-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.ov === id));
+}
+document.querySelectorAll("#ov-tabs button").forEach((b) => b.addEventListener("click", () => renderOv(b.dataset.ov)));
+renderOv("06");
 
-  function renderOv(id) {
-    activeOvId = id || "01";
-    document.getElementById("ov-preview-box").innerHTML = buildOvHtml(activeOvId, ovState);
-    document.querySelectorAll("#ov-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.ov === activeOvId));
-  }
-  document.querySelectorAll("#ov-tabs button").forEach((b) => b.addEventListener("click", () => renderOv(b.dataset.ov)));
-  renderOv("01");
-  setInterval(() => {
-    if (document.hidden) return;
-    const ms = Number((6.7 + (Math.random() - 0.5) * 0.6).toFixed(1));
-    const fps = Math.round(1000 / ms);
-    ovState = { fps, low1: Math.round(fps * 0.78), low01: Math.round(fps * 0.65), ms, gpu: Math.round(94 + Math.random() * 4), sec: ovState.sec + 1 };
-    document.getElementById("ov-preview-box").innerHTML = buildOvHtml(activeOvId, ovState);
-  }, 950);
+function fmtBuildTag(tag) {
+  const clean = (tag || "").trim().replace(/[-+].*$/, "");
+  return clean ? (/^v/i.test(clean) ? clean : `v${clean}`) : "v0.3.2";
+}
 
-  // Focus spotlight individual nos cards de recursos e passos de instalação
-  ["#bento-feats", "#install-steps"].forEach((sel) => {
-    const box = document.querySelector(sel);
-    if (!box) return;
-    const items = Array.from(box.querySelectorAll(".feat"));
-    items.forEach((item) => {
-      const g = document.createElement("span");
-      g.className = "feat-glow";
-      g.setAttribute("aria-hidden", "true");
-      item.appendChild(g);
-      item.addEventListener("mouseenter", () => box.classList.add("has-focus"));
-      item.addEventListener("mouseleave", () => {
-        if (!items.some((el) => el.matches(":hover"))) box.classList.remove("has-focus");
-      });
-      item.addEventListener("mousemove", (e) => {
-        const r = item.getBoundingClientRect();
-        item.style.setProperty("--mx", `${e.clientX - r.left}px`);
-        item.style.setProperty("--my", `${e.clientY - r.top}px`);
-      }, { passive: true });
-    });
-    box.addEventListener("mouseleave", () => box.classList.remove("has-focus"));
-  });
-
-  function syncThemeSlider(instant) {
-    const sw = document.querySelector(".theme-switch");
-    if (!sw) return;
-    const slider = sw.querySelector(".theme-slider");
-    const active = sw.querySelector("button.on") || sw.querySelector("button");
-    if (!slider || !active) return;
-    if (instant) {
-      const prevT = slider.style.transition;
-      slider.style.transition = "none";
-      slider.style.width = `${active.offsetWidth}px`;
-      slider.style.transform = `translateX(${active.offsetLeft}px)`;
-      void slider.offsetWidth;
-      slider.style.transition = prevT;
-    } else {
-      slider.style.width = `${active.offsetWidth}px`;
-      slider.style.transform = `translateX(${active.offsetLeft}px)`;
+fetch("https://api.github.com/repos/Holopocran/Vonryx/releases/latest")
+  .then((r) => (r.ok ? r.json() : null))
+  .then((rel) => {
+    if (!rel || !rel.tag_name) return;
+    const nice = fmtBuildTag(rel.tag_name);
+    const exe = (rel.assets || []).find((a) => a.name && a.name.endsWith("-setup.exe"));
+    document.getElementById("dl-label").textContent = `Baixar VONRYX ${nice}`;
+    document.getElementById("nav-dl").textContent = `Baixar ${nice}`;
+    if (exe) {
+      const mb = (exe.size / (1024 * 1024)).toFixed(2).replace(".", ",");
+      document.getElementById("dl-main").href = exe.browser_download_url;
+      document.getElementById("nav-dl").href = exe.browser_download_url;
+      document.getElementById("dl-meta").innerHTML = `<b>Windows 10/11</b> · 64-bit · ${mb} MB`;
     }
-  }
-
-  function spawnThemeRing(x, y) {
-    const ring = document.createElement("div");
-    ring.className = "theme-ring";
-    ring.style.left = `${x}px`;
-    ring.style.top = `${y}px`;
-    document.body.appendChild(ring);
-    setTimeout(() => ring.remove(), 700);
-  }
-
-  function applyThemeDom(theme, instantSlider) {
-    document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem("vonryx-lab-theme", theme); } catch {}
-    document.querySelectorAll("[data-set-theme]").forEach((b) => b.classList.toggle("on", b.dataset.setTheme === theme));
-    syncThemeSlider(!!instantSlider);
-  }
-
-  function setLandingTheme(t, ev) {
-    const theme = t === "crimson-cyan" ? "crimson-cyan" : "purple-orange";
-    const prev = document.documentElement.dataset.theme || "purple-orange";
-    if (!ev || prev === theme) {
-      applyThemeDom(theme, true);
-      return;
-    }
-    const rect = ev.currentTarget ? ev.currentTarget.getBoundingClientRect() : null;
-    const x = ev.clientX || (rect ? rect.left + rect.width / 2 : window.innerWidth / 2);
-    const y = ev.clientY || (rect ? rect.top + rect.height / 2 : 36);
-    const maxR = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
-
-    document.documentElement.style.setProperty("--vt-x", `${x}px`);
-    document.documentElement.style.setProperty("--vt-y", `${y}px`);
-    document.documentElement.style.setProperty("--vt-r", `${maxR}px`);
-    spawnThemeRing(x, y);
-    window.dispatchEvent(new CustomEvent("vonryx-theme-pulse", { detail: { x, y } }));
-
-    if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      document.documentElement.classList.add("vt-switching");
-      const vt = document.startViewTransition(() => applyThemeDom(theme, false));
-      vt.finished.finally(() => document.documentElement.classList.remove("vt-switching"));
-    } else {
-      applyThemeDom(theme, false);
-    }
-  }
-  document.querySelectorAll("[data-set-theme]").forEach((btn) => {
-    btn.addEventListener("click", (ev) => setLandingTheme(btn.dataset.setTheme, ev));
-  });
-  applyThemeDom(document.documentElement.dataset.theme || "purple-orange", true);
-  window.addEventListener("resize", () => syncThemeSlider(true), { passive: true });
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => syncThemeSlider(true));
-  requestAnimationFrame(() => syncThemeSlider(true));
-
-  // Boot splash Monolith V + Hero coreografado + Scroll Reveal GPU
-  // (Se estiver voltando de uma página lateral como Releases/Changelog/Segurança, pula o splash e desliza da esquerda!)
-  (function initIntroAndReveal() {
-    const splash = document.getElementById("boot-splash");
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let fromSub = false;
-    try {
-      if (sessionStorage.getItem("vonryx-nav-from") === "sub") {
-        fromSub = true;
-        sessionStorage.removeItem("vonryx-nav-from");
-      }
-    } catch {}
-
-    const finishBoot = (instant) => {
-      if (splash) {
-        if (instant) {
-          splash.style.display = "none";
-        } else {
-          splash.classList.add("done");
-          setTimeout(() => { splash.style.display = "none"; }, 560);
-        }
-      }
-      document.body.classList.add("page-ready");
-      if (fromSub && !reduced) {
-        document.body.classList.add("returning-from-side");
-      }
-    };
-    if (reduced || !splash || fromSub) {
-      finishBoot(true);
-    } else {
-      setTimeout(() => finishBoot(false), 980);
-    }
-
-    // Transição lateral suave ao abrir Releases, Changelog ou Segurança
-    let leaving = false;
-    window.addEventListener("pageshow", () => {
-      leaving = false;
-      document.body.classList.remove("leaving-to-side");
-    });
-    document.addEventListener("click", (e) => {
-      if (leaving || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-      const a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
-      if (!a || a.hasAttribute("download") || a.target === "_blank") return;
-      const raw = a.getAttribute("href") || "";
-      if (!raw || raw.startsWith("#") || /^https?:\/\//i.test(raw) || raw.startsWith("mailto:")) return;
-      if (reduced) return;
-      e.preventDefault();
-      leaving = true;
-      document.body.classList.add("leaving-to-side");
-      setTimeout(() => window.location.assign(a.href), 210);
-    });
-
-    const targets = document.querySelectorAll("section .feat, section .ov-stage, section .split, section h2");
-    targets.forEach((el) => el.classList.add("reveal"));
-    if ("IntersectionObserver" in window && !reduced) {
-      const obs = new IntersectionObserver((entries) => {
-        entries.forEach((en) => {
-          if (en.isIntersecting) {
-            en.target.classList.add("in");
-            obs.unobserve(en.target);
-          }
-        });
-      }, { threshold: 0.12 });
-      targets.forEach((el) => obs.observe(el));
-    } else {
-      targets.forEach((el) => el.classList.add("in"));
-    }
-  })();
-
-  function fmtBuildTag(tag) {
-    const clean = (tag || "").trim().replace(/[-+].*$/, "");
-    if (!clean) return "";
-    return /^v/i.test(clean) ? clean : `v${clean}`;
-  }
-
-  // Busca automaticamente a última release publicada
-  fetch("https://api.github.com/repos/Holopocran/Vonryx/releases/latest")
-    .then((r) => (r.ok ? r.json() : null))
-    .then((rel) => {
-      if (!rel || !rel.tag_name) return;
-      const nice = fmtBuildTag(rel.tag_name);
-      const exe = (rel.assets || []).find((a) => a.name && a.name.endsWith("-setup.exe"));
-      document.getElementById("dl-label").textContent = `Baixar VONRYX ${nice}`;
-      if (exe) {
-        const mb = (exe.size / (1024 * 1024)).toFixed(2).replace(".", ",");
-        document.getElementById("dl-main").href = exe.browser_download_url;
-        document.getElementById("dl-meta").textContent = `Windows 10/11 · 64-bit · ${mb} MB`;
-      }
-    })
-    .catch(() => {});
-
-  // Fundo animado de partículas neon conectadas (otimizado 60fps com delta-time p/ monitores 60–240Hz)
-  (function initBgParticles() {
-    const canvas = document.getElementById("bg-particles");
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d", { alpha: true, desynchronized: true });
-    const PAL = {
-      "purple-orange": { pri: [168, 85, 247], sec: [255, 122, 24] },
-      "crimson-cyan":  { pri: [255, 45, 85],  sec: [34, 211, 238] },
-    };
-    const initT = document.documentElement.dataset.theme === "crimson-cyan" ? "crimson-cyan" : "purple-orange";
-    let curPri = [...PAL[initT].pri];
-    let curSec = [...PAL[initT].sec];
-    let w = 0, h = 0, pts = [], mouse = { x: -999, y: -999 }, lastTs = 0;
-    const isTouch = matchMedia("(pointer: coarse)").matches;
-    const MAX_D2 = 136 * 136;
-    const MAX_M2 = 172 * 172;
-
-    function resize() {
-      w = canvas.width = window.innerWidth;
-      h = canvas.height = window.innerHeight;
-      const count = w <= 768 ? 16 : 32;
-      pts = Array.from({ length: count }, () => ({
-        x: Math.random() * w, y: Math.random() * h,
-        vx: (Math.random() - 0.5) * 26, vy: (Math.random() - 0.5) * 26,
-        r: 1.5 + Math.random() * 1.7,
-        usePri: Math.random() > 0.38,
-      }));
-    }
-    resize();
-    window.addEventListener("resize", resize);
-    if (!isTouch) {
-      window.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; }, { passive: true });
-      window.addEventListener("mouseleave", () => { mouse.x = mouse.y = -999; });
-    }
-    window.addEventListener("vonryx-theme-pulse", (e) => {
-      const ox = e.detail?.x ?? w / 2, oy = e.detail?.y ?? 40;
-      pts.forEach((p) => {
-        const dx = p.x - ox, dy = p.y - oy;
-        const dist = Math.max(40, Math.hypot(dx, dy));
-        const boost = Math.min(180, 14000 / dist);
-        p.vx += (dx / dist) * boost;
-        p.vy += (dy / dist) * boost;
-      });
-    });
-
-    function draw(ts) {
-      requestAnimationFrame(draw);
-      if (document.hidden) { lastTs = ts; return; }
-      const elapsed = ts - lastTs;
-      if (elapsed < 15.5) return; // cap suave ~60fps mesmo em 144Hz/200Hz/240Hz
-      const dt = Math.min(elapsed, 50) / 1000;
-      lastTs = ts;
-
-      const target = PAL[document.documentElement.dataset.theme] || PAL["purple-orange"];
-      const lerp = Math.min(1, dt * 6.5);
-      for (let k = 0; k < 3; k++) {
-        curPri[k] += (target.pri[k] - curPri[k]) * lerp;
-        curSec[k] += (target.sec[k] - curSec[k]) * lerp;
-      }
-      const cPri = `rgb(${curPri[0]|0},${curPri[1]|0},${curPri[2]|0})`;
-      const cSec = `rgb(${curSec[0]|0},${curSec[1]|0},${curSec[2]|0})`;
-      ctx.clearRect(0, 0, w, h);
-
-      for (let i = 0; i < pts.length; i++) {
-        const p = pts[i];
-        // Damping suave caso venha de um pulso de troca de cor
-        const spd = Math.hypot(p.vx, p.vy);
-        if (spd > 28) { const damp = Math.pow(0.18, dt); p.vx *= damp; p.vy *= damp; }
-        p.x += p.vx * dt; p.y += p.vy * dt;
-        if (p.x < 0) { p.x = 0; p.vx *= -1; } else if (p.x > w) { p.x = w; p.vx *= -1; }
-        if (p.y < 0) { p.y = 0; p.vy *= -1; } else if (p.y > h) { p.y = h; p.vy *= -1; }
-        const col = p.usePri ? cPri : cSec;
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = col; ctx.globalAlpha = 0.62; ctx.fill();
-
-        for (let j = i + 1; j < pts.length; j++) {
-          const q = pts[j];
-          const dx = p.x - q.x, dy = p.y - q.y, d2 = dx * dx + dy * dy;
-          if (d2 < MAX_D2) {
-            ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
-            ctx.strokeStyle = col; ctx.globalAlpha = (1 - Math.sqrt(d2) / 136) * 0.16; ctx.lineWidth = 0.85; ctx.stroke();
-          }
-        }
-        if (!isTouch && mouse.x > -500) {
-          const dx = p.x - mouse.x, dy = p.y - mouse.y, d2 = dx * dx + dy * dy;
-          if (d2 < MAX_M2) {
-            ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(mouse.x, mouse.y);
-            ctx.strokeStyle = cSec; ctx.globalAlpha = (1 - Math.sqrt(d2) / 172) * 0.3; ctx.lineWidth = 1; ctx.stroke();
-          }
-        }
-      }
-      ctx.globalAlpha = 1;
-    }
-    requestAnimationFrame(draw);
-  })();
+  })
+  .catch(() => {});
 </script>
 </body>
 </html>

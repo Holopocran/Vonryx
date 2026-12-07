@@ -1,0 +1,1711 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>VONRYX — Mapa Interativo do App</title>
+<meta name="description" content="Explore todas as telas do VONRYX de forma interativa: biblioteca estilo Playnite, otimizador 1-clique, telemetria de FPS, diagnóstico Raio-X, sessões, 6 overlays e arquitetura interna." />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120' fill='none'%3E%3Crect x='4' y='4' width='112' height='112' rx='24' fill='%23141415' stroke='%232c2c30' stroke-width='3'/%3E%3Cpolygon points='18,24 41,24 60,65 79,24 102,24 67,99 53,99' fill='%23232325'/%3E%3Cpath d='M79 24 L102 24 L84 64' stroke='%23ff7a18' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M60 83 L36 32 M60 83 L84 32' stroke='%23a855f7' stroke-width='4.2' stroke-linecap='round'/%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="site.css" />
+<style>
+  .map-top {
+    padding: 32px 0 20px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .map-top h1 {
+    font-size: clamp(24px, 3vw, 32px);
+  }
+  .map-top .lead {
+    margin-top: 6px;
+    font-size: 14.5px;
+    max-width: 680px;
+  }
+  .map-toggles {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .toggle-pill {
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 8px;
+    border: 1px solid var(--line-hi);
+    background: var(--panel);
+    color: var(--soft);
+    font: 500 13px/1 var(--sans);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+  }
+  .toggle-pill:hover {
+    background: var(--raised);
+    color: var(--txt);
+  }
+  .toggle-pill.on {
+    background: rgba(var(--pri-rgb), 0.14);
+    border-color: rgba(var(--pri-rgb), 0.45);
+    color: var(--pri-tint);
+  }
+  .toggle-pill.live-on {
+    background: rgba(var(--sec-rgb), 0.14);
+    border-color: rgba(var(--sec-rgb), 0.45);
+    color: var(--sec-tint);
+  }
+
+  /* ==================== INTERACTIVE VONRYX DESKTOP SHELL ==================== */
+  .app-frame {
+    background: var(--bg);
+    border: 1px solid var(--line-hi);
+    border-radius: 14px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-height: 680px;
+  }
+  .app-tb {
+    height: 40px;
+    background: var(--bg-chrome);
+    border-bottom: 1px solid var(--line);
+    padding: 0 12px 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    user-select: none;
+  }
+  .app-tb-l {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .app-tb-word {
+    font: 700 14px/1 var(--disp);
+    letter-spacing: 0.14em;
+    color: var(--txt);
+  }
+  .app-tb-word b { color: var(--pri); }
+  .app-tb-ver {
+    font: 400 11.5px/1 var(--mono);
+    color: var(--mut);
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+  }
+  .app-tb-r {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tb-pill {
+    height: 24px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--soft);
+    font: 500 11.5px/1 var(--mono);
+    font-variant-numeric: tabular-nums;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .tb-pill.btn-pill { cursor: pointer; }
+  .tb-pill.upd {
+    background: rgba(var(--pri-rgb), 0.14);
+    border-color: rgba(var(--pri-rgb), 0.42);
+    color: var(--pri-tint);
+  }
+  .tb-pill.live {
+    background: rgba(var(--sec-rgb), 0.14);
+    border-color: rgba(var(--sec-rgb), 0.42);
+    color: var(--sec-tint);
+  }
+  .tb-win-ctrls {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: 4px;
+  }
+  .tb-win-ctrls span {
+    width: 28px;
+    height: 24px;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--mut);
+  }
+
+  .app-shell {
+    display: grid;
+    grid-template-columns: 216px minmax(0, 1fr);
+    flex: 1;
+    min-height: 640px;
+  }
+  .app-aside {
+    background: var(--bg-chrome);
+    border-right: 1px solid var(--line);
+    padding: 16px 12px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .aside-lbl {
+    font: 500 11.5px/1 var(--sans);
+    color: var(--mut);
+    padding: 0 10px 8px;
+  }
+  .app-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .app-nav button {
+    height: 36px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--soft);
+    font: 500 13.5px/1 var(--sans);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    text-align: left;
+    transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+  }
+  .app-nav button:hover {
+    background: var(--panel);
+    color: var(--txt);
+  }
+  .app-nav button.on {
+    background: var(--raised);
+    border-color: var(--line-hi);
+    color: var(--txt);
+    box-shadow: var(--inset-hi);
+  }
+  .app-nav button.on svg { color: var(--pri); }
+  .app-nav em {
+    margin-left: auto;
+    font-style: normal;
+    font: 400 11.5px/1 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--mut);
+  }
+
+  .aside-foot {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .cap-box {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .cap-box.live {
+    border-color: rgba(var(--sec-rgb), 0.42);
+  }
+  .cap-box-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font: 500 12.5px/1.2 var(--sans);
+    color: var(--txt);
+  }
+  .cap-box-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font: 400 11.5px/1 var(--mono);
+    color: var(--mut);
+  }
+  .cap-stop-btn {
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(var(--sec-rgb), 0.45);
+    background: rgba(var(--sec-rgb), 0.14);
+    color: var(--sec-tint);
+    font: 500 11px/1 var(--sans);
+    cursor: pointer;
+  }
+
+  .app-main {
+    background: var(--bg);
+    padding: 20px 24px 28px;
+    overflow-y: auto;
+    max-height: 760px;
+  }
+
+  /* Update Banner inside mock */
+  .mock-upd {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 12px 16px;
+    margin-bottom: 16px;
+    border-radius: 12px;
+    background: var(--panel);
+    border: 1px solid rgba(var(--pri-rgb), 0.36);
+  }
+  .mock-upd-info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .mock-upd-ic {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: rgba(var(--pri-rgb), 0.14);
+    color: var(--pri-tint);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+  .mock-upd b { display: block; font: 500 13px/1.3 var(--sans); color: var(--txt); }
+  .mock-upd small { display: block; font: 400 12px/1.3 var(--sans); color: var(--soft); margin-top: 2px; }
+  .mock-upd-act { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  /* Inner screen primitives */
+  .m-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  .m-kicker { font: 400 12px/1.2 var(--sans); color: var(--mut); margin-bottom: 4px; }
+  .m-head h2 { font: 500 22px/1.2 var(--sans); letter-spacing: -0.015em; }
+  .m-sub { font: 400 12.5px/1.4 var(--sans); color: var(--soft); margin-top: 4px; }
+
+  .m-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  .m-search {
+    height: 34px;
+    width: 210px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--bg-chrome);
+    color: var(--txt);
+    font: 400 12.5px/1 var(--sans);
+  }
+  .m-search::placeholder { color: var(--mut); }
+
+  /* Mock Games Grid */
+  .m-games {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+    gap: 12px;
+  }
+  .m-games.sz-sm { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 10px; }
+  .m-games.sz-lg { grid-template-columns: repeat(auto-fill, minmax(204px, 1fr)); gap: 16px; }
+
+  .m-gcard {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+  }
+  .m-gcard:hover {
+    border-color: var(--line-hi);
+    background: var(--raised);
+  }
+  .m-gcard.opt { border-color: rgba(var(--grn-rgb), 0.28); }
+  .m-gcard.uninst .m-cover { opacity: 0.72; }
+
+  .m-cover {
+    position: relative;
+    aspect-ratio: 2 / 3;
+    padding: 12px;
+    display: flex;
+    align-items: flex-end;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-chrome);
+  }
+  .m-cover-art {
+    position: absolute;
+    inset: 0;
+    opacity: 0.9;
+  }
+  .m-cover-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(15, 15, 16, 0.86);
+    border: 1px solid rgba(237, 237, 237, 0.14);
+    font: 500 10.5px/1.3 var(--sans);
+    color: var(--txt);
+  }
+  .m-cover-year {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(15, 15, 16, 0.86);
+    border: 1px solid rgba(237, 237, 237, 0.14);
+    font: 500 10.5px/1.3 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--soft);
+  }
+  .m-cover-opt {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(15, 15, 16, 0.88);
+    border: 1px solid rgba(var(--grn-rgb), 0.42);
+    font: 500 10.5px/1.3 var(--sans);
+    color: var(--grn);
+  }
+  .m-cover-uninst {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(15, 15, 16, 0.88);
+    border: 1px solid var(--line-hi);
+    font: 500 10.5px/1.3 var(--sans);
+    color: var(--mut);
+  }
+  .m-cover-mono {
+    position: relative;
+    z-index: 1;
+    font: 600 13px/1.25 var(--sans);
+    color: rgba(237, 237, 237, 0.9);
+    margin-bottom: 24px;
+  }
+  .m-ginfo {
+    padding: 10px 12px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .m-ginfo b { font: 500 13px/1.25 var(--sans); color: var(--txt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m-ginfo span { font: 400 11.5px/1.25 var(--sans); color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m-ginfo small { font: 400 11px/1.2 var(--mono); color: var(--soft); margin-top: 2px; }
+
+  .m-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .m-list-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    cursor: pointer;
+    transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+  }
+  .m-list-row:hover { background: var(--raised); border-color: var(--line-hi); }
+
+  /* Detail / Chart / Optimizer inside mock */
+  .m-kpis {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .m-kpi {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .m-kpi small { display: block; font: 400 12px/1.2 var(--sans); color: var(--mut); margin-bottom: 4px; }
+  .m-kpi b { display: block; font: 500 22px/1.1 var(--mono); font-variant-numeric: tabular-nums; color: var(--txt); }
+  .m-kpi span { display: block; font: 400 11.5px/1.3 var(--mono); color: var(--soft); margin-top: 4px; }
+
+  .m-chart-card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .m-tchart {
+    width: 100%;
+    height: 212px;
+    display: block;
+    background: var(--bg-chrome);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    cursor: crosshair;
+  }
+
+  .m-opt-card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .m-diff-row {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 1.6fr;
+    gap: 12px;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+    font-size: 12.5px;
+    align-items: center;
+  }
+
+  .m-check-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: 10px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+  }
+
+  /* Overlay live stage inside Ajustes */
+  .m-ov-stage {
+    padding: 20px;
+    border-radius: 10px;
+    background: var(--bg-chrome);
+    border: 1px solid var(--line);
+    min-height: 156px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+  }
+  .ov-hud-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 14px;
+    border-radius: 8px;
+    background: var(--panel);
+    border: 1px solid rgba(var(--pri-rgb), 0.45);
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .ov-hud-card {
+    width: 268px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: var(--panel);
+    border: 1px solid rgba(var(--pri-rgb), 0.45);
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ==================== CONTEXT GUIDE & ARCHITECTURE ==================== */
+  .guide-bar {
+    margin-top: 16px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 20px 24px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+  .guide-bar.hidden { display: none; }
+  .guide-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .guide-list li {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font-size: 13.5px;
+    color: var(--soft);
+  }
+  .guide-num {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    background: rgba(var(--pri-rgb), 0.16);
+    border: 1px solid rgba(var(--pri-rgb), 0.36);
+    color: var(--pri-tint);
+    font: 500 11px/1 var(--mono);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+  .guide-mods {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+  }
+
+  /* Architecture 3-layer map */
+  .arch-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .arch-col {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .arch-col-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .arch-node {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+  }
+  .arch-node.hi {
+    border-color: rgba(var(--pri-rgb), 0.55);
+    background: rgba(var(--pri-rgb), 0.08);
+  }
+  .arch-node b { display: block; font: 500 13px/1.3 var(--mono); color: var(--txt); }
+  .arch-node small { display: block; font: 400 12px/1.4 var(--sans); color: var(--soft); margin-top: 2px; }
+
+  .toast {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 400;
+    background: var(--raised);
+    border: 1px solid var(--line-hi);
+    color: var(--txt);
+    padding: 10px 16px;
+    border-radius: 8px;
+    font: 500 13px/1.3 var(--sans);
+    opacity: 0;
+    transform: translateY(8px);
+    pointer-events: none;
+    transition: opacity var(--dur-med) var(--ease), transform var(--dur-med) var(--ease);
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  @media (max-width: 980px) {
+    .app-shell { grid-template-columns: 1fr; }
+    .app-aside {
+      flex-direction: row;
+      align-items: center;
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+      padding: 10px 12px;
+      overflow-x: auto;
+    }
+    .aside-lbl, .aside-foot { display: none; }
+    .app-nav { flex-direction: row; gap: 4px; }
+    .m-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .guide-bar, .arch-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 600px) {
+    .m-kpis { grid-template-columns: 1fr; }
+    .m-diff-row { grid-template-columns: 1fr; gap: 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap-wide site-nav">
+    <a class="brand" href="index.html">
+      <svg width="26" height="26" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+        <rect x="4" y="4" width="112" height="112" rx="24" fill="#19191b" stroke="rgba(237,237,237,0.14)" stroke-width="3"/>
+        <polygon points="18,24 41,24 60,65 79,24 102,24 67,99 53,99" fill="#232325"/>
+        <path d="M79 24 L102 24 L84 64" stroke="#ff7a18" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M60 83 L36 32 M60 83 L84 32" stroke="#a855f7" stroke-width="4.5" stroke-linecap="round"/>
+      </svg>
+      <span class="brand-word">VON<b>RYX</b></span>
+    </a>
+
+    <nav class="nav-links" aria-label="Navegação principal">
+      <a href="index.html">Início</a>
+      <a href="mapa.html" class="on">Mapa do App</a>
+      <a href="releases.html">Releases</a>
+      <a href="changelog.html">Changelog</a>
+      <a href="seguranca.html">Segurança</a>
+    </nav>
+
+    <div class="nav-end">
+      <a class="btn primary sm" href="releases.html">Baixar v0.3.2</a>
+      <button type="button" class="nav-menu-btn" id="menu-btn" aria-label="Abrir menu">
+        <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-drawer" id="mobile-drawer">
+    <a href="index.html">Início</a>
+    <a href="mapa.html" class="on">Mapa do App</a>
+    <a href="releases.html">Releases</a>
+    <a href="changelog.html">Changelog</a>
+    <a href="seguranca.html">Segurança</a>
+  </div>
+</header>
+
+<main class="wrap-wide">
+  <div class="map-top">
+    <div>
+      <div class="kicker">Exploração ao vivo · v0.3.2</div>
+      <h1>Mapa interativo do VONRYX</h1>
+      <p class="lead">Clique nas abas laterais, abra um jogo, troque o tamanho dos cards, passe o mouse no gráfico de FPS e teste o modo de atualização ou os 6 overlays</p>
+    </div>
+    <div class="map-toggles">
+      <button type="button" class="toggle-pill on" id="toggle-guide">
+        <svg class="ic-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.75"/><path d="M8 7.25v3.5M8 5.25h.01"/></svg>
+        Guia da tela
+      </button>
+      <button type="button" class="toggle-pill" id="toggle-live">
+        <span class="dot sec"></span>
+        Simular captura ao vivo
+      </button>
+      <button type="button" class="toggle-pill" id="toggle-upd">
+        <span class="dot pri"></span>
+        Simular atualização pronta
+      </button>
+    </div>
+  </div>
+
+  <!-- INTERACTIVE VONRYX DESKTOP SHELL -->
+  <section style="padding:0 0 24px;border-top:0;">
+    <div class="app-frame" id="app-frame">
+      <div class="app-tb">
+        <div class="app-tb-l">
+          <svg width="20" height="20" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+            <rect x="4" y="4" width="112" height="112" rx="24" fill="#19191b" stroke="rgba(237,237,237,0.14)" stroke-width="3"/>
+            <polygon points="18,24 41,24 60,65 79,24 102,24 67,99 53,99" fill="#232325"/>
+            <path d="M79 24 L102 24 L84 64" stroke="#ff7a18" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M60 83 L36 32 M60 83 L84 32" stroke="#a855f7" stroke-width="4.5" stroke-linecap="round"/>
+          </svg>
+          <span class="app-tb-word">VON<b>RYX</b></span>
+          <span class="app-tb-ver">v0.3.2</span>
+        </div>
+
+        <div class="app-tb-r">
+          <button type="button" class="tb-pill btn-pill upd" id="tb-upd-pill" style="display:none;">
+            <span class="dot pri"></span>
+            <span id="tb-upd-txt">Atualização pronta</span>
+          </button>
+          <span class="tb-pill" id="tb-cap-pill">
+            <span class="dot" id="tb-cap-dot"></span>
+            <span id="tb-cap-txt">Monitor ativo</span>
+          </span>
+          <div class="tb-win-ctrls" aria-hidden="true">
+            <span><svg width="10" height="10" viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.2"/></svg></span>
+            <span><svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.15"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="0.8"/></svg></span>
+            <span><svg width="10" height="10" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="app-shell">
+        <aside class="app-aside">
+          <div>
+            <div class="aside-lbl">Menu</div>
+            <div class="app-nav" id="app-nav">
+              <button type="button" class="on" data-screen="jogos">
+                <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4.25" width="12" height="7.5" rx="3"/><path d="M5.5 6.5v3M4 8h3M10.5 7.25h.01M12 8.75h.01"/></svg>
+                <span>Jogos</span>
+                <em>21</em>
+              </button>
+              <button type="button" data-screen="painel">
+                <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.25" y="2.25" width="4.75" height="4.75" rx="1"/><rect x="9" y="2.25" width="4.75" height="4.75" rx="1"/><rect x="2.25" y="9" width="4.75" height="4.75" rx="1"/><rect x="9" y="9" width="4.75" height="4.75" rx="1"/></svg>
+                <span>Painel</span>
+              </button>
+              <button type="button" data-screen="diagnostico">
+                <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8.5h2.5l1.75-4.5 2.5 8 1.75-3.5H14"/></svg>
+                <span>Diagnóstico</span>
+              </button>
+              <button type="button" data-screen="sessoes">
+                <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13V8.5M8 13V3.5M13 13V6"/></svg>
+                <span>Sessões</span>
+                <em>12</em>
+              </button>
+              <button type="button" data-screen="ajustes">
+                <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/><circle cx="5.5" cy="4.5" r="1.4" fill="#0f0f10"/><circle cx="10.5" cy="8" r="1.4" fill="#0f0f10"/><circle cx="6.5" cy="11.5" r="1.4" fill="#0f0f10"/></svg>
+                <span>Ajustes</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="aside-foot">
+            <div class="cap-box" id="aside-cap-box">
+              <div class="cap-box-top">
+                <span class="dot" id="aside-cap-dot"></span>
+                <span id="aside-cap-title">Monitor pronto</span>
+              </div>
+              <div class="cap-box-foot" id="aside-cap-foot">
+                <span>ETW standby ativo</span>
+              </div>
+            </div>
+            <button type="button" class="btn primary sm" style="width:100%;" id="btn-gen-page">
+              <svg class="ic-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5M12 9.5v3a1 1 0 01-1 1H3.5a1 1 0 01-1-1V5a1 1 0 011-1h3"/></svg>
+              Gerar minha página
+            </button>
+          </div>
+        </aside>
+
+        <div class="app-main" id="app-main"></div>
+      </div>
+    </div>
+
+    <!-- CONTEXT GUIDE BAR -->
+    <div class="guide-bar" id="guide-bar">
+      <div>
+        <div class="kicker" id="guide-kicker">Guia da tela ativa</div>
+        <h3 id="guide-title">—</h3>
+        <ul class="guide-list" id="guide-points"></ul>
+      </div>
+      <div>
+        <div class="kicker">Módulos Rust e comandos IPC conectados</div>
+        <p style="font-size:13px;color:var(--soft);margin-top:4px;" id="guide-desc"></p>
+        <div class="guide-mods" id="guide-mods"></div>
+        <div style="margin-top:14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;" id="guide-keys"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ARCHITECTURE MAP -->
+  <section class="sec" id="arquitetura">
+    <div class="sec-head">
+      <div>
+        <div class="kicker">Mapa técnico · 21 módulos Rust · 49 comandos IPC</div>
+        <h2>Como o VONRYX funciona por dentro</h2>
+        <p class="sec-sub">Os módulos em destaque acompanham a tela selecionada acima para mostrar exatamente qual camada do backend atende cada recurso</p>
+      </div>
+      <a class="btn ghost sm" href="seguranca.html">Ver segurança e privacidade</a>
+    </div>
+
+    <div class="arch-grid">
+      <div class="arch-col">
+        <div class="arch-col-head">
+          <h3>Interface React 19</h3>
+          <span class="tag">WebView2</span>
+        </div>
+        <div class="arch-node" data-arch="jogos detalhe painel diagnostico sessoes ajustes">
+          <b>src/App.tsx + App.css</b>
+          <small>5 telas principais + detalhes do jogo, grade responsiva P/M/G e gráfico SVG com getScreenCTM</small>
+        </div>
+        <div class="arch-node" data-arch="ajustes detalhe">
+          <b>src/OverlayApp.tsx</b>
+          <small>Janela click-through lazy separada (6 estilos incluindo Pro Telemetry, 4 Hz sem blur)</small>
+        </div>
+        <div class="arch-node" data-arch="detalhe">
+          <b>src/shareCard.ts</b>
+          <small>Renderiza card PNG 1200×675 com Antes → Depois direto para a área de transferência</small>
+        </div>
+        <div class="arch-node" data-arch="painel detalhe">
+          <b>report-template/report.html</b>
+          <small>Relatório HTML autônomo em grafite fosco com gráfico interativo e exportação PDF</small>
+        </div>
+      </div>
+
+      <div class="arch-col">
+        <div class="arch-col-head">
+          <h3>Backend Nativo Rust</h3>
+          <span class="tag pri">21 módulos</span>
+        </div>
+        <div class="arch-node" data-arch="jogos">
+          <b>games.rs + library_sync.rs + sqlite_ro.rs</b>
+          <small>13 integrações PC (Steam VDF, Epic catcache, GOG winsqlite3, Playnite LiteDB v4, Minecraft)</small>
+        </div>
+        <div class="arch-node" data-arch="jogos detalhe">
+          <b>metadata.rs</b>
+          <small>Busca paralela em 6 fontes (Steam, Xbox, GOG, LaunchBox, CheapShark + chaves opcionais)</small>
+        </div>
+        <div class="arch-node" data-arch="detalhe">
+          <b>game_optimizer.rs</b>
+          <small>24 perfis dedicados + Unreal + Universal 100% dos jogos, recomendação inicial e backup</small>
+        </div>
+        <div class="arch-node" data-arch="detalhe sessoes painel">
+          <b>capture.rs + metrics.rs + telemetry.rs</b>
+          <small>PresentMon 2.6.0 ETW standby, filtro in-game, PDH anti-cheat e zero PowerShell</small>
+        </div>
+        <div class="arch-node" data-arch="diagnostico painel">
+          <b>diagnostics.rs + tweaks.rs + win_elevate.rs</b>
+          <small>WMI + cfgmgr32 (ReBAR), 5 ajustes seguros do Windows e elevação Win32 nativa</small>
+        </div>
+        <div class="arch-node" data-arch="ajustes">
+          <b>overlay.rs + hw_sensors.rs + shared_mem.rs + updater.rs</b>
+          <small>ADL2/NVML, leitura passiva Afterburner/RTSS, hotkeys Win32 e auto-update Ed25519 15 min</small>
+        </div>
+      </div>
+
+      <div class="arch-col">
+        <div class="arch-col-head">
+          <h3>Dados 100% Locais</h3>
+          <span class="tag ok">0% nuvem</span>
+        </div>
+        <div class="arch-node" data-arch="jogos ajustes">
+          <b>metadata_cache.json + custom_games.json</b>
+          <small>Capas, banners, uploads manuais e jogos adicionados salvos offline</small>
+        </div>
+        <div class="arch-node" data-arch="detalhe diagnostico">
+          <b>game_backups/ + tweaks_backup.json</b>
+          <small>Cópias imutáveis byte-a-byte para reverter qualquer otimização em 1 clique</small>
+        </div>
+        <div class="arch-node" data-arch="sessoes detalhe painel">
+          <b>sessions/*.json + cards/ + reports/</b>
+          <small>Histórico de medições in-game, cards PNG 1200×675 e relatório HTML/PDF</small>
+        </div>
+        <div class="arch-node" data-arch="ajustes">
+          <b>config.json + logs/vonryx.log</b>
+          <small>Preferências do overlay, integrações, logs rotativos locais e estado do atualizador</small>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="site-footer">
+    <div class="footer-row">
+      <div><strong style="font-family:var(--disp);letter-spacing:0.12em;color:var(--txt);">VONRYX</strong> · Software Open Source (Licença MIT) · Inclui Intel PresentMon</div>
+      <div class="footer-links">
+        <a href="index.html">Início</a>
+        <a href="releases.html">Releases</a>
+        <a href="changelog.html">Changelog</a>
+        <a href="seguranca.html">Segurança</a>
+      </div>
+    </div>
+  </footer>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const menuBtn = document.getElementById("menu-btn");
+const drawer = document.getElementById("mobile-drawer");
+menuBtn?.addEventListener("click", () => drawer.classList.toggle("open"));
+
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(window.__t);
+  window.__t = setTimeout(() => el.classList.remove("show"), 2600);
+}
+
+const GAMES = [
+  {
+    id: "bf6", name: "Battlefield 6", launcher: "EA app", year: "2025", genres: "Ação · FPS", installed: true,
+    opt: "Máximo FPS", fav: true, sessions: 9, avg: 184.6, min: 142.1, max: 218.4, low1: 131.8, ft: 5.42, stutters: 1,
+    tone: "linear-gradient(155deg,#262033,#131317)",
+    timeline: [176,181,189,184,179,192,188,174,168,185,194,187,191,182,178,189,196,186,183,190,185,179,188,193],
+    fullTimeline: [390,340,176,181,189,184,179,192,188,174,168,185,194,187,191,182,178,189,196,186,183,190,320,310],
+    diffs: [
+      ["GstRender.ShadowQuality", "Alto → Médio", "Libera 14% de GPU sem perder legibilidade competitiva"],
+      ["GstRender.MotionBlur", "0.50 → 0.00", "Remove borrão em movimentos rápidos"],
+      ["Thread.MaxProcessorCount", "Auto → 12", "Alinha threads do motor Frostbite ao Ryzen 7 5700X3D"],
+    ],
+  },
+  {
+    id: "df", name: "Delta Force", launcher: "Steam", year: "2024", genres: "Tiro · Tático", installed: true,
+    opt: "Máximo FPS", fav: true, sessions: 4, avg: 192.7, min: 151.0, max: 229.0, low1: 138.4, ft: 5.19, stutters: 0,
+    tone: "linear-gradient(155deg,#1d262b,#131317)",
+    timeline: [186,192,198,190,184,195,201,189,193,197,188,191,196,204,195,187,192,199,194,190,196,193,198,192],
+    fullTimeline: [310,295,186,192,198,190,184,195,201,189,193,197,188,191,196,204,195,187,192,199,194,190,285,300],
+    diffs: [
+      ["sg.VolumetricFogQuality", "3 → 1", "Reduz custo de névoa volumétrica em mapas abertos"],
+      ["sg.GlobalIlluminationQuality", "3 → 1", "Estabiliza 1% low em combates intensos"],
+      ["bUseVSync", "True → False", "Elimina latência extra em monitor 200 Hz VRR"],
+    ],
+  },
+  {
+    id: "div2", name: "Tom Clancy's The Division 2", launcher: "Ubisoft Connect", year: "2019", genres: "Ação · RPG", installed: true,
+    opt: "Equilibrado", fav: false, sessions: 3, avg: 146.2, min: 114.5, max: 171.8, low1: 108.6, ft: 6.84, stutters: 2,
+    tone: "linear-gradient(155deg,#2b2219,#131317)",
+    timeline: [142,148,151,145,139,147,153,146,141,149,150,144,148,152,143,146,149,145,147,151,146,144,148,147],
+    fullTimeline: [240,142,148,151,145,139,147,153,146,141,149,150,144,148,152,143,146,149,145,147,151,146,230,220],
+    diffs: [
+      ["volumetricFog", "Ultra → Médio", "Principal vilão de frametime na engine Snowdrop"],
+      ["extraStreamingDistance", "10 → 6", "Reduz micro-stutters ao atravessar distritos"],
+    ],
+  },
+  {
+    id: "mc", name: "Minecraft", launcher: "SKlauncher", year: "2018", genres: "Mundo Aberto · Sandbox", installed: true,
+    opt: "Equilibrado", fav: true, sessions: 2, avg: 198.4, min: 164.0, max: 200.0, low1: 152.3, ft: 5.04, stutters: 0,
+    tone: "linear-gradient(155deg,#1d281f,#131317)",
+    timeline: [195,199,200,198,196,199,200,197,199,200,198,199,197,200,199,198,200,199,197,199,200,198,199,199],
+    fullTimeline: [195,199,200,198,196,199,200,197,199,200,198,199,197,200,199,198,200,199,197,199,200,198,199,199],
+    diffs: [
+      ["renderDistance", "20 → 14", "Mantém chunks fluidos sem engasgos de geração"],
+      ["maxFps", "120 → 200", "Sincroniza o teto de quadros com monitor 200 Hz"],
+    ],
+  },
+  {
+    id: "w3", name: "The Witcher 3: Wild Hunt", launcher: "Steam", year: "2015", genres: "RPG · Aventura", installed: true,
+    opt: null, fav: false, sessions: 2, avg: 132.5, min: 101.2, max: 154.0, low1: 96.4, ft: 7.55, stutters: 1,
+    tone: "linear-gradient(155deg,#261b1d,#131317)",
+    timeline: [128,134,138,131,126,133,137,130,135,132,129,136,134,131,133,138,132,129,135,134,131,133,136,132],
+    fullTimeline: [380,128,134,138,131,126,133,137,130,135,132,129,136,134,131,133,138,132,129,135,134,131,340,360],
+    diffs: [
+      ["HairWorksAALevel", "8 → 0", "Ganha até 22% de FPS em áreas com monstros e NPCs"],
+      ["FoliageDistanceScale", "2 → 1.35", "Suaviza quedas de 1% low em florestas densas"],
+    ],
+  },
+  {
+    id: "d4", name: "Diablo IV", launcher: "Steam", year: "2023", genres: "RPG · Ação", installed: true,
+    opt: null, fav: false, sessions: 2, avg: 171.0, min: 138.0, max: 196.0, low1: 129.5, ft: 5.85, stutters: 0,
+    tone: "linear-gradient(155deg,#29191b,#131317)",
+    timeline: [168,172,175,170,166,174,178,171,169,173,176,170,172,175,169,171,174,172,168,173,175,171,170,172],
+    fullTimeline: [168,172,175,170,166,174,178,171,169,173,176,170,172,175,169,171,174,172,168,173,175,171,170,172],
+    diffs: [
+      ["FogQuality", "Ultra → Médio", "Elimina picos de frametime em masmorras"],
+    ],
+  },
+  {
+    id: "cp77", name: "Cyberpunk 2077", launcher: "GOG Galaxy", year: "2020", genres: "RPG · Mundo Aberto", installed: false,
+    opt: null, fav: false, sessions: 0, avg: 0, min: 0, max: 0, low1: 0, ft: 0, stutters: 0,
+    tone: "linear-gradient(155deg,#2a2618,#131317)", timeline: [], fullTimeline: [], diffs: [],
+  },
+  {
+    id: "alan2", name: "Alan Wake 2", launcher: "Epic Games", year: "2023", genres: "Terror · Aventura", installed: false,
+    opt: null, fav: false, sessions: 0, avg: 0, min: 0, max: 0, low1: 0, ft: 0, stutters: 0,
+    tone: "linear-gradient(155deg,#1d2028,#131317)", timeline: [], fullTimeline: [], diffs: [],
+  },
+];
+
+const state = {
+  screen: "jogos",
+  gameId: null,
+  tab: "installed",
+  q: "",
+  cardSize: "md",
+  view: "grid",
+  liveCap: false,
+  updReady: false,
+  updScheduled: false,
+  updInstalling: false,
+  guide: true,
+  inGameOnly: true,
+  preset: "recommended",
+  ovStyle: "06",
+  tweaks: { power_plan: true, game_mode: true, game_dvr: true, hags: false, refresh: true },
+};
+
+const GUIDE = {
+  jogos: {
+    title: "Biblioteca unificada estilo Playnite",
+    desc: "Reúne jogos instalados e não instalados de 13 lojas PC sem duplicar entradas, com carregamento progressivo e grade adaptável a qualquer monitor.",
+    points: [
+      "Abas rápidas (Instalados, Todos, Não instalados, Otimizados e Favoritos) + busca instantânea.",
+      "Capas limpas exibindo sempre o ano de lançamento no canto superior direito e badge verde quando otimizado.",
+      "Controle P / M / G de tamanho dos cards + Grade ou Lista (2 colunas em telas ultrawide).",
+      "Clique em qualquer jogo instalado acima para abrir a tela de detalhes, otimizador e gráfico de FPS.",
+    ],
+    mods: ["games.rs", "library_sync.rs", "sqlite_ro.rs", "metadata.rs", "list_games", "sync_libraries", "install_game"],
+    keys: [["Clique no card", "Abrir detalhes"], ["Alt + ← / →", "Voltar / Avançar"]],
+  },
+  detalhe: {
+    title: "Detalhes do jogo, Otimizador 1-Clique e Telemetria",
+    desc: "Mostra os KPIs reais in-game, o gráfico SVG com mira travada no cursor e o otimizador calibrado ao seu hardware com backup imutável.",
+    points: [
+      "Recomendação automática na 1ª abertura (Qualidade, Equilibrado ou Máximo FPS) com diff transparente antes de aplicar.",
+      "Botões Jogar e Jogar e medir recolhem o VONRYX para a bandeja e reabrem automaticamente ao sair do jogo.",
+      "Passe o mouse pelo gráfico abaixo: o ponto e a linha vertical acompanham o cursor 1:1 com filtro in-game.",
+    ],
+    mods: ["game_optimizer.rs", "capture.rs", "metrics.rs", "shareCard.ts", "apply_game_optimization", "launch_game"],
+    keys: [["ESC", "Voltar à biblioteca"], ["Botão lateral do mouse", "Voltar"]],
+  },
+  painel: {
+    title: "Painel — Visão executiva do PC",
+    desc: "Centraliza a nota 0–100 do Raio-X, os destaques de hardware, quantos jogos já estão otimizados e as medições mais recentes.",
+    points: [
+      "Score Ring atualizado automaticamente conforme você otimiza o Windows em Diagnóstico.",
+      "Acesso direto ao relatório HTML/PDF (Gerar minha página) com a mesma identidade grafite fosco.",
+    ],
+    mods: ["diagnostics.rs", "report.rs", "store.rs", "get_diagnosis", "generate_report"],
+    keys: [["Gerar minha página", "Exporta HTML + PDF"]],
+  },
+  diagnostico: {
+    title: "Diagnóstico Raio-X + Otimizador Seguro do Windows",
+    desc: "Audita hardware, BIOS (ReBAR/SAM via cfgmgr32.dll) e 5 ajustes seguros do Windows aplicáveis e reversíveis em 1 clique sem usar PowerShell.",
+    points: [
+      "Teste clicar em Otimizar / Restaurar no item HAGS acima para ver o Score subir para 100/100 ao vivo.",
+      "Ajustes de BIOS permanecem somente guiados para máxima segurança do sistema.",
+    ],
+    mods: ["diagnostics.rs", "tweaks.rs", "win_elevate.rs", "run_diagnosis", "apply_tweak", "revert_tweak"],
+    keys: [["0 spawns PowerShell", "Elevação Win32 nativa"]],
+  },
+  sessoes: {
+    title: "Histórico de Sessões (Antes → Depois)",
+    desc: "Armazena localmente cada partida medida via PresentMon ETW ou fallback PDH anti-cheat, rotulando automaticamente Antes e Depois · Perfil.",
+    points: [
+      "Métricas filtradas para in-game (descartando picos de telas de loading e menus 2D).",
+      "Clique em qualquer sessão para abrir os detalhes e o gráfico completo daquele jogo.",
+    ],
+    mods: ["metrics.rs", "telemetry.rs", "store.rs", "list_sessions", "delete_session"],
+    keys: [["100% local", "%LOCALAPPDATA%\\VONRYX\\sessions"]],
+  },
+  ajustes: {
+    title: "Ajustes — Overlay (6 estilos), Integrações, Metadados e Atualizações",
+    desc: "Configura os 6 estilos de overlay click-through (incluindo Pro Telemetry), 13 integrações de lojas PC, 6 fontes de metadados e atualizações automáticas.",
+    points: [
+      "Teste alternar entre os 6 estilos de overlay acima (01 Laser Pill até 06 Pro Telemetry estilo Afterburner/RTSS).",
+      "Ative 'Simular captura ao vivo' + 'Simular atualização pronta' no topo para testar o botão Parar monitoramento e reiniciar.",
+    ],
+    mods: ["overlay.rs", "hw_sensors.rs", "shared_mem.rs", "updater.rs", "set_config", "install_pending_update", "set_update_on_game_exit"],
+    keys: [["Alt + Shift + O", "Ligar/desligar overlay"], ["Alt + Shift + P", "Alternar 6 estilos"]],
+  },
+};
+
+function computeScore() {
+  const base = 92;
+  let s = base;
+  if (state.tweaks.hags) s += 8;
+  if (!state.tweaks.power_plan) s -= 6;
+  if (!state.tweaks.game_mode) s -= 4;
+  if (!state.tweaks.game_dvr) s -= 4;
+  return Math.max(60, Math.min(100, s));
+}
+
+function renderChrome() {
+  const tbCap = document.getElementById("tb-cap-pill");
+  const tbDot = document.getElementById("tb-cap-dot");
+  const tbTxt = document.getElementById("tb-cap-txt");
+  const asideBox = document.getElementById("aside-cap-box");
+  const asideDot = document.getElementById("aside-cap-dot");
+  const asideTitle = document.getElementById("aside-cap-title");
+  const asideFoot = document.getElementById("aside-cap-foot");
+
+  tbCap.classList.toggle("live", state.liveCap);
+  tbDot.className = state.liveCap ? "dot sec" : "dot";
+  tbTxt.textContent = state.liveCap ? "Gravando Battlefield 6 · 04:18" : "Monitor ativo";
+
+  asideBox.classList.toggle("live", state.liveCap);
+  asideDot.className = state.liveCap ? "dot sec" : "dot";
+  asideTitle.textContent = state.liveCap ? "Battlefield 6" : "Monitor pronto";
+  asideFoot.innerHTML = state.liveCap
+    ? `<span>04:18</span><button type="button" class="cap-stop-btn" id="aside-stop-btn">Parar</button>`
+    : `<span>ETW standby ativo</span>`;
+  document.getElementById("aside-stop-btn")?.addEventListener("click", () => {
+    state.liveCap = false;
+    document.getElementById("toggle-live").classList.remove("live-on");
+    showToast("Sessão salva: Battlefield 6 — 184,6 FPS médio · 1% low 131,8");
+    if (state.updReady && state.updScheduled) {
+      state.updScheduled = false;
+      runSimulatedUpdate();
+      return;
+    }
+    renderAll();
+  });
+
+  const updPill = document.getElementById("tb-upd-pill");
+  const updTxt = document.getElementById("tb-upd-txt");
+  updPill.style.display = state.updReady || state.updInstalling ? "inline-flex" : "none";
+  updTxt.textContent = state.updInstalling
+    ? "Atualizando…"
+    : state.updScheduled && state.liveCap
+      ? "Atualiza ao sair"
+      : "Atualização pronta";
+
+  document.querySelectorAll("#app-nav button").forEach((b) => {
+    const active = state.screen === "detalhe" ? b.dataset.screen === "jogos" : b.dataset.screen === state.screen;
+    b.classList.toggle("on", active);
+  });
+}
+
+function renderUpdBanner() {
+  if (state.updInstalling) {
+    return `
+      <div class="mock-upd" style="border-color:rgba(var(--sec-rgb),0.4);">
+        <div class="mock-upd-info">
+          <span class="mock-upd-ic" style="background:rgba(var(--sec-rgb),0.14);color:var(--sec-tint);">
+            <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M13.25 8a5.25 5.25 0 11-1.54-3.71L13.25 5.8M13.25 2.75V5.8H10.2"/></svg>
+          </span>
+          <div>
+            <b>${state.liveCap ? "Parando monitoramento, salvando sessão e aplicando v0.3.2 · build 21…" : "Aplicando atualização v0.3.2 · build 21…"}</b>
+            <small>PresentMon encerrado sem locks · o VONRYX reinicia em instantes</small>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+  if (!state.updReady) return "";
+  return `
+    <div class="mock-upd">
+      <div class="mock-upd-info">
+        <span class="mock-upd-ic">
+          <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v8M4.75 7.5L8 10.75 11.25 7.5M2.75 13h10.5"/></svg>
+        </span>
+        <div>
+          <b>${state.liveCap && state.updScheduled ? "Atualização v0.3.2 · build 21 agendada para o fim de Battlefield 6" : "Atualização v0.3.2 · build 21 pronta para instalar"}</b>
+          <small>${state.liveCap ? "Monitorando Battlefield 6 agora · sua sessão será salva antes de reiniciar" : "Baixada e verificada em segundo plano (Ed25519) · reinicia em poucos segundos"}</small>
+        </div>
+      </div>
+      <div class="mock-upd-act">
+        ${state.liveCap ? `<button type="button" class="btn ghost sm" id="mock-sched-btn">${state.updScheduled ? "Cancelar agendamento" : "Ao fechar o jogo"}</button>` : ""}
+        <button type="button" class="btn ghost sm" id="mock-later-btn">Depois</button>
+        <button type="button" class="btn primary sm" id="mock-install-btn">${state.liveCap ? "Parar monitoramento e reiniciar" : "Aceitar e reiniciar"}</button>
+      </div>
+    </div>
+  `;
+}
+
+function runSimulatedUpdate() {
+  state.updInstalling = true;
+  renderAll();
+  setTimeout(() => {
+    state.liveCap = false;
+    state.updReady = false;
+    state.updScheduled = false;
+    state.updInstalling = false;
+    document.getElementById("toggle-live").classList.remove("live-on");
+    document.getElementById("toggle-upd").classList.remove("on");
+    showToast("Simulação concluída: sessão salva, monitoramento encerrado e VONRYX reiniciado na nova versão");
+    renderAll();
+  }, 1400);
+}
+
+function renderJogos() {
+  const qLow = state.q.trim().toLowerCase();
+  const list = GAMES.filter((g) => {
+    if (state.tab === "installed" && !g.installed) return false;
+    if (state.tab === "uninstalled" && g.installed) return false;
+    if (state.tab === "optimized" && !(g.installed && g.opt)) return false;
+    if (state.tab === "favorites" && !g.fav) return false;
+    if (qLow && !g.name.toLowerCase().includes(qLow) && !g.genres.toLowerCase().includes(qLow) && !g.launcher.toLowerCase().includes(qLow)) return false;
+    return true;
+  });
+
+  const tabs = [
+    ["installed", "Instalados", GAMES.filter((g) => g.installed).length],
+    ["all", "Todos", GAMES.length],
+    ["uninstalled", "Não instalados", GAMES.filter((g) => !g.installed).length],
+    ["optimized", "Otimizados", GAMES.filter((g) => g.installed && g.opt).length],
+    ["favorites", "Favoritos", GAMES.filter((g) => g.fav).length],
+  ];
+
+  const cardsHtml = state.view === "grid"
+    ? `<div class="m-games sz-${state.cardSize}">
+        ${list.map((g) => `
+          <div class="m-gcard ${g.opt ? "opt" : ""} ${!g.installed ? "uninst" : ""}" data-open-game="${g.id}">
+            <div class="m-cover">
+              <div class="m-cover-art" style="background:${g.tone};"></div>
+              <span class="m-cover-badge">${g.launcher}</span>
+              <span class="m-cover-year">${g.year}</span>
+              ${g.opt ? `<span class="m-cover-opt">${g.opt}</span>` : !g.installed ? `<span class="m-cover-uninst">Não instalado</span>` : ""}
+              <span class="m-cover-mono">${g.name}</span>
+            </div>
+            <div class="m-ginfo">
+              <b>${g.name}</b>
+              <span>${g.genres}</span>
+              <small>${g.sessions ? `${g.sessions} sessões` : g.installed ? "Sem medições" : "Disponível na conta"}</small>
+            </div>
+          </div>
+        `).join("")}
+      </div>`
+    : `<div class="m-list">
+        ${list.map((g) => `
+          <div class="m-list-row" data-open-game="${g.id}">
+            <div>
+              <b style="font-weight:500;">${g.name}</b>
+              <div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap;">
+                <span class="tag">${g.launcher}</span>
+                <span class="tag">${g.year}</span>
+                ${g.opt ? `<span class="tag ok">${g.opt}</span>` : !g.installed ? `<span class="tag">Não instalado</span>` : ""}
+              </div>
+            </div>
+            <div class="mono" style="text-align:right;font-size:13px;color:var(--sec-tint);">
+              ${g.avg ? `${g.avg.toFixed(1).replace(".", ",")} FPS` : g.installed ? "Sem medições" : "Instalar em 1 clique"}
+            </div>
+          </div>
+        `).join("")}
+      </div>`;
+
+  return `
+    ${renderUpdBanner()}
+    <div class="m-head">
+      <div>
+        <div class="m-kicker">Biblioteca</div>
+        <h2>21 jogos instalados</h2>
+        <div class="m-sub"><span style="color:var(--grn);font-weight:500;">4 otimizados</span> · 2.095 não instalados nas suas lojas · 2.116 no catálogo</div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="btn ghost sm" id="m-sync-btn">Sincronizar</button>
+      </div>
+    </div>
+
+    <div class="m-toolbar">
+      <div class="seg-bar">
+        ${tabs.map(([id, lbl, cnt]) => `<button type="button" class="seg-btn ${state.tab === id ? "on" : ""}" data-tab="${id}">${lbl} <span class="mono" style="color:var(--mut);font-size:11px;">${cnt}</span></button>`).join("")}
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <input class="m-search" id="m-search" value="${state.q}" placeholder="Buscar jogo ou gênero" />
+        ${state.view === "grid" ? `
+          <div class="seg-bar" aria-label="Tamanho dos cards">
+            ${[["sm","P"],["md","M"],["lg","G"]].map(([s,l]) => `<button type="button" class="seg-btn mono ${state.cardSize === s ? "on" : ""}" style="padding:0 9px;" data-sz="${s}">${l}</button>`).join("")}
+          </div>
+        ` : ""}
+        <div class="seg-bar">
+          <button type="button" class="seg-btn ${state.view === "grid" ? "on" : ""}" data-view="grid">Grade</button>
+          <button type="button" class="seg-btn ${state.view === "list" ? "on" : ""}" data-view="list">Lista</button>
+        </div>
+      </div>
+    </div>
+
+    ${cardsHtml}
+  `;
+}
+
+function renderDetalhe() {
+  const g = GAMES.find((x) => x.id === state.gameId) || GAMES[0];
+  if (!g.installed) {
+    return `
+      ${renderUpdBanner()}
+      <button type="button" class="btn ghost sm" id="back-games" style="margin-bottom:14px;">← Voltar para Jogos</button>
+      <div class="card">
+        <div class="m-kicker">${g.launcher} · ${g.year}</div>
+        <h2 style="margin-bottom:8px;">${g.name}</h2>
+        <p style="color:var(--soft);margin-bottom:16px;">Este jogo faz parte da sua conta ${g.launcher} e ainda não está instalado neste PC.</p>
+        <button type="button" class="btn primary" id="mock-install-game">Instalar pelo ${g.launcher}</button>
+      </div>
+    `;
+  }
+  const arr = state.inGameOnly ? g.timeline : g.fullTimeline;
+  const maxV = Math.max(...arr) * 1.12;
+  const minV = Math.max(0, Math.min(...arr) * 0.78);
+  const span = Math.max(10, maxV - minV);
+  const W = 820, H = 212, PX = 16, PY = 18;
+  const pts = arr.map((v, i) => ({
+    x: PX + (i / Math.max(1, arr.length - 1)) * (W - PX * 2),
+    y: H - PY - ((v - minV) / span) * (H - PY * 2),
+    v,
+  }));
+  const d = pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join("");
+  const area = `${d} L${pts[pts.length - 1].x.toFixed(1)},${H - PY} L${pts[0].x.toFixed(1)},${H - PY} Z`;
+
+  return `
+    ${renderUpdBanner()}
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <button type="button" class="btn ghost sm" id="back-games">← Jogos</button>
+        <div>
+          <h2 style="font-size:20px;">${g.name}</h2>
+          <div class="mono" style="font-size:12px;color:var(--mut);">${g.launcher} · ${g.genres} · ${g.year}</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn ghost sm" id="mock-share-card">Compartilhar card</button>
+        <button type="button" class="btn primary sm" id="mock-play-measure">Jogar e medir</button>
+      </div>
+    </div>
+
+    <div class="m-kpis">
+      <div class="m-kpi"><small>FPS médio in-game</small><b style="color:var(--pri-tint);">${g.avg.toFixed(1).replace(".", ",")} FPS</b><span>Mín ${g.min.toFixed(0)} · Máx ${g.max.toFixed(0)}</span></div>
+      <div class="m-kpi"><small>1% low</small><b style="color:var(--sec-tint);">${g.low1.toFixed(1).replace(".", ",")} FPS</b><span>Fluidez mínima</span></div>
+      <div class="m-kpi"><small>Frametime médio</small><b>${g.ft.toFixed(2).replace(".", ",")} ms</b><span>P99 estável</span></div>
+      <div class="m-kpi"><small>Estabilidade</small><b>${g.stutters} ${g.stutters === 1 ? "stutter" : "stutters"}</b><span>${g.opt ? `Perfil ${g.opt}` : "Sem perfil aplicado"}</span></div>
+    </div>
+
+    <div class="m-chart-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <b style="font-weight:500;font-size:14px;">Telemetria de FPS</b>
+          <button type="button" class="tag ${state.inGameOnly ? "pri" : ""}" style="cursor:pointer;" id="mock-ingame-btn">${state.inGameOnly ? "in-game" : "Sessão completa"}</button>
+        </div>
+        <span class="mono" style="font-size:12px;color:var(--sec-tint);" id="mock-chart-readout">Passe o mouse para inspecionar</span>
+      </div>
+      <svg class="m-tchart" id="mock-tchart" viewBox="0 0 ${W} ${H}">
+        <defs><linearGradient id="mArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ff7a18" stop-opacity="0.18"/><stop offset="100%" stop-color="#ff7a18" stop-opacity="0"/></linearGradient></defs>
+        ${[0, 0.5, 1].map((f) => {
+          const y = PY + f * (H - PY * 2);
+          const v = Math.round(maxV - f * span);
+          return `<line x1="${PX}" x2="${W - PX}" y1="${y}" y2="${y}" stroke="rgba(237,237,237,0.07)"/><text x="${PX + 4}" y="${y - 5}" fill="#85858b" font-family="JetBrains Mono" font-size="10.5">${v} FPS</text>`;
+        }).join("")}
+        <path d="${area}" fill="url(#mArea)"/>
+        <path d="${d}" fill="none" stroke="#ff7a18" stroke-width="2" stroke-linejoin="round"/>
+        <line id="mc-cross" x1="0" x2="0" y1="${PY}" y2="${H - PY}" stroke="rgba(237,237,237,0.22)" stroke-dasharray="3 3" opacity="0"/>
+        <circle id="mc-dot" cx="0" cy="0" r="4.5" fill="#ff7a18" stroke="#0f0f10" stroke-width="2" opacity="0"/>
+      </svg>
+    </div>
+
+    <div class="m-opt-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+        <div>
+          <div class="m-kicker">Otimizador por jogo · 1 clique</div>
+          <b style="font-weight:500;">Melhor opção para RX 9070 XT · 200 Hz</b>
+        </div>
+        <div class="seg-bar">
+          ${[["quality","Qualidade"],["recommended","Equilibrado ★"],["fps","Máximo FPS"]].map(([id,l]) => `<button type="button" class="seg-btn ${state.preset === id ? "on" : ""}" data-preset="${id}">${l}</button>`).join("")}
+        </div>
+      </div>
+      ${g.diffs.map(([k, chg, reason]) => `
+        <div class="m-diff-row">
+          <span class="mono" style="color:var(--txt);">${k}</span>
+          <span class="mono" style="color:var(--pri-tint);">${chg}</span>
+          <span style="color:var(--soft);">${reason}</span>
+        </div>
+      `).join("")}
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button type="button" class="btn primary sm" id="mock-apply-opt">Aplicar perfil (${state.preset === "fps" ? "Máximo FPS" : state.preset === "quality" ? "Qualidade" : "Equilibrado"})</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderPainel() {
+  const sc = computeScore();
+  return `
+    ${renderUpdBanner()}
+    <div class="m-head">
+      <div>
+        <div class="m-kicker">Resumo</div>
+        <h2>Painel do PC</h2>
+        <div class="m-sub">AMD Radeon RX 9070 XT 16 GB · Ryzen 7 5700X3D · 2560×1080 @ 200 Hz</div>
+      </div>
+    </div>
+    <div class="m-kpis">
+      <div class="m-kpi"><small>Score Raio-X</small><b style="color:var(--grn);">${sc}/100</b><span>${sc === 100 ? "Sistema calibrado" : "1 ajuste disponível"}</span></div>
+      <div class="m-kpi"><small>Jogos otimizados</small><b style="color:var(--pri-tint);">4</b><span>de 21 instalados</span></div>
+      <div class="m-kpi"><small>Maior média in-game</small><b style="color:var(--sec-tint);">198,4 FPS</b><span>Minecraft · 1% low 152,3</span></div>
+      <div class="m-kpi"><small>Sessões salvas</small><b>12</b><span>100% armazenadas localmente</span></div>
+    </div>
+    <div class="card-sm">
+      <div class="m-kicker">Últimas medições</div>
+      <div class="m-list" style="margin-top:8px;">
+        ${GAMES.slice(0, 3).map((g) => `
+          <div class="m-list-row" data-open-game="${g.id}">
+            <div><b style="font-weight:500;">${g.name}</b><div style="font-size:12px;color:var(--mut);">${g.launcher} · ${g.opt || "Padrão"}</div></div>
+            <div class="mono" style="font-size:13px;"><span style="color:var(--pri-tint);">${g.avg.toFixed(1).replace(".", ",")} FPS</span> <span style="color:var(--mut);">· 1% low ${g.low1.toFixed(1).replace(".", ",")}</span></div>
+          </div>
+        `).join("")}
+      </div>
+    </div>
+  `;
+}
+
+function renderDiagnostico() {
+  const sc = computeScore();
+  const rows = [
+    ["power_plan", "Plano de energia", "Alto desempenho calibrado para jogos"],
+    ["game_mode", "Modo de Jogo do Windows", "Prioridade dedicada para jogos ativa"],
+    ["game_dvr", "Gravação em segundo plano (Game DVR)", "Desativada para evitar perda de FPS"],
+    ["hags", "Agendamento de GPU (HAGS)", "Aceleração gráfica gerenciada por hardware"],
+    ["refresh", "Taxa de atualização (200 Hz)", "Monitor configurado no Hz máximo nativo"],
+  ];
+  return `
+    ${renderUpdBanner()}
+    <div class="m-head">
+      <div>
+        <div class="m-kicker">Diagnóstico</div>
+        <h2>Raio-X do PC</h2>
+        <div class="m-sub">Nota <b class="mono" style="color:var(--grn);">${sc}/100</b> · Clique em Otimizar ou Restaurar abaixo para testar</div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      ${rows.map(([id, title, desc]) => {
+        const ok = !!state.tweaks[id];
+        return `
+          <div class="m-check-row">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span class="dot ${ok ? "" : "yel"}"></span>
+                <b style="font-weight:500;font-size:13.5px;">${title}</b>
+                <span class="tag ${ok ? "ok" : "warn"}">${ok ? "Em dia" : "Ajustar"}</span>
+              </div>
+              <div style="font-size:12px;color:var(--soft);margin-top:3px;padding-left:14px;">${desc}</div>
+            </div>
+            <button type="button" class="btn ${ok ? "ghost" : "primary"} sm" data-tweak="${id}">${ok ? "Restaurar" : "Otimizar"}</button>
+          </div>
+        `;
+      }).join("")}
+      <div class="m-check-row">
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="dot"></span>
+            <b style="font-weight:500;font-size:13.5px;">Resizable BAR / AMD SAM</b>
+            <span class="tag ok">16 GB ativo</span>
+          </div>
+          <div style="font-size:12px;color:var(--soft);margin-top:3px;padding-left:14px;">Lido diretamente da janela PCIe via cfgmgr32.dll</div>
+        </div>
+        <span class="tag">BIOS</span>
+      </div>
+    </div>
+  `;
+}
+
+function renderSessoes() {
+  return `
+    ${renderUpdBanner()}
+    <div class="m-head">
+      <div>
+        <div class="m-kicker">Histórico local</div>
+        <h2>Sessões medidas</h2>
+        <div class="m-sub">Clique em qualquer sessão para abrir o gráfico completo do jogo</div>
+      </div>
+    </div>
+    <div class="m-list">
+      ${GAMES.filter((g) => g.sessions > 0).map((g) => `
+        <div class="m-list-row" data-open-game="${g.id}">
+          <div>
+            <b style="font-weight:500;">${g.name}</b>
+            <div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap;">
+              <span class="tag">${g.launcher}</span>
+              ${g.opt ? `<span class="tag pri">Depois · ${g.opt}</span>` : `<span class="tag">Antes</span>`}
+              <span class="tag">${g.stutters} stutters</span>
+            </div>
+          </div>
+          <div class="mono" style="text-align:right;font-size:13px;">
+            <div style="color:var(--pri-tint);">${g.avg.toFixed(1).replace(".", ",")} FPS</div>
+            <div style="color:var(--mut);font-size:11.5px;">1% low ${g.low1.toFixed(1).replace(".", ",")} · ${g.ft.toFixed(2).replace(".", ",")} ms</div>
+          </div>
+        </div>
+      `).join("")}
+    </div>
+  `;
+}
+
+function renderOverlaySample(style) {
+  if (style === "01") return `<div class="ov-hud-pill"><b style="font-size:18px;">185 <span style="color:var(--sec);font-size:11px;">FPS</span></b><span style="font-size:12px;color:var(--soft);">1% 132 · 5.4 ms · GPU 96%</span></div>`;
+  if (style === "02") return `<div class="ov-hud-card"><div style="display:flex;justify-content:space-between;align-items:baseline;"><b style="font-size:24px;">185 <span style="color:var(--sec);font-size:11px;">FPS</span></b><span style="font-size:11.5px;color:var(--soft);">1% 132 · 5.4 ms</span></div><div style="height:26px;margin-top:8px;border-radius:6px;background:var(--bg-chrome);border:1px solid var(--line);display:flex;align-items:flex-end;gap:3px;padding:4px;">${[60,72,68,78,82,74,80,76,84,79,81,77].map((h)=>`<span style="flex:1;height:${h}%;background:var(--pri);border-radius:1px;"></span>`).join("")}</div></div>`;
+  if (style === "03") return `<div class="ov-hud-card"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-bottom:6px;"><span>VON<b style="color:var(--pri);">RYX</b></span><span>04:18</span></div><b style="font-size:26px;">185 <span style="color:var(--sec);font-size:11px;">FPS</span></b><div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--soft);margin-top:8px;"><span>1% / 0,1% low</span><strong style="color:var(--txt);">132 / 114</strong></div><div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--soft);margin-top:4px;"><span>GPU / CPU</span><strong style="color:var(--sec-tint);">96% / 44%</strong></div></div>`;
+  if (style === "04") return `<div class="mono"><div style="font-size:24px;font-weight:500;">185 <span style="font-size:12px;color:var(--sec);">FPS</span> <span style="font-size:12px;color:var(--soft);">5.4 ms</span></div><div style="font-size:11.5px;color:var(--soft);margin-top:4px;">1% 132 · GPU 96% · 04:18</div></div>`;
+  if (style === "05") return `<div style="display:flex;flex-direction:column;gap:6px;"><div class="ov-hud-pill"><b style="font-size:18px;">185 <span style="color:var(--sec);font-size:11px;">FPS</span></b><span style="font-size:12px;color:var(--soft);">5.4 ms</span></div><div class="tag sec">Stutter 31,4 ms · Gargalo GPU</div></div>`;
+  return `<div class="ov-hud-card" style="width:288px;"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-bottom:6px;"><span>D3D12 · 2560×1080</span><span style="color:var(--pri-tint);">PRO TELEMETRY</span></div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span style="color:var(--pri-tint);">FPS</span><b>185 · 1% 132 · 5.4 ms</b></div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span style="color:var(--sec-tint);">GPU</span><span>96% · 61 °C · 2840 MHz · 242 W</span></div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span style="color:var(--soft);">CPU</span><span>44% · 58 °C · 4.05 GHz</span></div><div style="display:flex;justify-content:space-between;font-size:12px;"><span style="color:var(--soft);">MEM</span><span>VRAM 9,8 GB · RAM 14,2 GB</span></div></div>`;
+}
+
+function renderAjustes() {
+  const styles = [["01","01 Laser Pill"],["02","02 Telemetry Strip"],["03","03 Cockpit Card"],["04","04 Stealth"],["05","05 Dynamic Pulse"],["06","06 Pro Telemetry"]];
+  const stores = ["Steam","Epic Games","GOG Galaxy","Playnite","EA app","Ubisoft Connect","Xbox","Battle.net","Riot Games","Amazon Games","itch.io","Rockstar","Minecraft"];
+  return `
+    ${renderUpdBanner()}
+    <div class="m-head">
+      <div>
+        <div class="m-kicker">Preferências</div>
+        <h2>Ajustes</h2>
+        <div class="m-sub">Overlay click-through (6 estilos), 13 integrações PC, metadados e atualizações automáticas</div>
+      </div>
+    </div>
+
+    <div class="card-sm" style="margin-bottom:14px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div><div class="m-kicker">Overlay em jogo</div><b style="font-weight:500;">6 estilos click-through anti-cheat safe</b></div>
+        <div style="display:flex;gap:6px;"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>O</kbd> <kbd>Alt</kbd><kbd>Shift</kbd><kbd>P</kbd></div>
+      </div>
+      <div class="seg-bar" style="margin-top:12px;">
+        ${styles.map(([id,l]) => `<button type="button" class="seg-btn ${state.ovStyle === id ? "on" : ""}" data-ov="${id}">${l}</button>`).join("")}
+      </div>
+      <div class="m-ov-stage">
+        <div>${renderOverlaySample(state.ovStyle)}</div>
+        <div style="font-size:12.5px;color:var(--soft);max-width:280px;">Sensores nativos AMD ADL2 / NVIDIA NVML + leitura passiva Afterburner/RTSS sem injetar OSD fantasma.</div>
+      </div>
+    </div>
+
+    <div class="card-sm">
+      <div class="m-kicker">Integrações de jogos (13 lojas PC)</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
+        ${stores.map((s) => `<span class="tag ok">${s}</span>`).join("")}
+      </div>
+    </div>
+  `;
+}
+
+function bindScreenEvents() {
+  document.getElementById("mock-later-btn")?.addEventListener("click", () => {
+    state.updReady = false;
+    document.getElementById("toggle-upd").classList.remove("on");
+    renderAll();
+  });
+  document.getElementById("mock-sched-btn")?.addEventListener("click", () => {
+    state.updScheduled = !state.updScheduled;
+    showToast(state.updScheduled ? "Atualização agendada para ao fechar Battlefield 6" : "Agendamento cancelado");
+    renderAll();
+  });
+  document.getElementById("mock-install-btn")?.addEventListener("click", runSimulatedUpdate);
+
+  document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { state.tab = b.dataset.tab; renderAll(); }));
+  document.querySelectorAll("[data-sz]").forEach((b) => b.addEventListener("click", () => { state.cardSize = b.dataset.sz; renderAll(); }));
+  document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => { state.view = b.dataset.view; renderAll(); }));
+  document.getElementById("m-search")?.addEventListener("input", (e) => {
+    state.q = e.target.value;
+    const pos = e.target.selectionStart;
+    renderAll();
+    const inp = document.getElementById("m-search");
+    if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
+  });
+  document.getElementById("m-sync-btn")?.addEventListener("click", () => showToast("Bibliotecas sincronizadas · 21 instalados · 2.095 na conta"));
+  document.querySelectorAll("[data-open-game]").forEach((el) => el.addEventListener("click", () => {
+    state.gameId = el.dataset.openGame;
+    state.screen = "detalhe";
+    renderAll();
+  }));
+  document.getElementById("back-games")?.addEventListener("click", () => { state.screen = "jogos"; state.gameId = null; renderAll(); });
+  document.getElementById("mock-install-game")?.addEventListener("click", () => showToast("Abrindo instalador oficial da loja em 1 clique"));
+  document.getElementById("mock-share-card")?.addEventListener("click", () => showToast("Card PNG 1200×675 copiado para a área de transferência"));
+  document.getElementById("mock-play-measure")?.addEventListener("click", () => {
+    state.liveCap = true;
+    document.getElementById("toggle-live").classList.add("live-on");
+    showToast("Monitoramento iniciado · app recolhido para a bandeja durante a partida");
+    renderAll();
+  });
+  document.getElementById("mock-ingame-btn")?.addEventListener("click", () => { state.inGameOnly = !state.inGameOnly; renderAll(); });
+  document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => { state.preset = b.dataset.preset; renderAll(); }));
+  document.getElementById("mock-apply-opt")?.addEventListener("click", () => showToast("Backup original salvo e perfil aplicado em 1 clique"));
+  document.querySelectorAll("[data-tweak]").forEach((b) => b.addEventListener("click", () => {
+    const id = b.dataset.tweak;
+    state.tweaks[id] = !state.tweaks[id];
+    showToast(state.tweaks[id] ? "Ajuste aplicado com backup imutável" : "Configuração original restaurada");
+    renderAll();
+  }));
+  document.querySelectorAll("[data-ov]").forEach((b) => b.addEventListener("click", () => { state.ovStyle = b.dataset.ov; renderAll(); }));
+
+  // Exact SVG cursor mapping on the detail chart
+  const svg = document.getElementById("mock-tchart");
+  if (svg) {
+    const g = GAMES.find((x) => x.id === state.gameId) || GAMES[0];
+    const arr = state.inGameOnly ? g.timeline : g.fullTimeline;
+    const maxV = Math.max(...arr) * 1.12;
+    const minV = Math.max(0, Math.min(...arr) * 0.78);
+    const span = Math.max(10, maxV - minV);
+    const W = 820, H = 212, PX = 16, PY = 18;
+    const cross = document.getElementById("mc-cross");
+    const dot = document.getElementById("mc-dot");
+    const readout = document.getElementById("mock-chart-readout");
+    svg.addEventListener("mousemove", (e) => {
+      const ctm = svg.getScreenCTM();
+      let svgX = 0;
+      if (ctm) {
+        const pt = svg.createSVGPoint();
+        pt.x = e.clientX; pt.y = e.clientY;
+        svgX = pt.matrixTransform(ctm.inverse()).x;
+      }
+      const ratio = Math.max(0, Math.min(1, (svgX - PX) / (W - PX * 2)));
+      const idx = Math.round(ratio * (arr.length - 1));
+      const v = arr[idx];
+      const cx = PX + (idx / Math.max(1, arr.length - 1)) * (W - PX * 2);
+      const cy = H - PY - ((v - minV) / span) * (H - PY * 2);
+      cross.setAttribute("x1", cx.toFixed(1)); cross.setAttribute("x2", cx.toFixed(1)); cross.setAttribute("opacity", "1");
+      dot.setAttribute("cx", cx.toFixed(1)); dot.setAttribute("cy", cy.toFixed(1)); dot.setAttribute("opacity", "1");
+      const sec = idx * 15;
+      readout.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")} · ${v.toFixed(1).replace(".", ",")} FPS`;
+    });
+    svg.addEventListener("mouseleave", () => {
+      cross.setAttribute("opacity", "0");
+      dot.setAttribute("opacity", "0");
+      readout.textContent = "Passe o mouse para inspecionar";
+    });
+  }
+}
+
+function renderGuideAndArch() {
+  const gBar = document.getElementById("guide-bar");
+  gBar.classList.toggle("hidden", !state.guide);
+  const info = GUIDE[state.screen] || GUIDE.jogos;
+  document.getElementById("guide-title").textContent = info.title;
+  document.getElementById("guide-desc").textContent = info.desc;
+  document.getElementById("guide-points").innerHTML = info.points.map((p, i) => `<li><span class="guide-num">${i + 1}</span><span>${p}</span></li>`).join("");
+  document.getElementById("guide-mods").innerHTML = info.mods.map((m) => `<code>${m}</code>`).join("");
+  document.getElementById("guide-keys").innerHTML = info.keys.map(([k, d]) => `<span class="tag"><kbd>${k}</kbd> ${d}</span>`).join("");
+
+  document.querySelectorAll(".arch-node").forEach((n) => {
+    const screens = (n.dataset.arch || "").split(" ");
+    n.classList.toggle("hi", screens.includes(state.screen));
+  });
+}
+
+function renderAll() {
+  renderChrome();
+  const main = document.getElementById("app-main");
+  if (state.screen === "jogos") main.innerHTML = renderJogos();
+  else if (state.screen === "detalhe") main.innerHTML = renderDetalhe();
+  else if (state.screen === "painel") main.innerHTML = renderPainel();
+  else if (state.screen === "diagnostico") main.innerHTML = renderDiagnostico();
+  else if (state.screen === "sessoes") main.innerHTML = renderSessoes();
+  else main.innerHTML = renderAjustes();
+  bindScreenEvents();
+  renderGuideAndArch();
+}
+
+document.querySelectorAll("#app-nav button").forEach((b) => {
+  b.addEventListener("click", () => {
+    state.screen = b.dataset.screen;
+    if (state.screen !== "detalhe") state.gameId = null;
+    renderAll();
+  });
+});
+
+document.getElementById("toggle-guide").addEventListener("click", (e) => {
+  state.guide = !state.guide;
+  e.currentTarget.classList.toggle("on", state.guide);
+  renderGuideAndArch();
+});
+document.getElementById("toggle-live").addEventListener("click", (e) => {
+  state.liveCap = !state.liveCap;
+  e.currentTarget.classList.toggle("live-on", state.liveCap);
+  renderAll();
+});
+document.getElementById("toggle-upd").addEventListener("click", (e) => {
+  state.updReady = !state.updReady;
+  if (!state.updReady) state.updScheduled = false;
+  e.currentTarget.classList.toggle("on", state.updReady);
+  renderAll();
+});
+document.getElementById("tb-upd-pill").addEventListener("click", () => {
+  state.screen = "ajustes";
+  renderAll();
+});
+document.getElementById("btn-gen-page").addEventListener("click", () => {
+  showToast("No app real, gera VONRYX_Relatorio.html em grafite fosco com botão Salvar PDF");
+});
+
+renderAll();
+</script>
+</body>
+</html>
