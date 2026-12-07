@@ -250,14 +250,56 @@ fn write_json<T: Serialize>(path: PathBuf, v: &T) -> Result<(), String> {
     fs::rename(tmp, path).map_err(|e| e.to_string())
 }
 
+fn protect_api_key(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.starts_with("dpapi:") {
+        return trimmed.to_string();
+    }
+    crate::store_connectors::dpapi_protect_secret(trimmed).unwrap_or_else(|| trimmed.to_string())
+}
+
+fn unprotect_api_key(stored: &str) -> (String, bool) {
+    let trimmed = stored.trim();
+    if trimmed.is_empty() {
+        return (String::new(), false);
+    }
+    if trimmed.starts_with("dpapi:") {
+        let plain = crate::store_connectors::dpapi_unprotect_secret(trimmed).unwrap_or_default();
+        return (plain, false);
+    }
+    // Chave legada em texto puro -> devolve em memória e sinaliza migração automática para DPAPI
+    (trimmed.to_string(), true)
+}
+
+fn protect_config_secrets(cfg: &mut Config) {
+    cfg.metadata_sources.steamgriddb_key = protect_api_key(&cfg.metadata_sources.steamgriddb_key);
+    cfg.metadata_sources.rawg_key = protect_api_key(&cfg.metadata_sources.rawg_key);
+    cfg.library_integrations.steam_api_key = protect_api_key(&cfg.library_integrations.steam_api_key);
+}
+
+fn unprotect_config_secrets(cfg: &mut Config) -> bool {
+    let (sgdb, m1) = unprotect_api_key(&cfg.metadata_sources.steamgriddb_key);
+    let (rawg, m2) = unprotect_api_key(&cfg.metadata_sources.rawg_key);
+    let (steam, m3) = unprotect_api_key(&cfg.library_integrations.steam_api_key);
+    cfg.metadata_sources.steamgriddb_key = sgdb;
+    cfg.metadata_sources.rawg_key = rawg;
+    cfg.library_integrations.steam_api_key = steam;
+    m1 || m2 || m3
+}
+
 pub fn load_config() -> Config {
     let mut cfg: Config = read_json(root().join("config.json")).unwrap_or_default();
     cfg.theme = default_theme();
+    let needs_migration = unprotect_config_secrets(&mut cfg);
+    if needs_migration {
+        let _ = save_config(&cfg);
+    }
     cfg
 }
 pub fn save_config(c: &Config) -> Result<(), String> {
     let mut clean = c.clone();
     clean.theme = default_theme();
+    protect_config_secrets(&mut clean);
     write_json(root().join("config.json"), &clean)
 }
 
@@ -345,5 +387,28 @@ mod tests {
         let old_theme: Config =
             serde_json::from_str(r#"{"auto_monitor":true,"user_name":"Tester","theme":"crimson-cyan"}"#).unwrap();
         assert_eq!(old_theme.theme, "crimson-cyan");
+    }
+
+    #[test]
+    fn config_protects_api_keys_with_dpapi() {
+        let mut cfg = Config::default();
+        cfg.library_integrations.steam_api_key = "STEAM_SECRET_123456".into();
+        cfg.metadata_sources.steamgriddb_key = "SGDB_SECRET_ABCDEF".into();
+        cfg.metadata_sources.rawg_key = "RAWG_SECRET_987654".into();
+
+        protect_config_secrets(&mut cfg);
+        let serialized = serde_json::to_string(&cfg).unwrap();
+        assert!(!serialized.contains("STEAM_SECRET_123456"));
+        assert!(!serialized.contains("SGDB_SECRET_ABCDEF"));
+        assert!(!serialized.contains("RAWG_SECRET_987654"));
+        assert!(cfg.library_integrations.steam_api_key.starts_with("dpapi:"));
+        assert!(cfg.metadata_sources.steamgriddb_key.starts_with("dpapi:"));
+        assert!(cfg.metadata_sources.rawg_key.starts_with("dpapi:"));
+
+        let migrated = unprotect_config_secrets(&mut cfg);
+        assert!(!migrated);
+        assert_eq!(cfg.library_integrations.steam_api_key, "STEAM_SECRET_123456");
+        assert_eq!(cfg.metadata_sources.steamgriddb_key, "SGDB_SECRET_ABCDEF");
+        assert_eq!(cfg.metadata_sources.rawg_key, "RAWG_SECRET_987654");
     }
 }

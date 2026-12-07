@@ -1,6 +1,6 @@
 [package]
 name = "vonryx"
-version = "0.3.2-31"
+version = "0.3.2-32"
 description = "VONRYX — PC Performance Diagnostics, Game Library & FPS Telemetry"
 authors = ["VONRYX Project"]
 edition = "2024"

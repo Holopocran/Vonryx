@@ -2713,6 +2713,18 @@ unsafe extern "system" {
     fn LocalFree(hmem: *mut c_void) -> *mut c_void;
 }
 
+pub(crate) fn dpapi_protect_secret(plain: &str) -> Option<String> {
+    let cipher = dpapi_protect(plain.as_bytes())?;
+    Some(format!("dpapi:{}", encode_base64(&cipher)))
+}
+
+pub(crate) fn dpapi_unprotect_secret(stored: &str) -> Option<String> {
+    let b64 = stored.strip_prefix("dpapi:")?;
+    let cipher = decode_base64_bytes(b64)?;
+    let plain = dpapi_unprotect(&cipher)?;
+    String::from_utf8(plain).ok()
+}
+
 fn dpapi_protect(plain: &[u8]) -> Option<Vec<u8>> {
     unsafe {
         let mut in_buf = plain.to_vec();
@@ -2985,7 +2997,31 @@ fn extract_query_param(url: &str, key: &str) -> Option<String> {
     None
 }
 
-fn decode_base64_utf8(input: &str) -> Option<String> {
+fn encode_base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[((n >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(n & 63) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+fn decode_base64_bytes(input: &str) -> Option<Vec<u8>> {
     let mut table = [255u8; 256];
     for (i, b) in b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
         .iter()
@@ -3023,7 +3059,11 @@ fn decode_base64_utf8(input: &str) -> Option<String> {
             out.push((acc >> bits) as u8);
         }
     }
-    String::from_utf8(out).ok()
+    Some(out)
+}
+
+fn decode_base64_utf8(input: &str) -> Option<String> {
+    String::from_utf8(decode_base64_bytes(input)?).ok()
 }
 
 fn slugify(s: &str) -> String {
