@@ -34,6 +34,7 @@ const STANDBY_EXCLUDES: &[&str] = &[
     "shellexperiencehost.exe",
     "startmenuexperiencehost.exe",
     "textinputhost.exe",
+    "azoth launcher.exe",
 ];
 /// Processo do jogo precisa usar pelo menos isso de RAM para ser considerado "carregado".
 const MIN_GAME_MEM: u64 = 400 * 1024 * 1024;

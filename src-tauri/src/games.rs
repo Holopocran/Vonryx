@@ -77,6 +77,7 @@ pub fn detect_all() -> Vec<Game> {
     if cfg.minecraft {
         detected.extend(minecraft());
     }
+    detected.extend(azoth());
     if cfg.riot {
         detected.extend(crate::library_sync::detect_riot_installed());
     }
@@ -107,11 +108,30 @@ pub fn detect_all() -> Vec<Game> {
         }
     });
 
-    // Mescla jogos adicionados manualmente (sempre mantidos)
+    // Mescla jogos adicionados manualmente (sempre mantidos; se o manual já apontar para o NewWorld.exe do Azoth,
+    // preserva o ID/sessões do manual e remove o duplicado automático, marcando-o como Azoth Launcher)
     let mut games = detected;
     for mut g in store::load_custom_games() {
         g.custom = true;
         g.installed = true;
+        if is_azoth_new_world(&g) {
+            if let Some(pos) = games.iter().position(|x| x.id == "azoth:new_world") {
+                let auto = games.remove(pos);
+                g.launcher = auto.launcher;
+                if g.name.eq_ignore_ascii_case("newworld") {
+                    g.name = auto.name;
+                }
+                if g.genres.is_empty() {
+                    g.genres = auto.genres;
+                }
+                if g.developer.is_none() {
+                    g.developer = auto.developer;
+                }
+                if g.release_year.is_none() {
+                    g.release_year = auto.release_year;
+                }
+            }
+        }
         if !games.iter().any(|x| x.id == g.id) {
             games.push(g);
         }
@@ -897,8 +917,110 @@ pub fn find_game_exe_for_boost(game: &Game) -> Option<PathBuf> {
     None
 }
 
+/// Localiza o executável do Azoth Launcher (`%LOCALAPPDATA%\Programs\azoth-launcher\Azoth Launcher.exe` ou Registro).
+fn azoth_launcher_exe() -> Option<PathBuf> {
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        let p = PathBuf::from(&local).join(r"Programs\azoth-launcher\Azoth Launcher.exe");
+        if p.is_file() {
+            return Some(p);
+        }
+        let p2 = PathBuf::from(&local).join(r"Programs\Azoth Launcher\Azoth Launcher.exe");
+        if p2.is_file() {
+            return Some(p2);
+        }
+    }
+    if let Ok(uninst) = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall")
+    {
+        for sub in uninst.enum_keys().flatten() {
+            let Ok(k) = uninst.open_subkey(&sub) else { continue };
+            let name: String = k.get_value("DisplayName").unwrap_or_default();
+            if !name.to_lowercase().contains("azoth") {
+                continue;
+            }
+            let icon: String = k.get_value("DisplayIcon").unwrap_or_default();
+            let clean = icon.split(',').next().unwrap_or("").trim().trim_matches('"');
+            if !clean.is_empty() {
+                let p = PathBuf::from(clean);
+                if p.is_file() {
+                    return Some(p);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Lê `gameDir` configurado em `%LOCALAPPDATA%\Azoth\Launcher\settings.json`.
+fn azoth_game_dir() -> Option<PathBuf> {
+    let local = std::env::var("LOCALAPPDATA").ok()?;
+    let cfg_path = PathBuf::from(local).join(r"Azoth\Launcher\settings.json");
+    let raw = fs::read_to_string(cfg_path).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    let dir = v.get("gameDir").and_then(|x| x.as_str())?.trim();
+    if dir.is_empty() {
+        return None;
+    }
+    let p = PathBuf::from(dir);
+    p.is_dir().then_some(p)
+}
+
+fn is_azoth_new_world(game: &Game) -> bool {
+    if game.id.starts_with("azoth:") || game.launcher.eq_ignore_ascii_case("Azoth Launcher") {
+        return true;
+    }
+    let exe_low = game.exe_path.as_deref().unwrap_or("").to_lowercase();
+    let dir_low = game.install_dir.to_lowercase();
+    let is_nw = exe_low.ends_with("newworld.exe") || dir_low.contains("new world");
+    if !is_nw {
+        return false;
+    }
+    if dir_low.contains("\\azoth\\") || exe_low.contains("\\azoth\\") {
+        return true;
+    }
+    if let Some(az_dir) = azoth_game_dir() {
+        let az_low = az_dir.to_string_lossy().to_lowercase();
+        if !az_low.is_empty() && (dir_low.starts_with(&az_low) || exe_low.starts_with(&az_low)) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Detecta automaticamente New World instalado pelo Azoth Launcher (`settings.json` -> `gameDir`).
+fn azoth() -> Vec<Game> {
+    let Some(game_dir) = azoth_game_dir() else {
+        return Vec::new();
+    };
+    let nw_exe = game_dir.join(r"Bin64\NewWorld.exe");
+    if !nw_exe.is_file() || azoth_launcher_exe().is_none() {
+        return Vec::new();
+    }
+    vec![Game {
+        id: "azoth:new_world".into(),
+        name: "New World".into(),
+        launcher: "Azoth Launcher".into(),
+        install_dir: game_dir.to_string_lossy().into_owned(),
+        installed: true,
+        cover_url: None,
+        hero_url: None,
+        exe_path: Some(nw_exe.to_string_lossy().into_owned()),
+        launch_args: Vec::new(),
+        custom: false,
+        genres: vec!["MMO".into(), "RPG".into()],
+        developer: Some("Amazon Games".into()),
+        release_year: Some("2021".into()),
+        playtime_mins: 0,
+    }]
+}
+
 /// Resolve a melhor forma de abrir o jogo (protocolo nativo do launcher ou executável `.exe`).
 pub fn resolve_launch_target(game: &Game) -> Result<LaunchTarget, String> {
+    if is_azoth_new_world(game) {
+        if let Some(launcher) = azoth_launcher_exe() {
+            return Ok(LaunchTarget::Exe(launcher));
+        }
+    }
     if let Some(exe) = &game.exe_path {
         let p = PathBuf::from(exe);
         if p.is_file() {
@@ -1166,5 +1288,20 @@ mod tests {
         };
         assert_eq!(resolve_launch_target(&gtav).unwrap(), LaunchTarget::Exe(play_exe));
         let _ = fs::remove_dir_all(&tmp);
+
+        // Azoth New World: reconhece tanto ID nativo quanto cadastro manual apontando para C:\Azoth\...\Bin64\NewWorld.exe
+        let az_manual = Game {
+            id: "custom:azoth".into(),
+            name: "NewWorld".into(),
+            launcher: "Manual".into(),
+            install_dir: r"C:\Azoth\New World 1.400\Bin64".into(),
+            exe_path: Some(r"C:\Azoth\New World 1.400\Bin64\NewWorld.exe".into()),
+            custom: true,
+            ..gtav
+        };
+        assert!(is_azoth_new_world(&az_manual));
+        if let Some(expected_launcher) = azoth_launcher_exe() {
+            assert_eq!(resolve_launch_target(&az_manual).unwrap(), LaunchTarget::Exe(expected_launcher));
+        }
     }
 }
