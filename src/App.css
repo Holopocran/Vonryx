@@ -2870,6 +2870,7 @@ input:focus {
   flex-wrap: wrap;
 }
 .lib-tabs {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -2879,7 +2880,21 @@ input:focus {
   border: 1px solid var(--line);
   flex-wrap: wrap;
 }
+.lib-tab-slider {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: 6px;
+  background: var(--bg-panel-2);
+  border: 1px solid var(--line-hi);
+  box-shadow: var(--inset-hi);
+  pointer-events: none;
+  transition: transform 240ms var(--ease), width 240ms var(--ease), height 240ms var(--ease), opacity 140ms var(--ease);
+}
 .lib-tab {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -2904,6 +2919,11 @@ input:focus {
   border-color: var(--line-hi);
   box-shadow: var(--inset-hi);
   color: var(--txt);
+}
+.lib-tabs.has-slider .lib-tab.on {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 .lib-tab em {
   font-style: normal;
@@ -3024,11 +3044,14 @@ input:focus {
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
 }
 .fchip:hover {
   border-color: var(--line-hi);
   color: var(--txt);
+}
+.fchip:active {
+  transform: scale(0.96);
 }
 .fchip.on {
   border-color: rgba(var(--red-rgb), 0.5);
@@ -3059,6 +3082,10 @@ input:focus {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+}
+.preset-strip .fchip,
+.preset-strip .preset-pill {
+  animation: chipPopIn 180ms var(--ease) both;
 }
 .preset-pill {
   display: inline-flex;
@@ -3155,6 +3182,98 @@ input:focus {
   margin-top: 0;
 }
 
+/* Onda escalonada GPU na entrada da aba Jogos e ao trocar abas / filtros / agrupamento / busca */
+.vfeed-wave.dir-up .vfeed-card-wave {
+  animation: vfeedWaveUp 260ms var(--ease) calc(var(--i, 0) * 16ms) both;
+}
+.vfeed-wave.dir-right .vfeed-card-wave {
+  animation: vfeedWaveRight 270ms var(--ease) calc(var(--i, 0) * 16ms) both;
+}
+.vfeed-wave.dir-left .vfeed-card-wave {
+  animation: vfeedWaveLeft 270ms var(--ease) calc(var(--i, 0) * 16ms) both;
+}
+/* Revelação suave das novas linhas durante rolagem normal (instantâneo no drag rápido) */
+.vfeed-row-reveal.reveal-up {
+  animation: vfeedRowUp 210ms var(--ease) both;
+}
+.vfeed-row-reveal.reveal-down {
+  animation: vfeedRowDown 210ms var(--ease) both;
+}
+.vfeed-empty {
+  animation: vfeedWaveUp 220ms var(--ease) both;
+}
+
+@keyframes vfeedWaveUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.982);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes vfeedWaveRight {
+  from {
+    opacity: 0;
+    transform: translate3d(14px, 8px, 0) scale(0.982);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes vfeedWaveLeft {
+  from {
+    opacity: 0;
+    transform: translate3d(-14px, 8px, 0) scale(0.982);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes vfeedRowUp {
+  from {
+    opacity: 0.24;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes vfeedRowDown {
+  from {
+    opacity: 0.24;
+    transform: translate3d(0, -10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes chipPopIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes fabIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .lib-scroll-fab {
   position: fixed;
   right: 26px;
@@ -3174,6 +3293,7 @@ input:focus {
   font-weight: 500;
   cursor: pointer;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
+  animation: fabIn 220ms var(--ease) both;
   transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
 }
 .lib-scroll-fab svg {

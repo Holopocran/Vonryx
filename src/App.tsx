@@ -1,11 +1,11 @@
-import { CSSProperties, ReactNode, RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CSSProperties, ReactNode, RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, fmt, formatUpdateLabel, formatVersionBuild, CaptureStatus, Check, Config, Diagnosis, Game, GameMetadataInput, GameOptimizationPlan, LibraryIntegrationsConfig, MetadataCandidate, MetadataSourcesConfig, Metrics, normalizeTheme, OptimizedGameProfile, OverlayConfig, OverlayPosition, OverlayStyle, Session, StoreConnectorEvent, StoreConnectorStatus, ThemeId, TweakBackup, UpdateStatus } from "./api";
 import { MonolithLoader, MonolithMark, SplashScreen, ThemeContext } from "./MonolithMark";
 import { exportFpsShareCard } from "./shareCard";
-import { CardRenderHelpers, CardSize, VirtualGameFeed } from "./VirtualGameFeed";
+import { CardRenderHelpers, CardSize, FeedWaveDir, VirtualGameFeed } from "./VirtualGameFeed";
 import "./App.css";
 
 type Page = "painel" | "diagnostico" | "jogos" | "sessoes" | "config";
@@ -1615,6 +1615,7 @@ function gameMetaLine(g: Game): string {
 }
 
 type LibStatusTab = "installed" | "all" | "uninstalled" | "optimized" | "favorites";
+const LIB_TAB_ORDER: LibStatusTab[] = ["installed", "all", "uninstalled", "optimized", "favorites"];
 type LibSort = "name_asc" | "name_desc" | "last_session" | "fps_desc" | "playtime_desc" | "year_desc" | "year_asc" | "launcher";
 type LibGroup = "none" | "launcher" | "install" | "genre" | "letter" | "optimized";
 
@@ -1695,6 +1696,37 @@ function Jogos({ scrollRef, games, setGames, sessions, optimizedProfiles, refres
   const [picking, setPicking] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
   const filterSigRef = useRef<string | null>(null);
+  const [wave, setWave] = useState<{ seq: number; dir: FeedWaveDir }>({ seq: 0, dir: "up" });
+  const [morphGen, setMorphGen] = useState(0);
+  const tabBarRef = useRef<HTMLDivElement>(null);
+  const [tabInd, setTabInd] = useState({ x: 0, y: 0, w: 0, h: 0, ready: false });
+
+  const triggerWave = useCallback((dir: FeedWaveDir = "up") => {
+    setWave((prev) => ({ seq: prev.seq + 1, dir }));
+  }, []);
+
+  // Mede o botão da aba ativa para deslizar o indicador com GPU (suporta até quebra de linha em telas menores)
+  useLayoutEffect(() => {
+    const bar = tabBarRef.current;
+    if (!bar) return;
+    const measure = () => {
+      const active = bar.querySelector<HTMLButtonElement>(".lib-tab.on");
+      if (!active) return;
+      const x = active.offsetLeft;
+      const y = active.offsetTop;
+      const w = active.offsetWidth;
+      const h = active.offsetHeight;
+      setTabInd((prev) =>
+        prev.ready && prev.x === x && prev.y === y && prev.w === w && prev.h === h
+          ? prev
+          : { x, y, w, h, ready: true },
+      );
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(bar);
+    return () => ro.disconnect();
+  }, [tab, games.length, optimizedProfiles, favIds.size, showHidden]);
 
   useEffect(() => { sessionStorage.setItem("vonryx-lib-q", q); }, [q]);
   useEffect(() => { sessionStorage.setItem("vonryx-lib-tab", tab); }, [tab]);
@@ -1871,10 +1903,44 @@ function Jogos({ scrollRef, games, setGames, sessions, optimizedProfiles, refres
     setOnlyWithCover(false);
     setShowHidden(false);
     setQ("");
+    triggerWave("up");
   };
 
   const toggleItem = (cur: string[], val: string, setter: (v: string[]) => void) => {
     setter(cur.includes(val) ? cur.filter((x) => x !== val) : [...cur, val]);
+    triggerWave("up");
+  };
+
+  const switchTab = (next: LibStatusTab) => {
+    if (next === tab) return;
+    const prevIdx = LIB_TAB_ORDER.indexOf(tab);
+    const nextIdx = LIB_TAB_ORDER.indexOf(next);
+    setTab(next);
+    triggerWave(nextIdx > prevIdx ? "right" : "left");
+  };
+
+  const switchSort = (next: LibSort) => {
+    if (next === sort) return;
+    const doc = document as DocWithVT;
+    const nearTop = (scrollRef.current?.scrollTop ?? 0) <= 180;
+    if (animations && nearTop && typeof doc.startViewTransition === "function") {
+      doc.startViewTransition(() => {
+        flushSync(() => {
+          if (scrollRef.current) scrollRef.current.scrollTop = 0;
+          setMorphGen((m) => m + 1);
+          setSort(next);
+        });
+      });
+    } else {
+      setSort(next);
+      triggerWave("up");
+    }
+  };
+
+  const switchGroup = (next: LibGroup) => {
+    if (next === group) return;
+    setGroup(next);
+    triggerWave("up");
   };
 
   const saveCurrentPreset = () => {
@@ -1902,6 +1968,8 @@ function Jogos({ scrollRef, games, setGames, sessions, optimizedProfiles, refres
   };
 
   const applyPreset = (p: FilterPreset) => {
+    const prevIdx = LIB_TAB_ORDER.indexOf(tab);
+    const nextIdx = LIB_TAB_ORDER.indexOf(p.tab);
     setTab(p.tab);
     setSelLaunchers(p.launchers);
     setSelGenres(p.genres);
@@ -1910,6 +1978,7 @@ function Jogos({ scrollRef, games, setGames, sessions, optimizedProfiles, refres
     setOnlyWithCover(p.onlyWithCover);
     setSort(p.sort);
     setGroup(p.group);
+    triggerWave(nextIdx > prevIdx ? "right" : nextIdx < prevIdx ? "left" : "up");
   };
 
   const deletePreset = (id: string) => {
@@ -1931,7 +2000,10 @@ function Jogos({ scrollRef, games, setGames, sessions, optimizedProfiles, refres
     const doc = document as DocWithVT;
     if (animations && typeof doc.startViewTransition === "function") {
       doc.startViewTransition(() => {
-        flushSync(() => setView(next));
+        flushSync(() => {
+          setMorphGen((m) => m + 1);
+          setView(next);
+        });
       });
     } else {
       setView(next);
@@ -1944,7 +2016,10 @@ function Jogos({ scrollRef, games, setGames, sessions, optimizedProfiles, refres
     const doc = document as DocWithVT;
     if (animations && view === "grid" && typeof doc.startViewTransition === "function") {
       doc.startViewTransition(() => {
-        flushSync(() => setCardSize(next));
+        flushSync(() => {
+          setMorphGen((m) => m + 1);
+          setCardSize(next);
+        });
       });
     } else {
       setCardSize(next);
@@ -2071,7 +2146,22 @@ function Jogos({ scrollRef, games, setGames, sessions, optimizedProfiles, refres
 
       <div className="lib-toolbar">
         <div className="lib-bar-row">
-          <div className="lib-tabs" role="tablist" aria-label="Filtro rápido de status">
+          <div
+            ref={tabBarRef}
+            className={`lib-tabs${tabInd.ready ? " has-slider" : ""}`}
+            role="tablist"
+            aria-label="Filtro rápido de status"
+          >
+            <span
+              className="lib-tab-slider"
+              aria-hidden="true"
+              style={{
+                width: tabInd.w,
+                height: tabInd.h,
+                transform: `translate3d(${tabInd.x}px, ${tabInd.y}px, 0)`,
+                opacity: tabInd.ready ? 1 : 0,
+              }}
+            />
             {(
               [
                 ["installed", "Instalados", counts.installed],
@@ -2087,7 +2177,7 @@ function Jogos({ scrollRef, games, setGames, sessions, optimizedProfiles, refres
                 role="tab"
                 aria-selected={tab === id}
                 className={`lib-tab ${tab === id ? "on" : ""}`}
-                onClick={() => setTab(id)}
+                onClick={() => switchTab(id)}
               >
                 <span>{label}</span>
                 <em>{cnt}</em>
@@ -2101,10 +2191,27 @@ function Jogos({ scrollRef, games, setGames, sessions, optimizedProfiles, refres
                 className="search"
                 placeholder="Buscar em toda a biblioteca…"
                 value={q}
-                onChange={(e) => setQ(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  const hadTerm = q.trim().length > 0;
+                  const hasTerm = val.trim().length > 0;
+                  setQ(val);
+                  if (hadTerm !== hasTerm) triggerWave("up");
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && q.trim()) triggerWave("up");
+                }}
               />
               {q && (
-                <button type="button" className="search-clear" aria-label="Limpar busca" onClick={() => setQ("")}>
+                <button
+                  type="button"
+                  className="search-clear"
+                  aria-label="Limpar busca"
+                  onClick={() => {
+                    setQ("");
+                    triggerWave("up");
+                  }}
+                >
                   {Ui.close}
                 </button>
               )}
@@ -2126,7 +2233,7 @@ function Jogos({ scrollRef, games, setGames, sessions, optimizedProfiles, refres
               aria-label="Ordenar por"
               title="Ordenar jogos"
               value={sort}
-              onChange={(e) => setSort(e.target.value as LibSort)}
+              onChange={(e) => switchSort(e.target.value as LibSort)}
             >
               <option value="name_asc">Ordenar: Nome (A–Z)</option>
               <option value="name_desc">Ordenar: Nome (Z–A)</option>
@@ -2143,7 +2250,7 @@ function Jogos({ scrollRef, games, setGames, sessions, optimizedProfiles, refres
               aria-label="Agrupar por"
               title="Agrupar jogos"
               value={group}
-              onChange={(e) => setGroup(e.target.value as LibGroup)}
+              onChange={(e) => switchGroup(e.target.value as LibGroup)}
             >
               <option value="none">Agrupar: Nenhum</option>
               <option value="launcher">Agrupar: Loja</option>
@@ -2267,17 +2374,17 @@ function Jogos({ scrollRef, games, setGames, sessions, optimizedProfiles, refres
             <div className="filter-sec">
               <div className="filter-sec-label">Estado</div>
               <div className="filter-chips">
-                <button type="button" className={`fchip ${onlyMeasured ? "on" : ""}`} onClick={() => setOnlyMeasured((v) => !v)}>
+                <button type="button" className={`fchip ${onlyMeasured ? "on" : ""}`} onClick={() => { setOnlyMeasured((v) => !v); triggerWave("up"); }}>
                   Com medições de FPS
                 </button>
-                <button type="button" className={`fchip ${onlyOptimized ? "on" : ""}`} onClick={() => setOnlyOptimized((v) => !v)}>
+                <button type="button" className={`fchip ${onlyOptimized ? "on" : ""}`} onClick={() => { setOnlyOptimized((v) => !v); triggerWave("up"); }}>
                   Otimizados pelo VONRYX
                 </button>
-                <button type="button" className={`fchip ${onlyWithCover ? "on" : ""}`} onClick={() => setOnlyWithCover((v) => !v)}>
+                <button type="button" className={`fchip ${onlyWithCover ? "on" : ""}`} onClick={() => { setOnlyWithCover((v) => !v); triggerWave("up"); }}>
                   Somente com capa
                 </button>
                 {hiddenIds.size > 0 && (
-                  <button type="button" className={`fchip ${showHidden ? "on" : ""}`} onClick={() => setShowHidden((v) => !v)}>
+                  <button type="button" className={`fchip ${showHidden ? "on" : ""}`} onClick={() => { setShowHidden((v) => !v); triggerWave("up"); }}>
                     Mostrar ocultos ({hiddenIds.size})
                   </button>
                 )}
@@ -2311,7 +2418,7 @@ function Jogos({ scrollRef, games, setGames, sessions, optimizedProfiles, refres
       </div>
 
       {list.length === 0 && outsideMatches.length === 0 ? (
-        <div className="empty">
+        <div key={`empty-${wave.seq}`} className="empty vfeed-empty">
           {games.length === 0
             ? "Nenhum jogo encontrado ainda. Clique em Sincronizar ou adicione um executável manualmente."
             : "Nenhum jogo corresponde à pesquisa ou aos filtros atuais."}
@@ -2322,7 +2429,7 @@ function Jogos({ scrollRef, games, setGames, sessions, optimizedProfiles, refres
                 className="btn ghost sm"
                 onClick={() => {
                   clearAllFilters();
-                  setTab("all");
+                  switchTab("all");
                 }}
               >
                 Mostrar todos os jogos
@@ -2346,6 +2453,11 @@ function Jogos({ scrollRef, games, setGames, sessions, optimizedProfiles, refres
               onOpen={onOpen}
               onToggleFav={onToggleFav}
               helpers={cardHelpers}
+              animations={animations}
+              waveSeq={wave.seq}
+              waveDir={wave.dir}
+              morphGen={morphGen}
+              enableViewTransition
             />
           )}
 
@@ -2373,7 +2485,8 @@ function Jogos({ scrollRef, games, setGames, sessions, optimizedProfiles, refres
                     setOnlyMeasured(false);
                     setOnlyOptimized(false);
                     setOnlyWithCover(false);
-                    setTab("all");
+                    if (tab !== "all") switchTab("all");
+                    else triggerWave("up");
                   }}
                 >
                   Ver todos os jogos
@@ -2392,6 +2505,11 @@ function Jogos({ scrollRef, games, setGames, sessions, optimizedProfiles, refres
                 onOpen={onOpen}
                 onToggleFav={onToggleFav}
                 helpers={cardHelpers}
+                animations={animations}
+                waveSeq={wave.seq}
+                waveDir={wave.dir}
+                morphGen={morphGen}
+                enableViewTransition={list.length === 0}
                 showBackToTop={list.length === 0}
               />
             </div>

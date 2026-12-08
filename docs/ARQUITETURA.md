@@ -1,6 +1,6 @@
 # VONRYX — Arquitetura Técnica
 
-Documento de referência técnica da versão **`v0.3.2` (`0.3.2-33`)** em `C:\Dev\VONRYX`.
+Documento de referência técnica da versão **`v0.3.2` (`0.3.2-34`)** em `C:\Dev\VONRYX`.
 
 ---
 

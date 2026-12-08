@@ -106,6 +106,10 @@ export type CardRenderHelpers = {
   };
 };
 
+const vtId = (id: string) => `vgame_${id.replace(/[^a-zA-Z0-9]/g, "_")}`;
+
+export type FeedWaveDir = "up" | "left" | "right";
+
 type ItemProps = {
   g: Game;
   inst: boolean;
@@ -115,6 +119,8 @@ type ItemProps = {
   sessionsCount: number;
   mainStat: string | null;
   highPriority: boolean;
+  waveIdx: number | null;
+  vtName?: string;
   onOpen: (id: string) => void;
   onToggleFav: (id: string) => void;
   helpers: CardRenderHelpers;
@@ -168,15 +174,25 @@ const GameGridCard = memo(function GameGridCard({
   fav,
   sessionsCount,
   highPriority,
+  waveIdx,
+  vtName,
   onOpen,
   onToggleFav,
   helpers,
 }: ItemProps) {
   const meta = helpers.gameMetaLine(g);
   const pt = helpers.fmtPlaytime(g.playtime_mins);
+  const cardStyle: CSSProperties | undefined =
+    waveIdx !== null || vtName
+      ? ({
+          ...(waveIdx !== null ? { "--i": waveIdx } : null),
+          ...(vtName ? { viewTransitionName: vtName } : null),
+        } as CSSProperties)
+      : undefined;
   return (
     <div
-      className={`gcard clickable ${live ? "live" : ""} ${opt ? "optimized" : ""} ${!inst ? "uninstalled" : ""}`}
+      className={`gcard clickable ${waveIdx !== null ? "vfeed-card-wave" : ""} ${live ? "live" : ""} ${opt ? "optimized" : ""} ${!inst ? "uninstalled" : ""}`}
+      style={cardStyle}
       onClick={() => onOpen(g.id)}
     >
       <div className={`cover ${g.cover_url ? "" : "fallback"} ${opt ? "has-opt" : ""}`}>
@@ -240,15 +256,25 @@ const GameListRow = memo(function GameListRow({
   sessionsCount,
   mainStat,
   highPriority,
+  waveIdx,
+  vtName,
   onOpen,
   onToggleFav,
   helpers,
 }: ItemProps) {
   const meta = helpers.gameMetaLine(g);
   const pt = helpers.fmtPlaytime(g.playtime_mins);
+  const cardStyle: CSSProperties | undefined =
+    waveIdx !== null || vtName
+      ? ({
+          ...(waveIdx !== null ? { "--i": waveIdx } : null),
+          ...(vtName ? { viewTransitionName: vtName } : null),
+        } as CSSProperties)
+      : undefined;
   return (
     <div
-      className={`card grow-row clickable ${live ? "live" : ""} ${opt ? "optimized" : ""} ${!inst ? "uninstalled" : ""}`}
+      className={`card grow-row clickable ${waveIdx !== null ? "vfeed-card-wave" : ""} ${live ? "live" : ""} ${opt ? "optimized" : ""} ${!inst ? "uninstalled" : ""}`}
+      style={cardStyle}
       onClick={() => onOpen(g.id)}
     >
       <div className={`thumb ${g.cover_url ? "" : "fallback"}`}>
@@ -330,6 +356,11 @@ export function VirtualGameFeed({
   onOpen,
   onToggleFav,
   helpers,
+  animations = true,
+  waveSeq = 0,
+  waveDir = "up",
+  morphGen = 0,
+  enableViewTransition = true,
   showBackToTop = true,
 }: {
   items: Game[];
@@ -344,6 +375,11 @@ export function VirtualGameFeed({
   onOpen: (id: string) => void;
   onToggleFav: (id: string) => void;
   helpers: CardRenderHelpers;
+  animations?: boolean;
+  waveSeq?: number;
+  waveDir?: FeedWaveDir;
+  morphGen?: number;
+  enableViewTransition?: boolean;
   showBackToTop?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -366,12 +402,70 @@ export function VirtualGameFeed({
     fast: false,
   });
 
+  // Controle da onda escalonada (entrada inicial, troca de aba, filtros, agrupamento e busca)
+  // e revelação suave das linhas ao rolar sem conflitar com View Transitions (P/M/G, Grade<->Lista, Ordenar).
+  const [waveActive, setWaveActive] = useState(animations);
+  const waveTimerRef = useRef<number | null>(null);
+  const prevWaveSeqRef = useRef(waveSeq);
+  const prevMorphGenRef = useRef(morphGen);
+  const rowRevealMapRef = useRef<Map<string, "initial" | "up" | "down">>(new Map());
+  const morphSuppressRevealRef = useRef(false);
+
   const lastScrollRef = useRef({ top: 0, ts: 0 });
   const settleTimerRef = useRef<number | null>(null);
   const rowsRef = useRef<VirtualRow[]>([]);
   const totalGamesRef = useRef(0);
   const viewportHRef = useRef(dims.viewportH);
   viewportHRef.current = dims.viewportH;
+
+  // Cancela qualquer onda imediatamente durante um View Transition (morphGen mudou)
+  const morphJustChanged = prevMorphGenRef.current !== morphGen;
+  if (morphJustChanged) {
+    prevMorphGenRef.current = morphGen;
+    morphSuppressRevealRef.current = true;
+    rowRevealMapRef.current.clear();
+  }
+  const waveJustChanged = prevWaveSeqRef.current !== waveSeq;
+  if (waveJustChanged) {
+    prevWaveSeqRef.current = waveSeq;
+    morphSuppressRevealRef.current = false;
+    rowRevealMapRef.current.clear();
+  }
+
+  useLayoutEffect(() => {
+    if (waveTimerRef.current) {
+      window.clearTimeout(waveTimerRef.current);
+      waveTimerRef.current = null;
+    }
+    if (!animations || morphSuppressRevealRef.current) {
+      setWaveActive(false);
+      return;
+    }
+    setWaveActive(true);
+    waveTimerRef.current = window.setTimeout(() => {
+      waveTimerRef.current = null;
+      setWaveActive(false);
+    }, 540);
+    return () => {
+      if (waveTimerRef.current) {
+        window.clearTimeout(waveTimerRef.current);
+        waveTimerRef.current = null;
+      }
+    };
+  }, [waveSeq, animations]);
+
+  useLayoutEffect(() => {
+    if (morphGen === 0) return;
+    if (waveTimerRef.current) {
+      window.clearTimeout(waveTimerRef.current);
+      waveTimerRef.current = null;
+    }
+    setWaveActive(false);
+    const t = window.setTimeout(() => {
+      morphSuppressRevealRef.current = false;
+    }, 360);
+    return () => window.clearTimeout(t);
+  }, [morphGen]);
 
   // Mede largura útil do container e altura do viewport sem layout thrash
   useLayoutEffect(() => {
@@ -537,15 +631,11 @@ export function VirtualGameFeed({
     };
   }, []);
 
-  // Reconcilia a janela SOMENTE quando o índice de linhas visíveis muda (0 re-renders no meio da linha!)
-  useEffect(() => {
-    const scroller = scrollRef.current;
-    if (!scroller) return;
-    let raf = 0;
-    const sync = (forceSettle = false) => {
-      raf = 0;
+  const syncWindowNow = useCallback(
+    (forceSettle = false) => {
+      const scroller = scrollRef.current;
       const container = containerRef.current;
-      if (!container) return;
+      if (!scroller || !container) return;
       const now = performance.now();
       const sTop = scroller.scrollTop;
       const dt = Math.max(8, now - lastScrollRef.current.ts);
@@ -573,21 +663,37 @@ export function VirtualGameFeed({
 
       if (fast) {
         if (settleTimerRef.current) window.clearTimeout(settleTimerRef.current);
-        settleTimerRef.current = window.setTimeout(() => sync(true), 100);
+        settleTimerRef.current = window.setTimeout(() => syncWindowNow(true), 100);
+      }
+    },
+    [scrollRef, computeWindowForScroll],
+  );
+
+  // Sincroniza a janela antes da pintura (garante snapshot perfeito em View Transitions e troca de filtros)
+  useLayoutEffect(() => {
+    syncWindowNow(true);
+  }, [syncWindowNow, rows, dims.viewportH, waveSeq, morphGen]);
+
+  // Reconcilia a janela SOMENTE quando o índice de linhas visíveis muda (0 re-renders no meio da linha!)
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    let raf = 0;
+    const onScroll = () => {
+      if (!raf) {
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          syncWindowNow(false);
+        });
       }
     };
-
-    const onScroll = () => {
-      if (!raf) raf = requestAnimationFrame(() => sync(false));
-    };
-    sync(true);
     scroller.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       scroller.removeEventListener("scroll", onScroll);
       if (raf) cancelAnimationFrame(raf);
       if (settleTimerRef.current) window.clearTimeout(settleTimerRef.current);
     };
-  }, [scrollRef, computeWindowForScroll, rows, dims.viewportH]);
+  }, [scrollRef, syncWindowNow]);
 
   const startRow = Math.min(winState.startRow, Math.max(0, rows.length - 1));
   const endRow = rows.length === 0 ? -1 : Math.min(winState.endRow, rows.length - 1);
@@ -634,10 +740,25 @@ export function VirtualGameFeed({
   const scrollToTop = useCallback(() => {
     const scroller = scrollRef.current;
     if (!scroller) return;
-    scroller.scrollTo({ top: 0, behavior: "smooth" });
-  }, [scrollRef]);
+    scroller.scrollTo({ top: 0, behavior: animations ? "smooth" : "auto" });
+  }, [scrollRef, animations]);
 
   const visibleRows = endRow >= startRow ? rows.slice(startRow, endRow + 1) : [];
+
+  // Limpa chaves desmontadas do mapa de revelação para que linhas que saírem do overscan voltem a animar suavemente
+  useEffect(() => {
+    const map = rowRevealMapRef.current;
+    if (map.size === 0) return;
+    const mounted = new Set<string>();
+    for (let i = startRow; i <= endRow; i++) {
+      const r = rows[i];
+      if (r) mounted.add(r.key);
+    }
+    for (const k of map.keys()) {
+      if (!mounted.has(k)) map.delete(k);
+    }
+  }, [rows, startRow, endRow]);
+
   const topPad = visibleRows.length > 0 ? visibleRows[0].top : 0;
   const lastRendered = visibleRows.length > 0 ? visibleRows[visibleRows.length - 1] : null;
   const bottomPad = lastRendered
@@ -650,20 +771,49 @@ export function VirtualGameFeed({
   };
 
   let attachedMeasureRef = false;
+  let inViewCardOrd = 0;
+  const usedVtNames = new Set<string>();
+  const isWaveOn = animations && (waveActive || waveJustChanged) && !morphSuppressRevealRef.current;
   const showFab = showBackToTop && totalGames > 24 && winState.showFab;
 
   return (
     <div ref={containerRef} className={`vfeed ${view === "grid" ? `vfeed-grid size-${cardSize}` : "vfeed-list"}`}>
       {topPad > 0 && <div className="vfeed-spacer" style={{ height: topPad }} aria-hidden="true" />}
 
-      <div className="vfeed-window" style={{ gap: `${baseMetrics.gap}px` }}>
+      <div
+        key={`w-${waveSeq}`}
+        className={`vfeed-window${isWaveOn ? ` vfeed-wave dir-${waveDir}` : ""}`}
+        style={{ gap: `${baseMetrics.gap}px` }}
+      >
         {visibleRows.map((row, localIdx) => {
           const absIdx = startRow + localIdx;
           const isInView = absIdx >= inViewStart && absIdx <= inViewEnd;
 
+          let rowRevealClass = "";
+          if (isInView) {
+            if (isWaveOn || !animations || morphSuppressRevealRef.current || winState.fast) {
+              if (!rowRevealMapRef.current.has(row.key)) {
+                rowRevealMapRef.current.set(row.key, "initial");
+              }
+            } else {
+              let mode = rowRevealMapRef.current.get(row.key);
+              if (!mode) {
+                mode = winState.dir < 0 ? "down" : "up";
+                rowRevealMapRef.current.set(row.key, mode);
+              }
+              if (mode === "up") rowRevealClass = " vfeed-row-reveal reveal-up";
+              else if (mode === "down") rowRevealClass = " vfeed-row-reveal reveal-down";
+            }
+          }
+
           if (row.kind === "header") {
+            const headWaveIdx = isWaveOn && isInView ? Math.min(inViewCardOrd, 14) : null;
             return (
-              <div key={row.key} className="lib-group-head vfeed-group-head">
+              <div
+                key={row.key}
+                className={`lib-group-head vfeed-group-head${headWaveIdx !== null ? " vfeed-card-wave" : ""}${rowRevealClass}`}
+                style={headWaveIdx !== null ? ({ "--i": headWaveIdx } as CSSProperties) : undefined}
+              >
                 <b>{row.title}</b>
                 <span>{fmt(row.count)}</span>
               </div>
@@ -677,7 +827,7 @@ export function VirtualGameFeed({
             <div
               key={row.key}
               ref={shouldMeasure ? firstRowRef : undefined}
-              className={view === "grid" ? `games size-${cardSize} vfeed-row` : "games-list vfeed-row"}
+              className={`${view === "grid" ? `games size-${cardSize} vfeed-row` : "games-list vfeed-row"}${rowRevealClass}`}
               style={rowGridStyle}
             >
               {row.items.map((g) => {
@@ -694,6 +844,22 @@ export function VirtualGameFeed({
                       : `${fmt(helpers.gameplayStats(last).avg, 1)} FPS`
                     : null;
 
+                let waveIdx: number | null = null;
+                let vtName: string | undefined;
+                if (isInView) {
+                  const ord = inViewCardOrd++;
+                  if (isWaveOn && ord < 28) {
+                    waveIdx = Math.min(ord, 14);
+                  }
+                  if (animations && enableViewTransition && ord < 24) {
+                    const candidate = vtId(g.id);
+                    if (!usedVtNames.has(candidate)) {
+                      usedVtNames.add(candidate);
+                      vtName = candidate;
+                    }
+                  }
+                }
+
                 return view === "grid" ? (
                   <GameGridCard
                     key={g.id}
@@ -705,6 +871,8 @@ export function VirtualGameFeed({
                     sessionsCount={gSess.length}
                     mainStat={null}
                     highPriority={isInView}
+                    waveIdx={waveIdx}
+                    vtName={vtName}
                     onOpen={onOpen}
                     onToggleFav={onToggleFav}
                     helpers={helpers}
@@ -720,6 +888,8 @@ export function VirtualGameFeed({
                     sessionsCount={gSess.length}
                     mainStat={mainStat}
                     highPriority={isInView}
+                    waveIdx={waveIdx}
+                    vtName={vtName}
                     onOpen={onOpen}
                     onToggleFav={onToggleFav}
                     helpers={helpers}
