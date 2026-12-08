@@ -4031,20 +4031,20 @@ input:focus {
 .cm-tile {
   position: relative;
   flex: none;
-  width: 156px;
-  height: 156px;
+  width: 176px;
+  height: 176px;
+  padding: 0;
   border-radius: 14px;
   overflow: hidden;
-  border: 1px solid rgba(237, 237, 237, 0.14);
+  border: 1px solid rgba(237, 237, 237, 0.16);
   background: var(--bg-panel);
   cursor: pointer;
-  opacity: 0.84;
-  contain: layout style paint;
-  transition: transform 160ms var(--ease), opacity 160ms var(--ease), box-shadow 160ms var(--ease), border-color 160ms var(--ease);
+  opacity: 1;
+  transition: transform 160ms var(--ease), box-shadow 160ms var(--ease), border-color 160ms var(--ease);
 }
 .cm-tile.lead {
-  width: 196px;
-  height: 196px;
+  width: 220px;
+  height: 220px;
 }
 .cm-tile:hover {
   opacity: 1;
@@ -4162,18 +4162,19 @@ input:focus {
 
 .cm-tile-name {
   position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 9px;
+  left: 12px;
+  right: 12px;
+  bottom: 10px;
   z-index: 3;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 600;
+  line-height: 1.25;
   color: #ffffff;
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
 }
 
 /* Biblioteca Console ("Meus Jogos e Apps" em 2 colunas com tiles 1:1) */
@@ -4407,9 +4408,9 @@ input:focus {
   min-height: 0;
   overflow-y: auto;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
-  gap: 18px;
-  padding: 14px 12px 24px;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 20px;
+  padding: 16px 14px 28px;
   align-content: start;
 }
 
@@ -4419,12 +4420,12 @@ input:focus {
   padding: 0;
   border-radius: 14px;
   overflow: hidden;
-  border: 1px solid rgba(237, 237, 237, 0.13);
+  border: 1px solid rgba(237, 237, 237, 0.16);
   background: var(--bg-panel);
   color: var(--txt);
   text-align: left;
   cursor: pointer;
-  opacity: 0.88;
+  opacity: 1;
   transition: transform 150ms var(--ease), opacity 150ms var(--ease), box-shadow 150ms var(--ease), border-color 150ms var(--ease);
 }
 .cm-sq-inner {
@@ -4449,7 +4450,7 @@ input:focus {
   animation: cmWaveIn 240ms var(--ease) calc(var(--ci, 0) * 18ms) both;
 }
 .cm-sq-card.uninst {
-  opacity: 0.6;
+  opacity: 0.86;
 }
 .cm-sq-card:hover {
   opacity: 1;

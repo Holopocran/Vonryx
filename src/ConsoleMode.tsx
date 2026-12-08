@@ -477,7 +477,7 @@ export function ConsoleMode({
       if (count >= 1) return count;
     }
     const w = el.clientWidth;
-    return Math.max(2, Math.floor((w + 18) / (196 + 18)));
+    return Math.max(2, Math.floor((w + 20) / (240 + 20)));
   }, []);
 
   const cardActions = useMemo(() => {
