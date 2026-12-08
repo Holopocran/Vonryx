@@ -4,6 +4,8 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, fmt, formatUpdateLabel, formatVersionBuild, CaptureStatus, Check, Config, Diagnosis, Game, GameMetadataInput, GameOptimizationPlan, LibraryIntegrationsConfig, MetadataCandidate, MetadataSourcesConfig, Metrics, normalizeTheme, OptimizedGameProfile, OverlayConfig, OverlayPosition, OverlayStyle, Session, StoreConnectorEvent, StoreConnectorStatus, ThemeId, TweakBackup, UpdateStatus } from "./api";
 import { MonolithLoader, MonolithMark, SplashScreen, ThemeContext } from "./MonolithMark";
+import { ConsoleNavIcons } from "./ConsoleIcons";
+import { ConsoleMode } from "./ConsoleMode";
 import { exportFpsShareCard } from "./shareCard";
 import { CardRenderHelpers, CardSize, FeedWaveDir, VirtualGameFeed } from "./VirtualGameFeed";
 import "./App.css";
@@ -455,6 +457,9 @@ export default function App() {
   const [tweakBusy, setTweakBusy] = useState<string | null>(null);
   const [optimizedProfiles, setOptimizedProfiles] = useState<Record<string, OptimizedGameProfile>>({});
   const [games, setGames] = useState<Game[]>([]);
+  const [consoleMode, setConsoleMode] = useState(false);
+  const consoleModeRef = useRef(false);
+  consoleModeRef.current = consoleMode;
   const [favIds, setFavIds] = useState<Set<string>>(() => readIdSet("vonryx-fav-games"));
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => readIdSet("vonryx-hidden-games"));
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -579,7 +584,10 @@ export default function App() {
       } else if (e.key === "BrowserForward" || (e.altKey && e.key === "ArrowRight")) {
         e.preventDefault();
         ensureNav("forward");
-      } else if (e.key === "Escape" && !e.defaultPrevented) {
+      } else if (e.key === "F11") {
+        e.preventDefault();
+        setConsoleMode((v) => !v);
+      } else if (e.key === "Escape" && !e.defaultPrevented && !consoleModeRef.current) {
         const tag = (document.activeElement?.tagName || "").toLowerCase();
         if (tag === "input" || tag === "textarea" || tag === "select") return;
         if (document.querySelector(".modal-bg, .modal-backdrop")) return;
@@ -605,6 +613,11 @@ export default function App() {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 5000);
   }, []);
+
+  useEffect(() => {
+    const win = getCurrentWindow();
+    win.setFullscreen(consoleMode).catch(() => {});
+  }, [consoleMode]);
 
   const saveConfig = async (next: Config) => {
     setCfg(next);
@@ -837,11 +850,26 @@ export default function App() {
 
   return (
     <ThemeContext.Provider value={activeTheme}>
-      <div className="window" data-motion={animations ? "on" : "off"} data-theme={activeTheme}>
+      <div className={`window${consoleMode ? " is-console" : ""}`} data-motion={animations ? "on" : "off"} data-theme={activeTheme}>
+      {consoleMode ? (
+        <ConsoleMode
+          games={games}
+          setGames={setGames}
+          sessions={sessions}
+          favIds={favIds}
+          hiddenIds={hiddenIds}
+          userName={cfg.user_name}
+          onToggleFav={toggleFav}
+          notify={notify}
+          onExitConsole={() => setConsoleMode(false)}
+        />
+      ) : (
+        <>
       <Titlebar
         cap={cap}
         busy={diagBusy}
         upd={upd}
+        onConsoleMode={() => setConsoleMode(true)}
         onUpdateClick={() => {
           if (upd?.state === "ready" && updDismissed) {
             setUpdDismissed(false);
@@ -1026,6 +1054,8 @@ export default function App() {
           </div>
         </main>
       </div>
+        </>
+      )}
       {toast && <div className={`toast ${toast.err ? "err" : ""}`}>{toast.msg}</div>}
       </div>
     </ThemeContext.Provider>
@@ -1036,11 +1066,13 @@ function Titlebar({
   cap,
   busy,
   upd,
+  onConsoleMode,
   onUpdateClick,
 }: {
   cap: CaptureStatus | null;
   busy: boolean;
   upd: UpdateStatus | null;
+  onConsoleMode: () => void;
   onUpdateClick: () => void;
 }) {
   const win = useMemo(() => getCurrentWindow(), []);
@@ -1111,6 +1143,15 @@ function Titlebar({
       )}
 
       <div className="tb-controls">
+        <button
+          type="button"
+          className="tb-console-btn"
+          title="Abrir Modo Console em Tela Cheia (F11)"
+          onClick={onConsoleMode}
+        >
+          {ConsoleNavIcons.gamepad}
+          <span>Modo Console</span>
+        </button>
         <button className="tb-btn" title="Minimizar" onClick={() => win.minimize()}>
           <svg viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" strokeWidth="1.2" /></svg>
         </button>
