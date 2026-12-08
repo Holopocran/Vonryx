@@ -3739,6 +3739,7 @@ input:focus {
   justify-content: space-between;
   overflow: hidden;
   user-select: none;
+  animation: cmEnter 260ms var(--ease) both;
 }
 
 .cm-wallpaper {
@@ -3894,6 +3895,21 @@ input:focus {
   display: flex;
   flex-direction: column;
 }
+.cm-stage-inner {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cm-stage-inner.anim-right {
+  animation: cmSlideRight 240ms var(--ease) both;
+}
+.cm-stage-inner.anim-left {
+  animation: cmSlideLeft 240ms var(--ease) both;
+}
+.cm-stage-inner.anim-fade {
+  animation: cmFadeUp 220ms var(--ease) both;
+}
 
 .cm-home {
   margin-top: auto;
@@ -3907,6 +3923,9 @@ input:focus {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+.cm-hero-info.anim {
+  animation: cmFadeUp 220ms var(--ease) both;
 }
 
 .cm-hero-meta {
@@ -4423,6 +4442,12 @@ input:focus {
   width: 100%;
   height: 100%;
 }
+.cm-grid.anim-wave .cm-sq-card {
+  animation: cmWaveIn 240ms var(--ease) calc(var(--ci, 0) * 14ms) both;
+}
+.cm-tile {
+  animation: cmWaveIn 240ms var(--ease) calc(var(--ci, 0) * 18ms) both;
+}
 .cm-sq-card.uninst {
   opacity: 0.6;
 }
@@ -4449,6 +4474,9 @@ input:focus {
   background: rgba(20, 20, 21, 0.84);
   border: 1px solid rgba(237, 237, 237, 0.1);
   backdrop-filter: blur(12px);
+}
+.cm-focus-bar.anim {
+  animation: cmFadeUp 180ms var(--ease) both;
 }
 .cm-focus-meta {
   min-width: 0;
@@ -4529,6 +4557,7 @@ input:focus {
   background: rgba(0, 0, 0, 0.62);
   display: flex;
   padding: 20px;
+  animation: fadeIn 180ms var(--ease) both;
 }
 .cm-overlay.center {
   align-items: center;
@@ -4546,6 +4575,7 @@ input:focus {
   flex-direction: column;
   overflow: hidden;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.78);
+  animation: cmGuideIn 220ms var(--ease) both;
 }
 
 .cm-guide-tabs {
@@ -4660,6 +4690,32 @@ input:focus {
   background: var(--bg-void);
   border: 1px solid rgba(237, 237, 237, 0.16);
   box-shadow: 0 28px 70px rgba(0, 0, 0, 0.85);
+  animation: modalIn 220ms var(--ease) both;
+}
+
+@keyframes cmEnter {
+  from { opacity: 0; transform: scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes cmSlideRight {
+  from { opacity: 0; transform: translateX(22px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes cmSlideLeft {
+  from { opacity: 0; transform: translateX(-22px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes cmFadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes cmWaveIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes cmGuideIn {
+  from { opacity: 0; transform: translateX(-24px); }
+  to { opacity: 1; transform: none; }
 }
 .cm-card-banner {
   position: relative;

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CSSProperties, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, Game, Session } from "./api";
 import { ConsoleNavIcons, PadGlyph, PadSilhouette, StoreGlyph } from "./ConsoleIcons";
 import { MonolithMark } from "./MonolithMark";
@@ -206,6 +206,7 @@ export function ConsoleMode({
   onExitConsole: () => void;
 }) {
   const [tabIdx, setTabIdx] = useState(0);
+  const [tabDir, setTabDir] = useState<"left" | "right" | "fade">("fade");
   const [focusIdx, setFocusIdx] = useState(0);
   const [focusZone, setFocusZone] = useState<"grid" | "rail">("grid");
   const [libBucket, setLibBucket] = useState<LibBucket>("installed");
@@ -356,15 +357,21 @@ export function ConsoleMode({
     return sortGames(items);
   }, [activeTab, recentOrder, visibleBase, favIds, libBucket, searchQuery, sortGames]);
 
-  // Reset de zona/limite ao trocar aba ou categoria e auto-foco na busca
+  // Ao trocar de aba, define a zona inicial (Biblioteca inicia na lista de plataformas) e foca a busca
   useEffect(() => {
-    setFocusZone("grid");
+    setFocusZone(activeTab === "library" ? "rail" : "grid");
     setRenderLimit(80);
     if (gridRef.current) gridRef.current.scrollTop = 0;
     if (activeTab === "search") {
       requestAnimationFrame(() => searchInputRef.current?.focus());
     }
-  }, [activeTab, libBucket]);
+  }, [activeTab]);
+
+  // Ao trocar de plataforma no rail, apenas reinicia a lista sem roubar o foco para o jogo
+  useEffect(() => {
+    setRenderLimit(80);
+    if (gridRef.current) gridRef.current.scrollTop = 0;
+  }, [libBucket]);
 
   useEffect(() => {
     setFocusIdx((prev) => (list.length === 0 ? 0 : Math.min(prev, list.length - 1)));
@@ -562,11 +569,12 @@ export function ConsoleMode({
           setGuideOpen(false);
           return;
         }
-        if (focusZone === "rail") {
-          setFocusZone("grid");
+        if (activeTab === "library" && focusZone === "grid") {
+          setFocusZone("rail");
           return;
         }
         if (tabIdx !== 0) {
+          setTabDir("left");
           setTabIdx(0);
           setFocusIdx(0);
           return;
@@ -608,11 +616,13 @@ export function ConsoleMode({
       }
 
       if (action === "LB") {
+        setTabDir("left");
         setTabIdx((i) => (i - 1 + TABS.length) % TABS.length);
         setFocusIdx(0);
         return;
       }
       if (action === "RB") {
+        setTabDir("right");
         setTabIdx((i) => (i + 1) % TABS.length);
         setFocusIdx(0);
         return;
@@ -641,7 +651,10 @@ export function ConsoleMode({
             setFocusIdx(0);
           }
         } else if (action === "RIGHT" || action === "ACCEPT") {
-          setFocusZone("grid");
+          if (list.length > 0) {
+            setFocusIdx(0);
+            setFocusZone("grid");
+          }
         }
         return;
       }
@@ -670,6 +683,7 @@ export function ConsoleMode({
         setFocusIdx((i) => (i - 1 + list.length) % list.length);
       } else if (action === "DOWN") {
         if (activeTab === "home") {
+          setTabDir("right");
           setTabIdx(1);
           setFocusIdx(0);
         } else {
@@ -829,6 +843,7 @@ export function ConsoleMode({
               type="button"
               className={`cm-tab ${idx === tabIdx ? "on" : ""}`}
               onClick={() => {
+                setTabDir(idx < tabIdx ? "left" : idx > tabIdx ? "right" : "fade");
                 setTabIdx(idx);
                 setFocusIdx(0);
               }}
@@ -882,10 +897,14 @@ export function ConsoleMode({
 
       {/* Conteúdo Principal */}
       <main className="cm-stage">
+        <div
+          key={activeTab}
+          className={`cm-stage-inner${animations ? ` anim-${tabDir}` : ""}`}
+        >
         {activeTab === "home" ? (
           <div className="cm-home">
             {focusedGame ? (
-              <div className="cm-hero-info">
+              <div key={focusedGame.id} className={`cm-hero-info${animations ? " anim" : ""}`}>
                 <div className="cm-hero-meta">
                   <span className="cm-store-badge">
                     <StoreGlyph launcher={focusedGame.launcher} size={13} />
@@ -950,6 +969,7 @@ export function ConsoleMode({
                       type="button"
                       data-cm-idx={idx}
                       className={`cm-tile ${lead ? "lead" : ""} ${active ? "focus" : ""}`}
+                      style={{ "--ci": Math.min(idx, 12) } as CSSProperties}
                       onClick={() => {
                         if (focusIdx === idx) void launchOrInstall(g);
                         else setFocusIdx(idx);
@@ -1003,7 +1023,7 @@ export function ConsoleMode({
                         onClick={() => {
                           setLibBucket(b.id);
                           setFocusIdx(0);
-                          setFocusZone("grid");
+                          setFocusZone("rail");
                         }}
                       >
                         <span className="cm-lib-cat-lbl">{b.label}</span>
@@ -1028,7 +1048,7 @@ export function ConsoleMode({
                             onClick={() => {
                               setLibBucket(b.id);
                               setFocusIdx(0);
-                              setFocusZone("grid");
+                              setFocusZone("rail");
                             }}
                           >
                             <span className="cm-lib-cat-ic">
@@ -1117,7 +1137,8 @@ export function ConsoleMode({
 
               {list.length > 0 ? (
                 <div
-                  className="cm-grid"
+                  key={`${activeTab}:${libBucket}:${libSort}`}
+                  className={`cm-grid${animations ? " anim-wave" : ""}`}
                   ref={gridRef}
                   onScroll={(e) => {
                     const el = e.currentTarget;
@@ -1130,7 +1151,7 @@ export function ConsoleMode({
                   }}
                 >
                   {displayedGrid.map((g, idx) => {
-                    const active = focusZone === "grid" && idx === focusIdx;
+                    const active = (activeTab !== "library" || focusZone === "grid") && idx === focusIdx;
                     const isFav = favIds.has(g.id);
                     const uninst = g.installed === false;
                     return (
@@ -1138,6 +1159,7 @@ export function ConsoleMode({
                         key={g.id}
                         type="button"
                         data-cm-idx={idx}
+                        style={{ "--ci": Math.min(idx, 18) } as CSSProperties}
                         className={`cm-sq-card ${active ? "focus" : ""} ${uninst ? "uninst" : ""}`}
                         onClick={() => {
                           setFocusZone("grid");
@@ -1177,8 +1199,32 @@ export function ConsoleMode({
                 </div>
               )}
 
-              {focusedGame && (
+              {activeTab === "library" && focusZone === "rail" ? (
                 <div className="cm-focus-bar">
+                  <div className="cm-focus-meta">
+                    <b>{activeBucketMeta?.label ?? "Biblioteca"}</b>
+                    <span>
+                      {list.length} {list.length === 1 ? "jogo" : "jogos"} · Role as plataformas com ↑ ↓ e escolha um jogo quando quiser
+                    </span>
+                  </div>
+                  {list.length > 0 && (
+                    <div className="cm-focus-actions">
+                      <button
+                        type="button"
+                        className="cm-btn-pri sm"
+                        onClick={() => {
+                          setFocusIdx(0);
+                          setFocusZone("grid");
+                        }}
+                      >
+                        <PadGlyph kind={padKind} role="accept" size={17} />
+                        <span>Escolher jogo</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : focusedGame && (
+                <div key={focusedGame.id} className={`cm-focus-bar${animations ? " anim" : ""}`}>
                   <div className="cm-focus-meta">
                     <b>{focusedGame.name}</b>
                     <span>
@@ -1220,6 +1266,7 @@ export function ConsoleMode({
             </div>
           </div>
         )}
+        </div>
       </main>
 
       {/* Rodapé Único de Prompts */}
