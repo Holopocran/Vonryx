@@ -12,7 +12,8 @@ import {
 
 type ConsoleTab = "home" | "library" | "favs" | "emus" | "search";
 type GuideTab = "quick" | "pad" | "system";
-type ArtFitMode = "fill" | "contain-tall" | "contain-wide";
+type LibBucket = "installed" | "all" | "uninstalled" | `store:${string}`;
+type LibSort = "recent" | "alpha" | "playtime";
 
 const TABS: { id: ConsoleTab; label: string }[] = [
   { id: "home", label: "Início" },
@@ -27,6 +28,12 @@ const GUIDE_TABS: { id: GuideTab; label: string }[] = [
   { id: "pad", label: "Controle" },
   { id: "system", label: "Sistema" },
 ];
+
+const SORT_LABELS: Record<LibSort, string> = {
+  recent: "Recentes",
+  alpha: "Nome (A–Z)",
+  playtime: "Mais jogados",
+};
 
 const PAD_PREFS: { id: PadPreference; label: string }[] = [
   { id: "auto", label: "Automático (detecta PS5 / Xbox / Switch)" },
@@ -61,63 +68,68 @@ function formatHours(mins?: number): string | null {
   return `${String(h).replace(".", ",")}h jogadas`;
 }
 
-// Cache leve da proporção natural das capas/banners para enquadramento instantâneo sem layout shift
+// Cache leve da proporção natural das capas/banners para enquadramento limpo sem layout shift
 const artRatioCache = new Map<string, number>();
 
 /**
- * Enquadramento inteligente de capas e banners dentro dos quadrados (1:1) e cards (2:3):
- * - Imagens que casam com a proporção do quadro preenchem de ponta a ponta (cover).
- * - Banners largos ou capas verticais dentro de quadrados usam `object-fit: contain`
- *   sobre fundo ambiente suavizado da própria arte — cabem 100% no quadrado sem cortar logo nem criar faixas pretas.
- * - Fallback automático cover_url -> hero_url -> MonolithMark em caso de erro de rede.
+ * Renderização limpa para tiles quadrados 1:1 e mini-capas:
+ * - Prioriza `squareUrl` (tile 1:1 nativo de Xbox/PSN/Nintendo/SteamGridDB).
+ * - Quando só existe capa 2:3 ou hero 16:9, aplica enquadramento edge-to-edge sem barras borradas.
  */
 const ConsoleArt = memo(function ConsoleArt({
+  squareUrl,
   coverUrl,
   heroUrl,
   alt,
-  frame,
+  frame = "square",
   fallbackSize = 28,
 }: {
+  squareUrl?: string | null;
   coverUrl?: string | null;
   heroUrl?: string | null;
   alt: string;
-  frame: "square" | "portrait";
+  frame?: "square" | "portrait";
   fallbackSize?: number;
 }) {
   const candidates = useMemo(() => {
     const out: string[] = [];
-    if (coverUrl) out.push(coverUrl);
-    if (heroUrl && heroUrl !== coverUrl) out.push(heroUrl);
+    const push = (u?: string | null) => {
+      if (u && !out.includes(u)) out.push(u);
+    };
+    if (frame === "square") {
+      push(squareUrl);
+      push(coverUrl);
+      push(heroUrl);
+    } else {
+      push(coverUrl);
+      push(squareUrl);
+      push(heroUrl);
+    }
     return out;
-  }, [coverUrl, heroUrl]);
+  }, [squareUrl, coverUrl, heroUrl, frame]);
 
   const [candIdx, setCandIdx] = useState(0);
   const src = candidates[candIdx] ?? null;
+  const isNativeSquare = Boolean(src && squareUrl && src === squareUrl);
 
-  const computeFit = useCallback(
-    (ratio: number | undefined): ArtFitMode => {
-      if (!ratio || !Number.isFinite(ratio)) {
-        return frame === "square" ? "contain-tall" : "fill";
-      }
-      if (frame === "square") {
-        if (ratio >= 0.84 && ratio <= 1.22) return "fill";
-        return ratio > 1.22 ? "contain-wide" : "contain-tall";
-      }
-      // Portrait 2:3
-      return ratio <= 0.88 ? "fill" : "contain-wide";
-    },
-    [frame]
-  );
-
-  const [fit, setFit] = useState<ArtFitMode>(() => computeFit(src ? artRatioCache.get(src) : undefined));
+  const [posClass, setPosClass] = useState<string>(() => {
+    if (isNativeSquare) return "pos-center";
+    const ratio = src ? artRatioCache.get(src) : undefined;
+    return ratio && ratio < 0.85 ? "pos-top" : "pos-center";
+  });
 
   useEffect(() => {
     setCandIdx(0);
-  }, [coverUrl, heroUrl]);
+  }, [squareUrl, coverUrl, heroUrl]);
 
   useEffect(() => {
-    setFit(computeFit(src ? artRatioCache.get(src) : undefined));
-  }, [src, computeFit]);
+    if (!src || isNativeSquare) {
+      setPosClass("pos-center");
+      return;
+    }
+    const ratio = artRatioCache.get(src);
+    setPosClass(ratio && ratio < 0.85 ? "pos-top" : "pos-center");
+  }, [src, isNativeSquare]);
 
   if (!src) {
     return (
@@ -127,32 +139,27 @@ const ConsoleArt = memo(function ConsoleArt({
     );
   }
 
-  const needsBackdrop = fit !== "fill";
-
   return (
-    <div className={`cm-art-box fit-${fit}`}>
-      {needsBackdrop && (
-        <img className="cm-art-bg" src={src} alt="" aria-hidden="true" loading="lazy" decoding="async" />
-      )}
-      <img
-        className="cm-art-fg"
-        src={src}
-        alt={alt}
-        loading="lazy"
-        decoding="async"
-        onLoad={(e) => {
-          const img = e.currentTarget;
-          if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-            const ratio = img.naturalWidth / img.naturalHeight;
-            artRatioCache.set(src, ratio);
-            setFit(computeFit(ratio));
+    <img
+      className={`cm-tile-img ${posClass}`}
+      src={src}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      onLoad={(e) => {
+        const img = e.currentTarget;
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          const ratio = img.naturalWidth / img.naturalHeight;
+          artRatioCache.set(src, ratio);
+          if (!isNativeSquare) {
+            setPosClass(ratio < 0.85 ? "pos-top" : "pos-center");
           }
-        }}
-        onError={() => {
-          setCandIdx((i) => i + 1);
-        }}
-      />
-    </div>
+        }
+      }}
+      onError={() => {
+        setCandIdx((i) => i + 1);
+      }}
+    />
   );
 });
 
@@ -164,7 +171,6 @@ export function ConsoleMode({
   hiddenIds,
   userName,
   animations = true,
-  liveGameName = null,
   onToggleFav,
   notify,
   onExitConsole,
@@ -183,8 +189,9 @@ export function ConsoleMode({
 }) {
   const [tabIdx, setTabIdx] = useState(0);
   const [focusIdx, setFocusIdx] = useState(0);
-  const [focusZone, setFocusZone] = useState<"grid" | "filters">("grid");
-  const [storeFilter, setStoreFilter] = useState<string>("Todas");
+  const [focusZone, setFocusZone] = useState<"grid" | "rail">("grid");
+  const [libBucket, setLibBucket] = useState<LibBucket>("installed");
+  const [libSort, setLibSort] = useState<LibSort>("recent");
   const [searchQuery, setSearchQuery] = useState("");
   const [padPref, setPadPref] = useState<PadPreference>(() => readPadPreference());
   const [guideOpen, setGuideOpen] = useState(false);
@@ -194,7 +201,8 @@ export function ConsoleMode({
   const [cardBtnIdx, setCardBtnIdx] = useState(0);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
-  const [renderLimit, setRenderLimit] = useState(72);
+  const [refreshingArt, setRefreshingArt] = useState(false);
+  const [renderLimit, setRenderLimit] = useState(80);
   const [wallBroken, setWallBroken] = useState(false);
   const [cardHeroBroken, setCardHeroBroken] = useState(false);
   const [clock, setClock] = useState(() =>
@@ -203,7 +211,7 @@ export function ConsoleMode({
 
   const gridRef = useRef<HTMLDivElement | null>(null);
   const stripRef = useRef<HTMLDivElement | null>(null);
-  const filterStripRef = useRef<HTMLDivElement | null>(null);
+  const libRailRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -217,58 +225,104 @@ export function ConsoleMode({
     return games.filter((g) => !hiddenIds.has(g.id));
   }, [games, hiddenIds]);
 
-  // Ordena recentes por última sessão salva, depois favoritos, depois tempo de jogo
-  const recentOrder = useMemo(() => {
-    const lastSeen = new Map<string, number>();
+  const lastSessionMap = useMemo(() => {
+    const map = new Map<string, number>();
     for (const s of sessions) {
       const ts = Date.parse(s.started_at || s.ended_at || "") || 0;
-      const prev = lastSeen.get(s.game_id) ?? 0;
-      if (ts > prev) lastSeen.set(s.game_id, ts);
+      const prev = map.get(s.game_id) ?? 0;
+      if (ts > prev) map.set(s.game_id, ts);
     }
+    return map;
+  }, [sessions]);
+
+  // Ordena recentes por última sessão salva, depois favoritos, depois tempo de jogo
+  const recentOrder = useMemo(() => {
     return [...visibleBase]
       .filter((g) => g.installed !== false)
       .sort((a, b) => {
-        const sa = lastSeen.get(a.id) ?? 0;
-        const sb = lastSeen.get(b.id) ?? 0;
+        const sa = lastSessionMap.get(a.id) ?? 0;
+        const sb = lastSessionMap.get(b.id) ?? 0;
         if (sb !== sa) return sb - sa;
         const fa = favIds.has(a.id) ? 1 : 0;
         const fb = favIds.has(b.id) ? 1 : 0;
         if (fb !== fa) return fb - fa;
         return (b.playtime_mins ?? 0) - (a.playtime_mins ?? 0) || a.name.localeCompare(b.name, "pt-BR");
       });
-  }, [visibleBase, sessions, favIds]);
+  }, [visibleBase, lastSessionMap, favIds]);
 
-  const storeOptions = useMemo(() => {
-    const counts = new Map<string, number>();
+  const libraryBuckets = useMemo(() => {
+    const installedCount = visibleBase.filter((g) => g.installed !== false).length;
+    const uninstalledCount = visibleBase.length - installedCount;
+    const storeCounts = new Map<string, number>();
     for (const g of visibleBase) {
       const l = g.launcher || "Outros";
-      counts.set(l, (counts.get(l) ?? 0) + 1);
+      storeCounts.set(l, (storeCounts.get(l) ?? 0) + 1);
     }
-    const sorted = [...counts.entries()]
+    const stores = [...storeCounts.entries()]
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "pt-BR"))
-      .map(([name]) => name);
-    return ["Todas", ...sorted];
+      .map(([name, count]) => ({
+        id: `store:${name}` as LibBucket,
+        label: name,
+        launcher: name,
+        count,
+      }));
+
+    const out: { id: LibBucket; label: string; launcher?: string; count: number; section?: "status" | "store" }[] = [
+      { id: "installed", label: "Instalados", count: installedCount, section: "status" },
+      { id: "all", label: "Todos no catálogo", count: visibleBase.length, section: "status" },
+    ];
+    if (uninstalledCount > 0) {
+      out.push({ id: "uninstalled", label: "Na conta", count: uninstalledCount, section: "status" });
+    }
+    for (const st of stores) {
+      out.push({ ...st, section: "store" });
+    }
+    return out;
   }, [visibleBase]);
 
   const activeTab = TABS[tabIdx]?.id ?? "home";
+
+  const sortGames = useCallback(
+    (items: Game[]) => {
+      return [...items].sort((a, b) => {
+        const ia = a.installed !== false ? 1 : 0;
+        const ib = b.installed !== false ? 1 : 0;
+        if (ib !== ia) return ib - ia;
+        if (libSort === "recent") {
+          const sa = lastSessionMap.get(a.id) ?? 0;
+          const sb = lastSessionMap.get(b.id) ?? 0;
+          if (sb !== sa) return sb - sa;
+          const pa = a.playtime_mins ?? 0;
+          const pb = b.playtime_mins ?? 0;
+          if (pb !== pa) return pb - pa;
+        } else if (libSort === "playtime") {
+          const pa = a.playtime_mins ?? 0;
+          const pb = b.playtime_mins ?? 0;
+          if (pb !== pa) return pb - pa;
+        }
+        return a.name.localeCompare(b.name, "pt-BR");
+      });
+    },
+    [libSort, lastSessionMap]
+  );
 
   const list = useMemo(() => {
     if (activeTab === "home") {
       const base = recentOrder.length > 0 ? recentOrder : visibleBase;
       return base.slice(0, 18);
     }
-    let items = [...visibleBase].sort((a, b) => {
-      const ia = a.installed !== false ? 1 : 0;
-      const ib = b.installed !== false ? 1 : 0;
-      if (ib !== ia) return ib - ia;
-      return a.name.localeCompare(b.name, "pt-BR");
-    });
+    let items = visibleBase;
     if (activeTab === "favs") {
       items = items.filter((g) => favIds.has(g.id));
     } else if (activeTab === "emus") {
       items = items.filter(isEmulatorGame);
-    } else if (activeTab === "library" && storeFilter !== "Todas") {
-      items = items.filter((g) => g.launcher === storeFilter);
+    } else if (activeTab === "library") {
+      if (libBucket === "installed") items = items.filter((g) => g.installed !== false);
+      else if (libBucket === "uninstalled") items = items.filter((g) => g.installed === false);
+      else if (libBucket.startsWith("store:")) {
+        const target = libBucket.slice(6);
+        items = items.filter((g) => (g.launcher || "Outros") === target);
+      }
     } else if (activeTab === "search") {
       const q = searchQuery.trim().toLowerCase();
       if (q) {
@@ -281,27 +335,26 @@ export function ConsoleMode({
         );
       }
     }
-    return items;
-  }, [activeTab, recentOrder, visibleBase, favIds, storeFilter, searchQuery]);
+    return sortGames(items);
+  }, [activeTab, recentOrder, visibleBase, favIds, libBucket, searchQuery, sortGames]);
 
-  // Reset de zona/limite ao trocar aba ou filtro e auto-foco na busca
+  // Reset de zona/limite ao trocar aba ou categoria e auto-foco na busca
   useEffect(() => {
     setFocusZone("grid");
-    setRenderLimit(72);
+    setRenderLimit(80);
     if (gridRef.current) gridRef.current.scrollTop = 0;
     if (activeTab === "search") {
       requestAnimationFrame(() => searchInputRef.current?.focus());
     }
-  }, [activeTab, storeFilter]);
+  }, [activeTab, libBucket]);
 
   useEffect(() => {
     setFocusIdx((prev) => (list.length === 0 ? 0 : Math.min(prev, list.length - 1)));
   }, [list.length]);
 
-  // Expande lista progressivamente quando o foco de controle/teclado se aproxima do fim
   useEffect(() => {
-    if (activeTab !== "home" && focusIdx >= renderLimit - 18 && renderLimit < list.length) {
-      setRenderLimit((n) => Math.min(list.length, n + 72));
+    if (activeTab !== "home" && focusIdx >= renderLimit - 20 && renderLimit < list.length) {
+      setRenderLimit((n) => Math.min(list.length, n + 80));
     }
   }, [focusIdx, renderLimit, list.length, activeTab]);
 
@@ -311,16 +364,15 @@ export function ConsoleMode({
     [cardGameId, visibleBase]
   );
 
-  // Reset de erro do wallpaper ao trocar jogo em foco
   useEffect(() => {
     setWallBroken(false);
   }, [focusedGame?.id]);
 
-  // Mantém o tile ou chip de filtro focado visível
+  // Mantém o tile ou item lateral focado visível
   useEffect(() => {
     const behavior: ScrollBehavior = animations ? "smooth" : "auto";
-    if (focusZone === "filters" && activeTab === "library") {
-      const el = filterStripRef.current?.querySelector<HTMLElement>(".cm-fchip.on");
+    if (focusZone === "rail" && activeTab === "library") {
+      const el = libRailRef.current?.querySelector<HTMLElement>(".cm-lib-cat.on");
       el?.scrollIntoView({ block: "nearest", inline: "nearest", behavior });
       return;
     }
@@ -330,17 +382,17 @@ export function ConsoleMode({
     if (el) {
       el.scrollIntoView({ block: "nearest", inline: "nearest", behavior });
     }
-  }, [focusIdx, focusZone, activeTab, storeFilter, animations]);
+  }, [focusIdx, focusZone, activeTab, libBucket, animations]);
 
   const launchOrInstall = useCallback(
-    async (g: Game, measure = false) => {
+    async (g: Game) => {
       if (busyAction) return;
       const installed = g.installed !== false;
       setBusyAction(g.id);
       try {
         if (installed) {
-          const res = await api.launchGame(g.id, measure);
-          notify(measure ? `Abrindo e medindo ${res.game_name}…` : `Abrindo ${res.game_name}…`);
+          const res = await api.launchGame(g.id, false);
+          notify(`Abrindo ${res.game_name}…`);
         } else {
           const name = await api.installGame(g.id);
           notify(`Abrindo instalador de ${name} em ${g.launcher}`);
@@ -368,7 +420,29 @@ export function ConsoleMode({
     }
   }, [syncing, setGames, notify]);
 
-  // Lê o número REAL de colunas calculado pelo CSS Grid em qualquer resolução (720p a 4K/ultrawide)
+  const runArtRefresh = useCallback(async () => {
+    if (refreshingArt) return;
+    setRefreshingArt(true);
+    try {
+      const res = await api.refreshMetadata(false);
+      setGames(res.games);
+      notify(
+        res.updated > 0
+          ? `${res.updated} capas e tiles 1:1 atualizados`
+          : "Capas e tiles 1:1 já estão em dia"
+      );
+    } catch (e) {
+      notify(String(e), true);
+    } finally {
+      setRefreshingArt(false);
+    }
+  }, [refreshingArt, setGames, notify]);
+
+  const cycleSort = useCallback(() => {
+    setLibSort((prev) => (prev === "recent" ? "alpha" : prev === "alpha" ? "playtime" : "recent"));
+    setFocusIdx(0);
+  }, []);
+
   const getGridCols = useCallback(() => {
     const el = gridRef.current;
     if (!el) return 4;
@@ -378,18 +452,16 @@ export function ConsoleMode({
       if (count >= 1) return count;
     }
     const w = el.clientWidth;
-    return Math.max(2, Math.floor((w + 18) / (176 + 18)));
+    return Math.max(2, Math.floor((w + 16) / (168 + 16)));
   }, []);
 
-  // Lista de ações do GameCard modal (para navegação completa com controle)
   const cardActions = useMemo(() => {
     if (!cardGame) return [] as { id: string; label: string }[];
     const inst = cardGame.installed !== false;
     const out: { id: string; label: string }[] = [
       { id: "play", label: inst ? "Jogar Agora" : "Instalar" },
+      { id: "fav", label: favIds.has(cardGame.id) ? "Favorito" : "Favoritar" },
     ];
-    if (inst) out.push({ id: "measure", label: "Jogar + Medir" });
-    out.push({ id: "fav", label: favIds.has(cardGame.id) ? "Favorito" : "Favoritar" });
     if (inst) out.push({ id: "folder", label: "Pasta" });
     out.push({ id: "close", label: "Fechar" });
     return out;
@@ -400,11 +472,10 @@ export function ConsoleMode({
     setCardHeroBroken(false);
   }, [cardGameId]);
 
-  // Quantidade de itens na aba ativa do Guide
   const guideItemCount = useMemo(() => {
     if (guideTab === "quick") return Math.min(5, recentOrder.length);
     if (guideTab === "pad") return PAD_PREFS.length;
-    return 2; // Sincronizar + Voltar ao Desktop
+    return 3; // Sincronizar + Atualizar tiles + Voltar ao Desktop
   }, [guideTab, recentOrder.length]);
 
   useEffect(() => {
@@ -422,20 +493,21 @@ export function ConsoleMode({
         const g = recentOrder[idx];
         if (g) {
           setGuideOpen(false);
-          void launchOrInstall(g, false);
+          void launchOrInstall(g);
         }
       } else if (guideTab === "pad") {
         const pref = PAD_PREFS[idx];
         if (pref) updatePadPref(pref.id);
       } else {
         if (idx === 0) void runSync();
+        else if (idx === 1) void runArtRefresh();
         else {
           setGuideOpen(false);
           onExitConsole();
         }
       }
     },
-    [guideTab, recentOrder, launchOrInstall, updatePadPref, runSync, onExitConsole]
+    [guideTab, recentOrder, launchOrInstall, updatePadPref, runSync, runArtRefresh, onExitConsole]
   );
 
   const activateCardAction = useCallback(
@@ -443,8 +515,7 @@ export function ConsoleMode({
       if (!cardGame) return;
       const act = cardActions[idx];
       if (!act) return;
-      if (act.id === "play") void launchOrInstall(cardGame, false);
-      else if (act.id === "measure") void launchOrInstall(cardGame, true);
+      if (act.id === "play") void launchOrInstall(cardGame);
       else if (act.id === "fav") onToggleFav(cardGame.id);
       else if (act.id === "folder") {
         void api.openGameFolder(cardGame.id).catch((e) => notify(String(e), true));
@@ -473,7 +544,7 @@ export function ConsoleMode({
           setGuideOpen(false);
           return;
         }
-        if (focusZone === "filters") {
+        if (focusZone === "rail") {
           setFocusZone("grid");
           return;
         }
@@ -486,7 +557,6 @@ export function ConsoleMode({
         return;
       }
 
-      // Navegação completa dentro do Guide lateral
       if (guideOpen) {
         if (action === "LB" || action === "LEFT") {
           const idx = GUIDE_TABS.findIndex((t) => t.id === guideTab);
@@ -506,7 +576,6 @@ export function ConsoleMode({
         return;
       }
 
-      // Navegação completa dentro do GameCard modal
       if (cardGameId && cardGame) {
         if (action === "RIGHT" && cardActions.length > 0) {
           setCardBtnIdx((i) => (i + 1) % cardActions.length);
@@ -530,26 +599,42 @@ export function ConsoleMode({
         setFocusIdx(0);
         return;
       }
+      if (action === "RT" && activeTab !== "home") {
+        cycleSort();
+        return;
+      }
 
-      // Navegação na faixa de filtros de loja dentro da aba Biblioteca
-      if (activeTab === "library" && focusZone === "filters") {
-        const curIdx = Math.max(0, storeOptions.indexOf(storeFilter));
-        if (action === "RIGHT") {
-          const next = storeOptions[(curIdx + 1) % storeOptions.length];
-          setStoreFilter(next);
-          setFocusIdx(0);
-        } else if (action === "LEFT") {
-          const next = storeOptions[(curIdx - 1 + storeOptions.length) % storeOptions.length];
-          setStoreFilter(next);
-          setFocusIdx(0);
-        } else if (action === "DOWN" || action === "ACCEPT") {
+      // Navegação na coluna lateral esquerda da Biblioteca ("Meus Jogos e Apps")
+      if (activeTab === "library" && focusZone === "rail") {
+        const curIdx = Math.max(
+          0,
+          libraryBuckets.findIndex((b) => b.id === libBucket)
+        );
+        if (action === "DOWN") {
+          const next = libraryBuckets[(curIdx + 1) % libraryBuckets.length];
+          if (next) {
+            setLibBucket(next.id);
+            setFocusIdx(0);
+          }
+        } else if (action === "UP") {
+          const next = libraryBuckets[(curIdx - 1 + libraryBuckets.length) % libraryBuckets.length];
+          if (next) {
+            setLibBucket(next.id);
+            setFocusIdx(0);
+          }
+        } else if (action === "RIGHT" || action === "ACCEPT") {
           setFocusZone("grid");
         }
         return;
       }
 
+      if (action === "LT" && activeTab === "library") {
+        setFocusZone((z) => (z === "rail" ? "grid" : "rail"));
+        return;
+      }
+
       if (list.length === 0) {
-        if (activeTab === "library" && action === "UP") setFocusZone("filters");
+        if (activeTab === "library" && action === "LEFT") setFocusZone("rail");
         else if (activeTab === "search" && action === "UP") searchInputRef.current?.focus();
         return;
       }
@@ -557,6 +642,13 @@ export function ConsoleMode({
       if (action === "RIGHT") {
         setFocusIdx((i) => (i + 1) % list.length);
       } else if (action === "LEFT") {
+        if (activeTab === "library") {
+          const cols = getGridCols();
+          if (focusIdx % cols === 0) {
+            setFocusZone("rail");
+            return;
+          }
+        }
         setFocusIdx((i) => (i - 1 + list.length) % list.length);
       } else if (action === "DOWN") {
         if (activeTab === "home") {
@@ -569,17 +661,13 @@ export function ConsoleMode({
       } else if (action === "UP") {
         if (activeTab === "home") return;
         const cols = getGridCols();
-        if (focusIdx < cols) {
-          if (activeTab === "library" && storeOptions.length > 1) {
-            setFocusZone("filters");
-          } else if (activeTab === "search") {
-            searchInputRef.current?.focus();
-          }
+        if (focusIdx < cols && activeTab === "search") {
+          searchInputRef.current?.focus();
           return;
         }
         setFocusIdx((i) => Math.max(0, i - cols));
       } else if (action === "ACCEPT" && focusedGame) {
-        void launchOrInstall(focusedGame, false);
+        void launchOrInstall(focusedGame);
       } else if (action === "CARD" && focusedGame) {
         setCardGameId(focusedGame.id);
       } else if (action === "FAV" && focusedGame) {
@@ -599,11 +687,12 @@ export function ConsoleMode({
       activeTab,
       focusZone,
       focusIdx,
-      storeOptions,
-      storeFilter,
+      libraryBuckets,
+      libBucket,
       list.length,
       focusedGame,
       getGridCols,
+      cycleSort,
       activateGuideItem,
       activateCardAction,
       launchOrInstall,
@@ -615,7 +704,6 @@ export function ConsoleMode({
   const padState = useGamepadNav(true, padPref, handlePadAction);
   const padKind = padState.effectiveKind;
 
-  // Navegação por teclado espelhando o controle dentro do Modo Console
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const inInput = document.activeElement === searchInputRef.current;
@@ -672,13 +760,18 @@ export function ConsoleMode({
   }, [handlePadAction, searchQuery]);
 
   const hasHeroWallpaper = Boolean(focusedGame?.hero_url);
-  const wallpaperUrl = !wallBroken ? focusedGame?.hero_url || focusedGame?.cover_url || null : null;
+  const wallpaperUrl = !wallBroken
+    ? focusedGame?.hero_url || focusedGame?.square_url || focusedGame?.cover_url || null
+    : null;
   const focusedHours = formatHours(focusedGame?.playtime_mins);
   const displayedGrid = activeTab === "home" ? list : list.slice(0, renderLimit);
+  const activeBucketMeta = libraryBuckets.find((b) => b.id === libBucket);
+  const statusBuckets = libraryBuckets.filter((b) => b.section === "status");
+  const storeBuckets = libraryBuckets.filter((b) => b.section === "store");
 
   return (
     <div className="cm-root" role="region" aria-label="Modo Console VONRYX">
-      {/* Arte hero em tela cheia respirando atrás da UI (suavizada automaticamente quando só há capa vertical) */}
+      {/* Arte hero dinâmica no fundo */}
       <div className="cm-wallpaper" aria-hidden="true">
         {wallpaperUrl && (
           <img
@@ -690,7 +783,7 @@ export function ConsoleMode({
           />
         )}
       </div>
-      <div className="cm-scrim" />
+      <div className={activeTab === "home" ? "cm-scrim" : "cm-scrim sub"} />
 
       {/* Topo Flutuante Único */}
       <header className="cm-top">
@@ -731,12 +824,6 @@ export function ConsoleMode({
         </nav>
 
         <div className="cm-top-right">
-          {liveGameName && (
-            <span className="cm-pill cm-live-pill" title={`Gravando telemetria de ${liveGameName}`}>
-              <i className="cm-dot live" />
-              <span>{liveGameName}</span>
-            </span>
-          )}
           <button
             type="button"
             className="cm-pill cm-pad-pill"
@@ -796,7 +883,7 @@ export function ConsoleMode({
                     type="button"
                     className="cm-btn-pri"
                     disabled={busyAction === focusedGame.id}
-                    onClick={() => void launchOrInstall(focusedGame, false)}
+                    onClick={() => void launchOrInstall(focusedGame)}
                   >
                     <PadGlyph kind={padKind} role="accept" size={20} />
                     <span>
@@ -846,11 +933,12 @@ export function ConsoleMode({
                       data-cm-idx={idx}
                       className={`cm-tile ${lead ? "lead" : ""} ${active ? "focus" : ""}`}
                       onClick={() => {
-                        if (focusIdx === idx) void launchOrInstall(g, false);
+                        if (focusIdx === idx) void launchOrInstall(g);
                         else setFocusIdx(idx);
                       }}
                     >
                       <ConsoleArt
+                        squareUrl={g.square_url}
                         coverUrl={g.cover_url}
                         heroUrl={g.hero_url}
                         alt={g.name}
@@ -874,97 +962,180 @@ export function ConsoleMode({
             )}
           </div>
         ) : (
-          <div className="cm-subview">
+          <div className={`cm-lib-shell${activeTab === "library" ? " with-rail" : ""}`}>
             {activeTab === "library" && (
-              <div
-                ref={filterStripRef}
-                className={`cm-filter-strip${focusZone === "filters" ? " zone-active" : ""}`}
+              <aside
+                ref={libRailRef}
+                className={`cm-lib-rail${focusZone === "rail" ? " zone-active" : ""}`}
+                aria-label="Categorias da biblioteca"
               >
-                {storeOptions.map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    className={`cm-fchip ${storeFilter === st ? "on" : ""} ${focusZone === "filters" && storeFilter === st ? "focus" : ""}`}
-                    onClick={() => {
-                      setStoreFilter(st);
-                      setFocusIdx(0);
-                      setFocusZone("grid");
-                    }}
-                  >
-                    {st}
-                  </button>
-                ))}
-              </div>
-            )}
+                <div className="cm-lib-rail-head">
+                  <span>Meus Jogos</span>
+                  <PadGlyph kind={padKind} role="lt" size={16} />
+                </div>
 
-            {activeTab === "search" && (
-              <div className="cm-search-bar">
-                {ConsoleNavIcons.search}
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    setFocusIdx(0);
-                  }}
-                  placeholder="Buscar por nome, loja, estúdio ou gênero…"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    className="cm-search-clear"
-                    aria-label="Limpar busca"
-                    onClick={() => {
-                      setSearchQuery("");
-                      setFocusIdx(0);
-                      searchInputRef.current?.focus();
-                    }}
-                  >
-                    {ConsoleNavIcons.close}
-                  </button>
+                <div className="cm-lib-rail-group">
+                  {statusBuckets.map((b) => {
+                    const active = libBucket === b.id;
+                    return (
+                      <button
+                        key={b.id}
+                        type="button"
+                        className={`cm-lib-cat${active ? " on" : ""}${focusZone === "rail" && active ? " focus" : ""}`}
+                        onClick={() => {
+                          setLibBucket(b.id);
+                          setFocusIdx(0);
+                          setFocusZone("grid");
+                        }}
+                      >
+                        <span className="cm-lib-cat-lbl">{b.label}</span>
+                        <em>{b.count}</em>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {storeBuckets.length > 0 && (
+                  <>
+                    <div className="cm-lib-rail-sep" />
+                    <div className="cm-lib-rail-sub">Lojas e emuladores</div>
+                    <div className="cm-lib-rail-group scroll">
+                      {storeBuckets.map((b) => {
+                        const active = libBucket === b.id;
+                        return (
+                          <button
+                            key={b.id}
+                            type="button"
+                            className={`cm-lib-cat${active ? " on" : ""}${focusZone === "rail" && active ? " focus" : ""}`}
+                            onClick={() => {
+                              setLibBucket(b.id);
+                              setFocusIdx(0);
+                              setFocusZone("grid");
+                            }}
+                          >
+                            <span className="cm-lib-cat-ic">
+                              <StoreGlyph launcher={b.launcher ?? b.label} size={13} />
+                            </span>
+                            <span className="cm-lib-cat-lbl">{b.label}</span>
+                            <em>{b.count}</em>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
                 )}
-              </div>
+              </aside>
             )}
 
-            {list.length > 0 ? (
-              <div
-                className="cm-grid"
-                ref={gridRef}
-                onScroll={(e) => {
-                  const el = e.currentTarget;
-                  if (
-                    renderLimit < list.length &&
-                    el.scrollTop + el.clientHeight >= el.scrollHeight - 420
-                  ) {
-                    setRenderLimit((n) => Math.min(list.length, n + 72));
-                  }
-                }}
-              >
-                {displayedGrid.map((g, idx) => {
-                  const active = focusZone === "grid" && idx === focusIdx;
-                  const isFav = favIds.has(g.id);
-                  const uninst = g.installed === false;
-                  return (
-                    <button
-                      key={g.id}
-                      type="button"
-                      data-cm-idx={idx}
-                      className={`cm-grid-card ${active ? "focus" : ""} ${uninst ? "uninst" : ""}`}
-                      onClick={() => {
-                        setFocusZone("grid");
-                        if (focusIdx === idx) void launchOrInstall(g, false);
-                        else setFocusIdx(idx);
-                      }}
-                    >
-                      <div className="cm-grid-art">
+            <div className="cm-lib-main">
+              <div className="cm-lib-head">
+                <div className="cm-lib-title">
+                  <h2>
+                    {activeTab === "library"
+                      ? activeBucketMeta?.label ?? "Biblioteca"
+                      : activeTab === "favs"
+                        ? "Favoritos"
+                        : activeTab === "emus"
+                          ? "Emuladores e Clássicos"
+                          : "Buscar na Biblioteca"}
+                  </h2>
+                  <span className="cm-lib-count">
+                    {list.length} {list.length === 1 ? "jogo" : "jogos"}
+                  </span>
+                </div>
+
+                <div className="cm-lib-tools">
+                  {activeTab === "search" && (
+                    <div className="cm-search-bar">
+                      {ConsoleNavIcons.search}
+                      <input
+                        ref={searchInputRef}
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => {
+                          setSearchQuery(e.target.value);
+                          setFocusIdx(0);
+                        }}
+                        placeholder="Nome, loja, estúdio ou gênero…"
+                      />
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          className="cm-search-clear"
+                          aria-label="Limpar busca"
+                          onClick={() => {
+                            setSearchQuery("");
+                            setFocusIdx(0);
+                            searchInputRef.current?.focus();
+                          }}
+                        >
+                          {ConsoleNavIcons.close}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    className="cm-tool-pill"
+                    onClick={cycleSort}
+                    title="Alternar ordenação (RT / R2)"
+                  >
+                    <PadGlyph kind={padKind} role="rt" size={16} />
+                    <span>{SORT_LABELS[libSort]}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="cm-tool-pill"
+                    disabled={refreshingArt}
+                    onClick={() => void runArtRefresh()}
+                    title="Buscar tiles quadrados 1:1 e capas faltantes"
+                  >
+                    <span>{refreshingArt ? "Buscando artes…" : "Atualizar tiles 1:1"}</span>
+                  </button>
+                </div>
+              </div>
+
+              {list.length > 0 ? (
+                <div
+                  className="cm-grid"
+                  ref={gridRef}
+                  onScroll={(e) => {
+                    const el = e.currentTarget;
+                    if (
+                      renderLimit < list.length &&
+                      el.scrollTop + el.clientHeight >= el.scrollHeight - 420
+                    ) {
+                      setRenderLimit((n) => Math.min(list.length, n + 80));
+                    }
+                  }}
+                >
+                  {displayedGrid.map((g, idx) => {
+                    const active = focusZone === "grid" && idx === focusIdx;
+                    const isFav = favIds.has(g.id);
+                    const uninst = g.installed === false;
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        data-cm-idx={idx}
+                        className={`cm-sq-card ${active ? "focus" : ""} ${uninst ? "uninst" : ""}`}
+                        onClick={() => {
+                          setFocusZone("grid");
+                          if (focusIdx === idx) void launchOrInstall(g);
+                          else setFocusIdx(idx);
+                        }}
+                      >
                         <ConsoleArt
+                          squareUrl={g.square_url}
                           coverUrl={g.cover_url}
                           heroUrl={g.hero_url}
                           alt={g.name}
-                          frame="portrait"
-                          fallbackSize={28}
+                          frame="square"
+                          fallbackSize={30}
                         />
+                        <div className="cm-tile-shade" />
                         <span className="cm-tile-store" title={g.launcher}>
                           <StoreGlyph launcher={g.launcher} size={12} />
                         </span>
@@ -973,22 +1144,60 @@ export function ConsoleMode({
                             {ConsoleNavIcons.star(true)}
                           </span>
                         )}
-                        {uninst && <span className="cm-tile-uninst">Na conta</span>}
-                      </div>
-                      <div className="cm-grid-meta">
-                        <b>{g.name}</b>
-                        <small>{g.launcher}</small>
-                      </div>
+                        {uninst && <span className="cm-sq-uninst">Na conta</span>}
+                        <span className="cm-tile-name">{g.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="cm-empty">
+                  <h2>Nenhum jogo nesta seção</h2>
+                  <p>Selecione outra categoria à esquerda ou limpe a busca.</p>
+                </div>
+              )}
+
+              {focusedGame && (
+                <div className="cm-focus-bar">
+                  <div className="cm-focus-meta">
+                    <b>{focusedGame.name}</b>
+                    <span>
+                      {focusedGame.launcher}
+                      {focusedGame.developer ? ` · ${focusedGame.developer}` : ""}
+                      {focusedGame.release_year ? ` · ${focusedGame.release_year}` : ""}
+                      {formatHours(focusedGame.playtime_mins)
+                        ? ` · ${formatHours(focusedGame.playtime_mins)}`
+                        : ""}
+                    </span>
+                  </div>
+                  <div className="cm-focus-actions">
+                    <button
+                      type="button"
+                      className="cm-btn-sec sm"
+                      onClick={() => setCardGameId(focusedGame.id)}
+                    >
+                      <PadGlyph kind={padKind} role="card" size={17} />
+                      <span>GameCard</span>
                     </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="cm-empty">
-                <h2>Nenhum jogo nesta seção</h2>
-                <p>Use os gatilhos para trocar de aba ou ajuste o filtro.</p>
-              </div>
-            )}
+                    <button
+                      type="button"
+                      className="cm-btn-pri sm"
+                      disabled={busyAction === focusedGame.id}
+                      onClick={() => void launchOrInstall(focusedGame)}
+                    >
+                      <PadGlyph kind={padKind} role="accept" size={17} />
+                      <span>
+                        {busyAction === focusedGame.id
+                          ? "Abrindo…"
+                          : focusedGame.installed !== false
+                            ? "Jogar"
+                            : "Instalar"}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </main>
@@ -1002,8 +1211,8 @@ export function ConsoleMode({
               ? "Selecionar"
               : cardGame
                 ? cardActions[cardBtnIdx]?.label ?? "Confirmar"
-                : focusZone === "filters"
-                  ? "Aplicar filtro"
+                : focusZone === "rail"
+                  ? "Abrir categoria"
                   : focusedGame?.installed === false
                     ? "Instalar"
                     : "Jogar"}
@@ -1024,8 +1233,8 @@ export function ConsoleMode({
             <PadGlyph kind={padKind} role="back" size={18} />
             {cardGame || guideOpen
               ? "Fechar"
-              : focusZone === "filters"
-                ? "Voltar à grade"
+              : focusZone === "rail"
+                ? "Ir para grade"
                 : activeTab === "home"
                   ? "Modo Desktop"
                   : "Voltar"}
@@ -1115,9 +1324,18 @@ export function ConsoleMode({
                   </button>
                   <button
                     type="button"
-                    className={`cm-guide-item primary ${guideFocusIdx === 1 ? "focus" : ""}`}
+                    className={`cm-guide-item ${guideFocusIdx === 1 ? "focus" : ""}`}
+                    disabled={refreshingArt}
                     onMouseEnter={() => setGuideFocusIdx(1)}
                     onClick={() => activateGuideItem(1)}
+                  >
+                    <span>{refreshingArt ? "Atualizando tiles 1:1…" : "Atualizar Capas e Tiles 1:1"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`cm-guide-item primary ${guideFocusIdx === 2 ? "focus" : ""}`}
+                    onMouseEnter={() => setGuideFocusIdx(2)}
+                    onClick={() => activateGuideItem(2)}
                   >
                     <span>Voltar ao VONRYX Desktop</span>
                   </button>
@@ -1147,19 +1365,24 @@ export function ConsoleMode({
                   alt=""
                   onError={() => setCardHeroBroken(true)}
                 />
-              ) : cardGame.cover_url ? (
-                <img className="cm-card-banner-img soft" src={cardGame.cover_url} alt="" />
+              ) : cardGame.square_url || cardGame.cover_url ? (
+                <img
+                  className="cm-card-banner-img soft"
+                  src={cardGame.square_url || cardGame.cover_url || ""}
+                  alt=""
+                />
               ) : null}
               <div className="cm-card-banner-scrim" />
               <div className="cm-card-banner-row">
-                {(!cardGame.hero_url || cardHeroBroken) && cardGame.cover_url && (
-                  <div className="cm-card-mini-cover">
+                {(cardGame.square_url || cardGame.cover_url) && (
+                  <div className="cm-card-mini-sq">
                     <ConsoleArt
+                      squareUrl={cardGame.square_url}
                       coverUrl={cardGame.cover_url}
                       heroUrl={null}
                       alt={cardGame.name}
-                      frame="portrait"
-                      fallbackSize={20}
+                      frame="square"
+                      fallbackSize={22}
                     />
                   </div>
                 )}
@@ -1223,7 +1446,6 @@ export function ConsoleMode({
                       key={act.id}
                       type="button"
                       className={`cm-btn-sec${act.id === "close" ? " cm-ml-auto" : ""}${focused ? " focus" : ""}`}
-                      disabled={act.id === "measure" && busyAction === cardGame.id}
                       onMouseEnter={() => setCardBtnIdx(idx)}
                       onClick={() => activateCardAction(idx)}
                     >

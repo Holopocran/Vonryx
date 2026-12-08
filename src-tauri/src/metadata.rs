@@ -30,6 +30,12 @@ pub struct GameMetadata {
     /// True quando escolhido/editado manualmente pelo usuário (protegido contra sobrescrita automática).
     #[serde(default)]
     pub manual: bool,
+    /// Tile quadrado 1:1 oficial de console (Xbox BoxArt, PlayStation, Nintendo eShop ou SteamGridDB).
+    #[serde(default)]
+    pub square_url: Option<String>,
+    /// True depois que a busca de tile quadrado já foi tentada (evita reconsultas a cada inicialização).
+    #[serde(default)]
+    pub square_checked: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -85,12 +91,28 @@ pub fn enrich_with_options<F: Fn(&[Game])>(games: &mut [Game], force: bool, on_s
         let id = games[i].id.clone();
         let existing = cache.get(&id).cloned();
         if let Some(ref m) = existing {
-            if m.manual {
-                merge(&mut games[i], m);
-                continue;
-            }
-            if !force && m.schema_v >= CACHE_SCHEMA && has_complete_art(m) {
-                merge(&mut games[i], m);
+            if m.manual || (!force && m.schema_v >= CACHE_SCHEMA && has_complete_art(m)) {
+                // Metadados completos: busca apenas o tile quadrado 1:1 de console uma única vez
+                let mut m2 = m.clone();
+                if !m2.square_checked || (force && !m2.manual) {
+                    m2.square_checked = true;
+                    let (sq, hr) = fetch_console_art(&games[i], &cfg);
+                    if let Some(sq) = sq {
+                        m2.square_url = Some(sq);
+                        updated += 1;
+                    }
+                    if m2.hero_url.as_deref().is_none_or(|s| s.is_empty()) {
+                        if let Some(hr) = hr {
+                            m2.hero_url = Some(hr);
+                        }
+                    }
+                    cache.insert(id.clone(), m2.clone());
+                    let _ = store::save_metadata_cache(&cache);
+                    merge(&mut games[i], &m2);
+                    on_step(games);
+                } else {
+                    merge(&mut games[i], &m2);
+                }
                 continue;
             }
         }
@@ -101,9 +123,22 @@ pub fn enrich_with_options<F: Fn(&[Game])>(games: &mut [Game], force: bool, on_s
             };
             meta.schema_v = CACHE_SCHEMA;
             meta.manual = false;
+            if meta.square_url.is_none() || force {
+                let (sq, hr) = fetch_console_art(&games[i], &cfg);
+                if let Some(sq) = sq {
+                    meta.square_url = Some(sq);
+                }
+                if meta.hero_url.as_deref().is_none_or(|s| s.is_empty()) {
+                    if let Some(hr) = hr {
+                        meta.hero_url = Some(hr);
+                    }
+                }
+            }
+            meta.square_checked = true;
             let changed = existing.as_ref().is_none_or(|prev| {
                 prev.cover_url != meta.cover_url
                     || prev.hero_url != meta.hero_url
+                    || prev.square_url != meta.square_url
                     || prev.developer != meta.developer
                     || prev.release_year != meta.release_year
                     || prev.genres != meta.genres
@@ -115,8 +150,32 @@ pub fn enrich_with_options<F: Fn(&[Game])>(games: &mut [Game], force: bool, on_s
             }
             let _ = store::save_metadata_cache(&cache);
             on_step(games);
-        } else if let Some(ref m) = existing {
-            merge(&mut games[i], m);
+        } else {
+            let mut m2 = existing.clone().unwrap_or_default();
+            if !m2.square_checked || (force && !m2.manual) {
+                m2.square_checked = true;
+                let (sq, hr) = fetch_console_art(&games[i], &cfg);
+                let mut changed = false;
+                if let Some(sq) = sq {
+                    m2.square_url = Some(sq);
+                    changed = true;
+                }
+                if m2.hero_url.as_deref().is_none_or(|s| s.is_empty()) {
+                    if let Some(hr) = hr {
+                        m2.hero_url = Some(hr);
+                        changed = true;
+                    }
+                }
+                cache.insert(id, m2.clone());
+                let _ = store::save_metadata_cache(&cache);
+                merge(&mut games[i], &m2);
+                if changed {
+                    updated += 1;
+                }
+                on_step(games);
+            } else if existing.is_some() {
+                merge(&mut games[i], &m2);
+            }
         }
     }
 
@@ -213,6 +272,11 @@ fn merge(g: &mut Game, m: &GameMetadata) {
             g.hero_url = Some(h.clone());
         }
     }
+    if let Some(s) = &m.square_url {
+        if !s.is_empty() {
+            g.square_url = Some(s.clone());
+        }
+    }
     if m.manual || g.genres.is_empty() {
         if !m.genres.is_empty() || m.manual {
             g.genres = m.genres.clone();
@@ -236,6 +300,9 @@ fn fill_missing_fields(mut base: GameMetadata, extra: GameMetadata) -> GameMetad
     }
     if base.hero_url.as_deref().is_none_or(|s| s.is_empty()) {
         base.hero_url = extra.hero_url;
+    }
+    if base.square_url.as_deref().is_none_or(|s| s.is_empty()) {
+        base.square_url = extra.square_url;
     }
     if base.genres.is_empty() {
         base.genres = extra.genres;
@@ -447,6 +514,8 @@ fn fetch_steam_details(appid: &str) -> Option<GameMetadata> {
         schema_v: CACHE_SCHEMA,
         source: Some("Steam".into()),
         manual: false,
+        square_url: None,
+        square_checked: false,
     })
 }
 
@@ -719,6 +788,23 @@ fn parse_xbox_product(prod: &serde_json::Value) -> Option<(String, GameMetadata)
 
     let cover_url = pick_image(&["Poster", "BrandedKeyArt", "BoxArt"]);
     let hero_url = pick_image(&["SuperHeroArt", "TitledHeroArt", "Hero", "Screenshot"]);
+    // Tile quadrado oficial do dashboard Xbox (BoxArt 1:1 2160x2160), reduzido a 512px no CDN
+    let square_url = images.and_then(|arr| {
+        for purp in ["BoxArt", "FeaturePromotionalSquareArt"] {
+            let found = arr.iter().find(|im| {
+                let w = im["Width"].as_u64().unwrap_or(0);
+                let h = im["Height"].as_u64().unwrap_or(0);
+                im["ImagePurpose"].as_str().is_some_and(|p| p.eq_ignore_ascii_case(purp))
+                    && w >= 300
+                    && h > 0
+                    && w.abs_diff(h) * 100 / h.max(1) <= 4
+            });
+            if let Some(uri) = found.and_then(|im| im["Uri"].as_str()).filter(|u| !u.is_empty()) {
+                return Some(format!("{}?w=512&h=512&q=90", norm_https(uri)));
+            }
+        }
+        None
+    });
 
     let raw_dev = lp["DeveloperName"].as_str().unwrap_or("").trim();
     let raw_pub = lp["PublisherName"].as_str().unwrap_or("").trim();
@@ -773,6 +859,8 @@ fn parse_xbox_product(prod: &serde_json::Value) -> Option<(String, GameMetadata)
             schema_v: CACHE_SCHEMA,
             source: Some("Xbox / Microsoft Store".into()),
             manual: false,
+            square_url,
+            square_checked: false,
         },
     ))
 }
@@ -880,6 +968,8 @@ fn fetch_gog_details(gog_id: &str) -> Option<GameMetadata> {
         schema_v: CACHE_SCHEMA,
         source: Some("GOG".into()),
         manual: false,
+        square_url: None,
+        square_checked: false,
     })
 }
 
@@ -925,6 +1015,8 @@ fn parse_gog_catalog_product(p: &serde_json::Value) -> Option<(String, GameMetad
             schema_v: CACHE_SCHEMA,
             source: Some("GOG".into()),
             manual: false,
+            square_url: None,
+            square_checked: false,
         },
     ))
 }
@@ -1252,6 +1344,8 @@ fn parse_launchbox_detail(
         source: Some("LaunchBox".into()),
         schema_v: CACHE_SCHEMA,
         manual: false,
+        square_url: None,
+        square_checked: false,
     }
 }
 
@@ -1286,6 +1380,8 @@ fn fetch_launchbox_detail(card: &LaunchBoxCard) -> GameMetadata {
         source: Some("LaunchBox".into()),
         schema_v: CACHE_SCHEMA,
         manual: false,
+        square_url: None,
+        square_checked: false,
     }
 }
 
@@ -1362,6 +1458,8 @@ fn search_launchbox_candidates(query: &str, limit: usize) -> Vec<MetadataCandida
                             source: Some("LaunchBox".into()),
                             schema_v: CACHE_SCHEMA,
                             manual: false,
+                            square_url: None,
+                            square_checked: false,
                         }
                     };
                     let title = if card.platform.is_empty() {
@@ -1427,7 +1525,215 @@ fn search_cheapshark_best(name: &str, allow_steam: bool) -> Option<GameMetadata>
         schema_v: CACHE_SCHEMA,
         source: Some("CheapShark".into()),
         manual: false,
+        square_url: None,
+        square_checked: false,
     })
+}
+
+// ---------- Tiles quadrados 1:1 de console (Xbox, PlayStation, Nintendo, SteamGridDB) ----------
+
+/// Converte URLs pesadas do CDN PlayStation (PNG 1024px ~1,5 MB) para o redimensionador oficial (JPEG 512px ~70 KB).
+fn ps_resized(url: &str) -> String {
+    if let Some(rest) = url.strip_prefix("https://vulcan.dl.playstation.net/") {
+        return format!("https://image.api.playstation.com/vulcan/{rest}?w=512");
+    }
+    if let Some(rest) = url.strip_prefix("https://apollo2.dl.playstation.net/cdn/") {
+        return format!("https://image.api.playstation.com/cdn/{rest}?w=512");
+    }
+    url.to_string()
+}
+
+fn clean_store_title(s: &str) -> String {
+    let mut t = s.replace('™', "").replace('®', "");
+    for suf in [" PS4 & PS5", " PS4 e PS5", " PS5 & PS4", " PS4", " PS5", " para PS4", " para PS5"] {
+        if let Some(i) = t.find(suf) {
+            t.truncate(i);
+        }
+    }
+    t.trim().to_string()
+}
+
+/// PlayStation Store (Chihiro, público e sem chave): tipo 10 = tile 1:1 1024px e tipo 12 = hero 1920x1080.
+fn parse_playstation_chihiro(body: &str, name: &str) -> Option<(String, Option<String>)> {
+    let cleaned = clean_query(name);
+    let v: serde_json::Value = serde_json::from_str(body).ok()?;
+    let q_tokens = tokenize(&cleaned);
+    let mut best: Option<(f64, String, Option<String>)> = None;
+    for link in v["links"].as_array()? {
+        let Some(title) = link["name"].as_str() else { continue };
+        let title = clean_store_title(title);
+        let low = title.to_lowercase();
+        if is_dlc_or_pack(&low) || low.contains("bundle") || low.contains("conjunto") {
+            continue;
+        }
+        let full_game = link["game_contentType"]
+            .as_str()
+            .is_some_and(|c| c.contains("completo") || c.eq_ignore_ascii_case("full game"));
+        let score = match_score(&q_tokens, &tokenize(&title)) + if full_game { 0.04 } else { 0.0 };
+        if score < 0.8 {
+            continue;
+        }
+        let imgs = link["images"].as_array();
+        let sq = imgs.and_then(|arr| {
+            arr.iter()
+                .find(|im| im["type"].as_u64() == Some(10))
+                .and_then(|im| im["url"].as_str())
+                .filter(|u| u.starts_with("https://"))
+                .map(ps_resized)
+        });
+        let hero = imgs.and_then(|arr| {
+            arr.iter()
+                .find(|im| im["type"].as_u64() == Some(12))
+                .and_then(|im| im["url"].as_str())
+                .filter(|u| u.starts_with("https://"))
+                .map(String::from)
+        });
+        if let Some(url) = sq {
+            if best.as_ref().is_none_or(|b| score > b.0) {
+                best = Some((score, url, hero));
+            }
+        }
+    }
+    best.map(|(_, sq, hr)| (sq, hr))
+}
+
+fn search_playstation_art(name: &str) -> Option<(String, Option<String>)> {
+    let cleaned = clean_query(name);
+    if cleaned.len() < 2 {
+        return None;
+    }
+    let path = format!(
+        "/store/api/chihiro/00_09_000/tumbler/BR/pt/999/{}?suggested_size=8&mode=game",
+        url_encode(&cleaned)
+    );
+    let body = https_get("store.playstation.com", &path)?;
+    parse_playstation_chihiro(&body, name)
+}
+
+/// Nintendo eShop Europa (Solr público e sem chave): `image_url_sq_s` = tile 1:1 500x500 e `image_url_h2x1_s` = hero 2:1.
+fn parse_nintendo_eshop(body: &str, name: &str) -> Option<(String, Option<String>)> {
+    let cleaned = clean_query(name);
+    let v: serde_json::Value = serde_json::from_str(body).ok()?;
+    let q_tokens = tokenize(&cleaned);
+    let mut best: Option<(f64, String, Option<String>)> = None;
+    for doc in v["response"]["docs"].as_array()? {
+        let Some(title) = doc["title"].as_str() else { continue };
+        let score = match_score(&q_tokens, &tokenize(&clean_store_title(title)));
+        if score < 0.8 {
+            continue;
+        }
+        let Some(img) = doc["image_url_sq_s"].as_str().filter(|u| !u.is_empty()) else { continue };
+        let url = norm_https(img);
+        let hero = doc["image_url_h2x1_s"]
+            .as_str()
+            .filter(|u| !u.is_empty())
+            .map(norm_https);
+        if best.as_ref().is_none_or(|b| score > b.0) {
+            best = Some((score, url, hero));
+        }
+    }
+    best.map(|(_, sq, hr)| (sq, hr))
+}
+
+fn search_nintendo_art(name: &str) -> Option<(String, Option<String>)> {
+    let cleaned = clean_query(name);
+    if cleaned.len() < 2 {
+        return None;
+    }
+    let path = format!(
+        "/en/select?q={}&fq=type:GAME&rows=8&wt=json&fl=title,image_url_sq_s,image_url_h2x1_s",
+        url_encode(&cleaned)
+    );
+    let body = https_get("search.nintendo-europe.com", &path)?;
+    parse_nintendo_eshop(&body, name)
+}
+
+/// SteamGridDB (opcional com chave): grids quadradas 512x512 / 1024x1024 feitas para dashboards de console.
+fn search_steamgriddb_square(name: &str, api_key: &str) -> Option<String> {
+    let cleaned = clean_query(name);
+    if cleaned.len() < 2 {
+        return None;
+    }
+    let auth = format!("Authorization: Bearer {api_key}\r\n");
+    let body = https_get_auth(
+        "www.steamgriddb.com",
+        &format!("/api/v2/search/autocomplete/{}", url_encode(&cleaned)),
+        &auth,
+    )?;
+    let v: serde_json::Value = serde_json::from_str(&body).ok()?;
+    let q_tokens = tokenize(&cleaned);
+    let gid = v["data"]
+        .as_array()?
+        .iter()
+        .filter_map(|item| {
+            let id = item["id"].as_u64()?;
+            let title = item["name"].as_str()?;
+            let s = match_score(&q_tokens, &tokenize(title));
+            (s >= 0.75).then_some((s, id))
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0))?
+        .1;
+    https_get_auth(
+        "www.steamgriddb.com",
+        &format!("/api/v2/grids/game/{gid}?dimensions=512x512,1024x1024&limit=1"),
+        &auth,
+    )
+    .and_then(|b| serde_json::from_str::<serde_json::Value>(&b).ok())
+    .and_then(|v| v["data"].as_array()?.first()?.get("url")?.as_str().map(String::from))
+}
+
+fn launcher_is_nintendo(launcher: &str) -> bool {
+    let l = launcher.to_lowercase();
+    ["switch", "wii", "cemu", "yuzu", "ryujinx", "eden", "citron", "sudachi", "dolphin", "gc/"]
+        .iter()
+        .any(|k| l.contains(k))
+}
+
+fn launcher_is_playstation(launcher: &str) -> bool {
+    let l = launcher.to_lowercase();
+    l.starts_with("ps") || ["rpcs3", "shadps4", "pcsx2", "ppsspp", "duckstation"].iter().any(|k| l.contains(k))
+}
+
+/// Busca o tile quadrado 1:1 oficial (e hero quando disponível) em cascata, priorizando a plataforma de origem.
+pub(crate) fn fetch_console_art(g: &Game, cfg: &MetadataSourcesConfig) -> (Option<String>, Option<String>) {
+    let name = if g.id.starts_with("minecraft:") { "Minecraft" } else { g.name.as_str() };
+    let sgdb_key = cfg.steamgriddb_key.trim().to_string();
+    let xbox = || -> Option<(String, Option<String>)> {
+        if !cfg.xbox {
+            return None;
+        }
+        search_xbox_ids(name)
+            .into_iter()
+            .take(2)
+            .filter(|(_, _, s)| *s >= 0.8)
+            .find_map(|(pid, _, _)| {
+                let (_, m) = fetch_xbox_details(&pid)?;
+                m.square_url.map(|sq| (sq, m.hero_url))
+            })
+    };
+    let ps = || search_playstation_art(name);
+    let nin = || search_nintendo_art(name);
+    let sgdb = || {
+        (!sgdb_key.is_empty())
+            .then(|| search_steamgriddb_square(name, &sgdb_key))
+            .flatten()
+            .map(|sq| (sq, None))
+    };
+
+    let found = if launcher_is_nintendo(&g.launcher) {
+        nin().or_else(sgdb).or_else(xbox)
+    } else if launcher_is_playstation(&g.launcher) {
+        ps().or_else(sgdb).or_else(xbox)
+    } else {
+        xbox().or_else(ps).or_else(sgdb).or_else(nin)
+    };
+    match found {
+        Some((sq, hr)) => {
+            logger::info("METADATA", format!("tile quadrado 1:1 de {} -> {}", g.name, sq));
+            (Some(sq), hr)
+        }
+        None => (None, None),
+    }
 }
 
 // ---------- SteamGridDB (opcional com chave gratuita do usuário) ----------
@@ -1499,6 +1805,8 @@ fn search_steamgriddb_best(name: &str, api_key: &str) -> Option<GameMetadata> {
         schema_v: CACHE_SCHEMA,
         source: Some("SteamGridDB".into()),
         manual: false,
+        square_url: None,
+        square_checked: false,
     })
 }
 
@@ -1575,6 +1883,8 @@ fn parse_rawg_item(item: &serde_json::Value, api_key: &str) -> Option<(String, G
             schema_v: CACHE_SCHEMA,
             source: Some("RAWG".into()),
             manual: false,
+            square_url: None,
+            square_checked: false,
         },
     ))
 }
@@ -1981,5 +2291,39 @@ mod tests {
         assert_eq!(meta.genres, vec!["Ação", "Aventura"]);
         assert_eq!(meta.cover_url.as_deref(), Some("https://images.launchbox-app.com/hdbox.jpg"));
         assert_eq!(meta.hero_url.as_deref(), Some("https://images.launchbox-app.com/bg4k.jpg"));
+    }
+
+    #[test]
+    fn parses_playstation_chihiro_and_nintendo_eshop_square_art() {
+        assert_eq!(
+            ps_resized("https://vulcan.dl.playstation.net/img/rnd/202010/game.png"),
+            "https://image.api.playstation.com/vulcan/img/rnd/202010/game.png?w=512"
+        );
+        let chihiro = r#"{
+            "links": [{
+                "name": "Bloodborne™",
+                "game_contentType": "Jogo completo",
+                "images": [
+                    {"type": 10, "url": "https://vulcan.dl.playstation.net/img/bb_sq.png"},
+                    {"type": 12, "url": "https://vulcan.dl.playstation.net/img/bb_hero.jpg"}
+                ]
+            }]
+        }"#;
+        let (ps_sq, ps_hero) = parse_playstation_chihiro(chihiro, "Bloodborne").unwrap();
+        assert_eq!(ps_sq, "https://image.api.playstation.com/vulcan/img/bb_sq.png?w=512");
+        assert_eq!(ps_hero.as_deref(), Some("https://vulcan.dl.playstation.net/img/bb_hero.jpg"));
+
+        let eshop = r#"{
+            "response": {
+                "docs": [{
+                    "title": "The Legend of Zelda: Breath of the Wild",
+                    "image_url_sq_s": "//fs-prod-cdn.nintendo-europe.com/media/zelda_sq.jpg",
+                    "image_url_h2x1_s": "//fs-prod-cdn.nintendo-europe.com/media/zelda_hero.jpg"
+                }]
+            }
+        }"#;
+        let (nin_sq, nin_hero) = parse_nintendo_eshop(eshop, "The Legend of Zelda: Breath of the Wild").unwrap();
+        assert_eq!(nin_sq, "https://fs-prod-cdn.nintendo-europe.com/media/zelda_sq.jpg");
+        assert_eq!(nin_hero.as_deref(), Some("https://fs-prod-cdn.nintendo-europe.com/media/zelda_hero.jpg"));
     }
 }

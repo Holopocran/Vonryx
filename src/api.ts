@@ -66,6 +66,7 @@ export type Game = {
   installed?: boolean;
   cover_url: string | null;
   hero_url?: string | null;
+  square_url?: string | null;
   exe_path?: string | null;
   launch_args?: string[];
   custom?: boolean;

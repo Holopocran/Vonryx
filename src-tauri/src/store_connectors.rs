@@ -1315,6 +1315,7 @@ fn parse_xbox_titlehub_json(raw: &str) -> Vec<Game> {
             .filter(|s| s.starts_with("http"))
             .map(String::from);
         let mut hero_url = None;
+        let mut square_url = None;
         if let Some(imgs) = t.get("images").and_then(|v| v.as_array()) {
             for img in imgs {
                 let itype = img.get("type").and_then(|v| v.as_str()).unwrap_or("");
@@ -1322,11 +1323,12 @@ fn parse_xbox_titlehub_json(raw: &str) -> Vec<Game> {
                 if !iurl.starts_with("http") {
                     continue;
                 }
+                if matches!(itype, "BoxArt" | "FeaturePromotionalSquareArt") && square_url.is_none() {
+                    square_url = Some(iurl.to_string());
+                }
                 if matches!(itype, "Poster" | "BoxArt" | "BrandedKeyArt") {
                     cover_url = Some(iurl.to_string());
-                } else if matches!(itype, "SuperHeroArt" | "TitledHeroArt" | "FeaturePromotionalSquareArt")
-                    && hero_url.is_none()
-                {
+                } else if matches!(itype, "SuperHeroArt" | "TitledHeroArt") && hero_url.is_none() {
                     hero_url = Some(iurl.to_string());
                 }
             }
@@ -1365,6 +1367,7 @@ fn parse_xbox_titlehub_json(raw: &str) -> Vec<Game> {
             installed: false,
             cover_url,
             hero_url,
+            square_url,
             exe_path: None,
             launch_args: Vec::new(),
             custom: false,
@@ -1541,6 +1544,7 @@ fn parse_gog_callback_json(raw: &str) -> Result<(Option<String>, Vec<Game>), Str
             installed: false,
             cover_url,
             hero_url: None,
+            square_url: None,
             exe_path: None,
             launch_args: Vec::new(),
             custom: false,
@@ -1618,6 +1622,7 @@ fn parse_battlenet_callback_json(raw: &str) -> Result<(Option<String>, Vec<Game>
                 installed: false,
                 cover_url: None,
                 hero_url: None,
+            square_url: None,
                 exe_path: None,
                 launch_args: Vec::new(),
                 custom: false,
@@ -1645,6 +1650,7 @@ fn parse_battlenet_callback_json(raw: &str) -> Result<(Option<String>, Vec<Game>
                 installed: false,
                 cover_url: None,
                 hero_url: None,
+            square_url: None,
                 exe_path: None,
                 launch_args: Vec::new(),
                 custom: false,
@@ -1922,6 +1928,7 @@ fn parse_epic_catalog_item(cid: &str, item: &Value, app_name: Option<&str>) -> O
         installed: false,
         cover_url,
         hero_url,
+        square_url: None,
         exe_path: None,
         launch_args: Vec::new(),
         custom: false,
@@ -2109,6 +2116,7 @@ fn parse_ea_owned_games_json(raw: &str) -> (Vec<Game>, Option<String>, Vec<Strin
                 installed: false,
                 cover_url,
                 hero_url,
+                square_url: None,
                 exe_path: None,
                 launch_args: Vec::new(),
                 custom: false,
@@ -2423,6 +2431,7 @@ fn parse_ubisoft_owned_rest_json(raw: &str) -> Vec<Game> {
             installed: false,
             cover_url,
             hero_url: None,
+            square_url: None,
             exe_path: None,
             launch_args: Vec::new(),
             custom: false,
@@ -2598,6 +2607,7 @@ fn parse_rockstar_profile_json(raw: &str) -> Vec<Game> {
             installed: false,
             cover_url: None,
             hero_url: None,
+            square_url: None,
             exe_path: None,
             launch_args: Vec::new(),
             custom: false,
@@ -2661,6 +2671,7 @@ fn parse_ubisoft_graphql_json(raw: &str) -> Vec<Game> {
             installed: false,
             cover_url: None,
             hero_url: None,
+            square_url: None,
             exe_path: None,
             launch_args: Vec::new(),
             custom: false,

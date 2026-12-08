@@ -1,6 +1,14 @@
 import { PadKind } from "./useGamepadNav";
 
-export type ConsoleGlyphRole = "accept" | "back" | "card" | "fav" | "lb" | "rb" | "guide";
+export type ConsoleGlyphRole = "accept" | "back" | "card" | "fav" | "lb" | "rb" | "lt" | "rt" | "guide";
+
+const SHOULDER_LABELS: Record<"lb" | "rb" | "lt" | "rt" | "guide", Record<PadKind, string>> = {
+  lb: { ps5: "L1", xbox: "LB", switch: "L" },
+  rb: { ps5: "R1", xbox: "RB", switch: "R" },
+  lt: { ps5: "L2", xbox: "LT", switch: "ZL" },
+  rt: { ps5: "R2", xbox: "RT", switch: "ZR" },
+  guide: { ps5: "PS", xbox: "XB", switch: "+" },
+};
 
 /**
  * Ícone de botão no estilo Console Solid Pill (pílula grafite escura com cor sutil nos botões principais),
@@ -15,25 +23,8 @@ export function PadGlyph({
   role: ConsoleGlyphRole;
   size?: number;
 }) {
-  if (role === "lb" || role === "rb" || role === "guide") {
-    const label =
-      role === "lb"
-        ? kind === "ps5"
-          ? "L1"
-          : kind === "switch"
-            ? "L"
-            : "LB"
-        : role === "rb"
-          ? kind === "ps5"
-            ? "R1"
-            : kind === "switch"
-              ? "R"
-              : "RB"
-          : kind === "ps5"
-            ? "PS"
-            : kind === "switch"
-              ? "+"
-              : "XB";
+  if (role === "lb" || role === "rb" || role === "lt" || role === "rt" || role === "guide") {
+    const label = SHOULDER_LABELS[role][kind];
     const accent = role === "guide" ? (kind === "ps5" ? "#c084fc" : kind === "xbox" ? "#4ade80" : "#fb923c") : "#ededed";
     return (
       <svg className="cm-glyph" width={size + 6} height={size} viewBox="0 0 28 22" fill="none" aria-hidden="true">

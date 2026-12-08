@@ -24,6 +24,9 @@ pub struct Game {
     pub cover_url: Option<String>,
     #[serde(default)]
     pub hero_url: Option<String>,
+    /// Tile quadrado 1:1 oficial de console (Xbox BoxArt / PlayStation / Nintendo / SteamGridDB).
+    #[serde(default)]
+    pub square_url: Option<String>,
     /// Executável específico (usado em jogos adicionados manualmente e emuladores).
     #[serde(default)]
     pub exe_path: Option<String>,
@@ -194,6 +197,7 @@ pub fn build_custom_game(name: &str, raw_path: &str) -> Result<Game, String> {
         installed: true,
         cover_url: None,
         hero_url: None,
+        square_url: None,
         exe_path,
         launch_args: Vec::new(),
         custom: true,
@@ -268,6 +272,7 @@ fn steam() -> Vec<Game> {
                 hero_url: Some(format!(
                     "https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/library_hero.jpg"
                 )),
+                square_url: None,
                 exe_path: None,
                 launch_args: Vec::new(),
                 custom: false,
@@ -305,6 +310,7 @@ fn epic() -> Vec<Game> {
             installed: true,
             cover_url: None,
             hero_url: None,
+        square_url: None,
             exe_path: None,
             launch_args: Vec::new(),
             custom: false,
@@ -340,6 +346,7 @@ fn ubisoft() -> Vec<Game> {
             installed: true,
             cover_url: None,
             hero_url: None,
+        square_url: None,
             exe_path: None,
             launch_args: Vec::new(),
             custom: false,
@@ -372,6 +379,7 @@ fn gog() -> Vec<Game> {
             installed: true,
             cover_url: None,
             hero_url: None,
+        square_url: None,
             exe_path: None,
             launch_args: Vec::new(),
             custom: false,
@@ -419,6 +427,7 @@ fn rockstar() -> Vec<Game> {
                 installed: true,
                 cover_url: None,
                 hero_url: None,
+        square_url: None,
                 exe_path: None,
                 launch_args: Vec::new(),
                 custom: false,
@@ -459,6 +468,7 @@ fn xbox() -> Vec<Game> {
                 installed: true,
                 cover_url: None,
                 hero_url: None,
+        square_url: None,
                 exe_path: None,
                 launch_args: Vec::new(),
                 custom: false,
@@ -606,6 +616,7 @@ fn minecraft() -> Vec<Game> {
         installed: true,
         cover_url: None,
         hero_url: None,
+        square_url: None,
         exe_path: None,
         launch_args: Vec::new(),
         custom: false,
@@ -653,6 +664,7 @@ fn uninstall_registry() -> Vec<Game> {
                 installed: true,
                 cover_url: None,
                 hero_url: None,
+        square_url: None,
                 exe_path: None,
                 launch_args: Vec::new(),
                 custom: false,
@@ -1004,6 +1016,7 @@ fn azoth() -> Vec<Game> {
         installed: true,
         cover_url: None,
         hero_url: None,
+        square_url: None,
         exe_path: Some(nw_exe.to_string_lossy().into_owned()),
         launch_args: Vec::new(),
         custom: false,
@@ -1232,6 +1245,7 @@ mod tests {
             installed: true,
             cover_url: None,
             hero_url: None,
+        square_url: None,
             exe_path: None,
             launch_args: Vec::new(),
             custom: false,

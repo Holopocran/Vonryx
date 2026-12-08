@@ -14,6 +14,8 @@ export type GamepadAction =
   | "FAV"
   | "LB"
   | "RB"
+  | "LT"
+  | "RT"
   | "GUIDE";
 
 export type GamepadState = {
@@ -170,6 +172,8 @@ export function useGamepadNav(
         else if (edge(3)) actionRef.current("FAV");
         else if (edge(4)) actionRef.current("LB");
         else if (edge(5)) actionRef.current("RB");
+        else if (edge(6)) actionRef.current("LT");
+        else if (edge(7)) actionRef.current("RT");
         else if (edge(9) || edge(16)) actionRef.current("GUIDE");
 
         // D-Pad + Left Stick directional input (dominant axis wins on diagonal tilt)

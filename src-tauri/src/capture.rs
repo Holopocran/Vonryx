@@ -2123,6 +2123,7 @@ pub fn start_for_foreground(
                 installed: true,
                 cover_url: None,
                 hero_url: None,
+                square_url: None,
                 exe_path,
                 launch_args: Vec::new(),
                 custom: false,

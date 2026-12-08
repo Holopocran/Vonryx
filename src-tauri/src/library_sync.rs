@@ -172,6 +172,7 @@ pub fn detect_riot_installed() -> Vec<Game> {
                 installed: true,
                 cover_url: None,
                 hero_url: None,
+            square_url: None,
                 exe_path: None,
                 launch_args: Vec::new(),
                 custom: false,
@@ -234,6 +235,7 @@ pub fn detect_amazon_games(include_uninstalled: bool) -> Vec<Game> {
             installed,
             cover_url: meta.and_then(|m| m.1.clone()),
             hero_url: None,
+            square_url: None,
             exe_path: None,
             launch_args: Vec::new(),
             custom: false,
@@ -295,6 +297,7 @@ pub fn detect_itch_games(include_uninstalled: bool) -> Vec<Game> {
             installed,
             cover_url: cover,
             hero_url: None,
+            square_url: None,
             exe_path: None,
             launch_args: Vec::new(),
             custom: false,
@@ -422,6 +425,7 @@ pub fn parse_epic_catcache_json(json_str: &str) -> Vec<Game> {
             installed: false,
             cover_url: cover,
             hero_url: hero,
+            square_url: None,
             exe_path: None,
             launch_args: Vec::new(),
             custom: false,
@@ -894,6 +898,7 @@ pub fn steam_uninstalled() -> Vec<Game> {
                         hero_url: Some(format!(
                             "https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/library_hero.jpg"
                         )),
+                        square_url: None,
                         exe_path: None,
                         launch_args: Vec::new(),
                         custom: false,
@@ -935,6 +940,7 @@ pub fn steam_uninstalled() -> Vec<Game> {
                     "https://cdn.cloudflare.steamstatic.com/steam/apps/{}/library_hero.jpg",
                     item.appid
                 )),
+                square_url: None,
                 exe_path: None,
                 launch_args: Vec::new(),
                 custom: false,
@@ -992,6 +998,7 @@ pub fn ea_uninstalled() -> Vec<Game> {
             installed: false,
             cover_url: None,
             hero_url: None,
+            square_url: None,
             exe_path: None,
             launch_args: Vec::new(),
             custom: false,
@@ -1105,6 +1112,7 @@ pub fn gog_galaxy_library(cfg: &LibraryIntegrationsConfig) -> Vec<Game> {
             installed: false,
             cover_url: cover,
             hero_url: hero,
+            square_url: None,
             exe_path: None,
             launch_args: Vec::new(),
             custom: false,
@@ -1566,6 +1574,7 @@ pub fn playnite_library(cfg: &LibraryIntegrationsConfig) -> Vec<Game> {
             installed: false,
             cover_url: cover,
             hero_url: hero,
+            square_url: None,
             exe_path: None,
             launch_args: Vec::new(),
             custom: false,
@@ -1632,6 +1641,7 @@ pub fn parse_battlenet_config_json(json_str: &str) -> Vec<Game> {
             installed: false,
             cover_url: None,
             hero_url: None,
+            square_url: None,
             exe_path: None,
             launch_args: Vec::new(),
             custom: false,
@@ -1696,6 +1706,7 @@ pub fn ubisoft_uninstalled() -> Vec<Game> {
             installed: false,
             cover_url: None,
             hero_url: None,
+            square_url: None,
             exe_path: None,
             launch_args: Vec::new(),
             custom: false,
@@ -1725,6 +1736,9 @@ fn enrich_game_from_catalog(dst: &mut Game, src: &Game) {
     }
     if dst.hero_url.is_none() && src.hero_url.is_some() {
         dst.hero_url = src.hero_url.clone();
+    }
+    if dst.square_url.is_none() && src.square_url.is_some() {
+        dst.square_url = src.square_url.clone();
     }
     if dst.developer.is_none() && src.developer.is_some() {
         dst.developer = src.developer.clone();
@@ -1798,6 +1812,7 @@ fn parse_rockstar_launcher_log(log_text: &str) -> Vec<Game> {
             installed: false,
             cover_url: None,
             hero_url: None,
+            square_url: None,
             exe_path: None,
             launch_args: Vec::new(),
             custom: false,
@@ -1958,6 +1973,7 @@ mod tests {
             installed: true,
             cover_url: None,
             hero_url: None,
+            square_url: None,
             exe_path: None,
             launch_args: Vec::new(),
             custom: false,
@@ -1974,6 +1990,7 @@ mod tests {
             installed: false,
             cover_url: Some("https://cdn/cover.jpg".into()),
             hero_url: Some("https://cdn/hero.jpg".into()),
+            square_url: None,
             exe_path: None,
             launch_args: Vec::new(),
             custom: false,
