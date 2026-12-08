@@ -371,6 +371,7 @@ export const api = {
   checkForUpdates: (force = false) => invoke<UpdateStatus>("check_for_updates", { force }),
   installPendingUpdate: () => invoke<void>("install_pending_update"),
   setUpdateOnGameExit: (enabled: boolean) => invoke<UpdateStatus>("set_update_on_game_exit", { enabled }),
+  setConsoleModeActive: (active: boolean) => invoke<void>("set_console_mode_active", { active }),
   saveShareCard: (filename: string, pngBytes: number[]) =>
     invoke<string>("save_share_card", { filename, pngBytes }),
 };

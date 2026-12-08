@@ -1,4 +1,5 @@
 mod capture;
+mod console_pad;
 mod diagnostics;
 mod emulators;
 mod game_optimizer;
@@ -46,6 +47,7 @@ struct AppState {
     capture: capture::Shared,
     overlay: overlay::OverlayManager,
     updater: updater::UpdaterManager,
+    console_pad: console_pad::ConsolePadManager,
 }
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
@@ -934,6 +936,15 @@ fn set_update_on_game_exit(
 }
 
 #[tauri::command]
+fn set_console_mode_active(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    active: bool,
+) -> Result<(), String> {
+    state.console_pad.set_active(&app, active)
+}
+
+#[tauri::command]
 fn save_share_card(filename: String, png_bytes: Vec<u8>) -> Result<String, String> {
     let safe_name: String = filename
         .chars()
@@ -1042,7 +1053,9 @@ pub fn run() {
         capture: Arc::new(Mutex::new(capture::Capture::default())),
         overlay: overlay::OverlayManager::new(),
         updater: updater::UpdaterManager::new(),
+        console_pad: console_pad::ConsolePadManager::new(),
     };
+    state.console_pad.restore_if_orphaned();
     let (
         games_bg,
         games_ov,
@@ -1057,6 +1070,8 @@ pub fn run() {
         ov_post_game,
         upd_setup,
         upd_tray,
+        pad_quit,
+        pad_run_exit,
     ) = (
         state.games.clone(),
         state.games.clone(),
@@ -1071,6 +1086,8 @@ pub fn run() {
         state.overlay.clone(),
         state.updater.clone(),
         state.updater.clone(),
+        state.console_pad.clone(),
+        state.console_pad.clone(),
     );
 
     tauri::Builder::default()
@@ -1135,6 +1152,7 @@ pub fn run() {
                         });
                     }
                     "quit" => {
+                        pad_quit.shutdown();
                         shared_mem::clear_rtss_osd();
                         capture::shutdown(&cap_exit);
                         app.exit(0);
@@ -1278,12 +1296,14 @@ pub fn run() {
             check_for_updates,
             install_pending_update,
             set_update_on_game_exit,
+            set_console_mode_active,
             save_share_card
         ])
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o VONRYX")
         .run(move |_app_handle, event| {
             if let tauri::RunEvent::Exit = event {
+                pad_run_exit.shutdown();
                 shared_mem::clear_rtss_osd();
                 capture::shutdown(&cap_run_exit);
             }
