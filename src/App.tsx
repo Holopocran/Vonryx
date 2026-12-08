@@ -4514,7 +4514,7 @@ function Ajustes({
         </div>
 
         <div className="ov-controls-row">
-          <div className="field grow">
+          <div className="field ov-pos-field">
             <label>Posição na tela</label>
             <div className="ov-pos-row">
               {OVERLAY_POSITIONS.map((p) => (
@@ -4531,29 +4531,31 @@ function Ajustes({
             </div>
           </div>
 
-          <div className="field ov-opacity-field">
-            <label htmlFor="ov-op">Opacidade ({ov.opacity}%)</label>
-            <input
-              id="ov-op"
-              type="range"
-              min={45}
-              max={100}
-              value={ov.opacity}
-              onChange={(e) => updateOverlay({ opacity: Number(e.target.value) })}
-            />
-          </div>
+          <div className="ov-sliders-row">
+            <div className="field ov-opacity-field">
+              <label htmlFor="ov-op">Opacidade ({ov.opacity}%)</label>
+              <input
+                id="ov-op"
+                type="range"
+                min={45}
+                max={100}
+                value={ov.opacity}
+                onChange={(e) => updateOverlay({ opacity: Number(e.target.value) })}
+              />
+            </div>
 
-          <div className="field ov-opacity-field">
-            <label htmlFor="ov-scale">Tamanho ({ov.scale ?? 100}%)</label>
-            <input
-              id="ov-scale"
-              type="range"
-              min={80}
-              max={130}
-              step={5}
-              value={ov.scale ?? 100}
-              onChange={(e) => updateOverlay({ scale: Number(e.target.value) })}
-            />
+            <div className="field ov-opacity-field">
+              <label htmlFor="ov-scale">Tamanho ({ov.scale ?? 100}%)</label>
+              <input
+                id="ov-scale"
+                type="range"
+                min={80}
+                max={130}
+                step={5}
+                value={ov.scale ?? 100}
+                onChange={(e) => updateOverlay({ scale: Number(e.target.value) })}
+              />
+            </div>
           </div>
         </div>
 

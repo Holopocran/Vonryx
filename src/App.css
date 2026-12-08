@@ -1837,12 +1837,12 @@ input:focus {
   border-radius: 8px;
 }
 
-/* Settings Form — unified 820px width for all cards */
+/* Settings Form — responsive balanced width for all cards */
 .form {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  max-width: 820px;
+  max-width: 1080px;
   padding: 24px;
 }
 .field {
@@ -1856,7 +1856,10 @@ input:focus {
   color: var(--txt);
 }
 .field input {
-  max-width: 380px;
+  max-width: 420px;
+}
+.grid.g2 .field input {
+  max-width: 100%;
 }
 
 .sep {
@@ -2506,22 +2509,52 @@ input:focus {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 20px;
+  gap: 18px 24px;
   flex-wrap: wrap;
+}
+.ov-pos-field {
+  flex: 0 0 auto;
 }
 .ov-pos-row {
   display: flex;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+}
+.ov-pos-row .btn {
+  white-space: nowrap;
+}
+.ov-sliders-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 20px;
+  flex: 1 1 356px;
+  min-width: 0;
 }
 .ov-opacity-field {
-  min-width: 168px;
+  flex: 1 1 168px;
+  min-width: 150px;
 }
 .ov-opacity-field input[type="range"] {
   accent-color: var(--red);
   width: 100%;
+  max-width: none;
   height: 32px;
   cursor: pointer;
+}
+@media (max-width: 580px) {
+  .ov-pos-field {
+    width: 100%;
+  }
+  .ov-pos-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ov-sliders-row {
+    flex-wrap: wrap;
+  }
+  .ov-opacity-field {
+    max-width: none;
+  }
 }
 .ov-metric-chips {
   display: flex;
@@ -3321,8 +3354,11 @@ input:focus {
 /* Settings: Library Integrations Grid */
 .lib-int-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
+}
+@media (max-width: 1120px) {
+  .lib-int-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 820px) {
   .lib-int-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
