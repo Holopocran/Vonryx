@@ -1,4 +1,5 @@
 import { CSSProperties, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { api, Game, Session } from "./api";
 import { ConsoleNavIcons, PadGlyph, PadSilhouette, StoreGlyph } from "./ConsoleIcons";
 import { MonolithMark } from "./MonolithMark";
@@ -208,6 +209,8 @@ export function ConsoleMode({
   const [tabIdx, setTabIdx] = useState(0);
   const [tabDir, setTabDir] = useState<"left" | "right" | "fade">("fade");
   const [focusIdx, setFocusIdx] = useState(0);
+  const [homeZone, setHomeZone] = useState<"strip" | "hub">("strip");
+  const [hubIdx, setHubIdx] = useState(0);
   const [focusZone, setFocusZone] = useState<"grid" | "rail">("grid");
   const [libBucket, setLibBucket] = useState<LibBucket>("installed");
   const [libSort, setLibSort] = useState<LibSort>("recent");
@@ -233,6 +236,7 @@ export function ConsoleMode({
   const stripRef = useRef<HTMLDivElement | null>(null);
   const libRailRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const lastGuideAtRef = useRef(0);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -328,8 +332,9 @@ export function ConsoleMode({
 
   const list = useMemo(() => {
     if (activeTab === "home") {
+      // Dashboard enxuto: prioriza os mais recentes/instalados (máx. 7) para não poluir a tela inicial
       const base = recentOrder.length > 0 ? recentOrder : visibleBase;
-      return base.slice(0, 18);
+      return base.slice(0, 7);
     }
     let items = visibleBase;
     if (activeTab === "favs") {
@@ -360,6 +365,7 @@ export function ConsoleMode({
 
   // Ao trocar de aba, define a zona inicial (Biblioteca inicia na lista de plataformas) e foca a busca
   useEffect(() => {
+    setHomeZone("strip");
     setFocusZone(activeTab === "library" ? "rail" : "grid");
     setRenderLimit(80);
     if (gridScrollRef.current) gridScrollRef.current.scrollTop = 0;
@@ -469,6 +475,56 @@ export function ConsoleMode({
     setFocusIdx(0);
   }, []);
 
+  const installedCount = useMemo(
+    () => visibleBase.filter((g) => g.installed !== false).length,
+    [visibleBase]
+  );
+  const favCount = useMemo(
+    () => visibleBase.filter((g) => favIds.has(g.id)).length,
+    [visibleBase, favIds]
+  );
+  const emuCount = useMemo(() => visibleBase.filter(isEmulatorGame).length, [visibleBase]);
+
+  const homeHubItems = useMemo(
+    () => [
+      {
+        id: "library" as ConsoleTab,
+        label: "Biblioteca",
+        sub: `${visibleBase.length} no catálogo · ${installedCount} instalados`,
+        icon: "grid" as const,
+      },
+      {
+        id: "favs" as ConsoleTab,
+        label: "Favoritos",
+        sub: favCount > 0 ? `${favCount} ${favCount === 1 ? "jogo salvo" : "jogos salvos"}` : "Nenhum marcado ainda",
+        icon: "star" as const,
+      },
+      {
+        id: "emus" as ConsoleTab,
+        label: "Emuladores",
+        sub: emuCount > 0 ? `${emuCount} ${emuCount === 1 ? "clássico" : "clássicos"}` : "RPCS3, PCSX2, Switch…",
+        icon: "pad" as const,
+      },
+      {
+        id: "search" as ConsoleTab,
+        label: "Buscar",
+        sub: "Nome, loja, estúdio ou gênero",
+        icon: "search" as const,
+      },
+    ],
+    [visibleBase.length, installedCount, favCount, emuCount]
+  );
+
+  const openHubTab = useCallback((target: ConsoleTab) => {
+    const idx = TABS.findIndex((t) => t.id === target);
+    if (idx >= 0) {
+      setTabDir("right");
+      setTabIdx(idx);
+      setFocusIdx(0);
+      setHomeZone("strip");
+    }
+  }, []);
+
   const getGridCols = useCallback(() => {
     const el = gridRef.current;
     if (!el) return 4;
@@ -478,8 +534,49 @@ export function ConsoleMode({
       if (count >= 1) return count;
     }
     const w = el.clientWidth;
-    return Math.max(2, Math.floor((w + 20) / (240 + 20)));
+    return Math.max(2, Math.floor((w + 20) / (220 + 20)));
   }, []);
+
+  /**
+   * Pagina a grade da Biblioteca / Favoritos / Emuladores / Buscar usando LT / RT:
+   * mede quantas linhas cabem na área visível e rola `visibleRows - 1` linhas por vez
+   * (ex.: 3 linhas visíveis -> avança ou volta 2 linhas).
+   */
+  const scrollGridByPage = useCallback(
+    (dir: 1 | -1) => {
+      if (list.length === 0) return;
+      const cols = getGridCols();
+      const scrollEl = gridScrollRef.current;
+      const gridEl = gridRef.current;
+      let jumpRows = 2;
+      if (scrollEl && gridEl) {
+        const cards = gridEl.querySelectorAll<HTMLElement>(".cm-sq-card");
+        const first = cards[0];
+        if (first) {
+          const firstRect = first.getBoundingClientRect();
+          let rowStep = firstRect.height + 20;
+          if (cards.length > cols && cards[cols]) {
+            const diff = cards[cols].getBoundingClientRect().top - firstRect.top;
+            if (diff > 20) rowStep = diff;
+          }
+          const visibleRows = Math.max(2, Math.floor((scrollEl.clientHeight + 12) / Math.max(1, rowStep)));
+          jumpRows = Math.max(1, visibleRows - 1);
+        }
+      }
+      if (activeTab === "library" && focusZone === "rail" && dir > 0) {
+        setFocusZone("grid");
+      }
+      const nextIdx =
+        dir > 0
+          ? Math.min(list.length - 1, focusIdx + jumpRows * cols)
+          : Math.max(0, focusIdx - jumpRows * cols);
+      if (dir > 0) {
+        setRenderLimit((n) => Math.max(n, Math.min(list.length, nextIdx + cols * 8)));
+      }
+      setFocusIdx(nextIdx);
+    },
+    [list.length, getGridCols, activeTab, focusZone, focusIdx]
+  );
 
   const cardActions = useMemo(() => {
     if (!cardGame) return [] as { id: string; label: string }[];
@@ -555,6 +652,9 @@ export function ConsoleMode({
   const handlePadAction = useCallback(
     (action: GamepadAction) => {
       if (action === "GUIDE") {
+        const now = Date.now();
+        if (now - lastGuideAtRef.current < 240) return;
+        lastGuideAtRef.current = now;
         setCardGameId(null);
         setGuideFocusIdx(0);
         setGuideOpen((v) => !v);
@@ -568,6 +668,10 @@ export function ConsoleMode({
         }
         if (guideOpen) {
           setGuideOpen(false);
+          return;
+        }
+        if (activeTab === "home" && homeZone === "hub") {
+          setHomeZone("strip");
           return;
         }
         if (activeTab === "library" && focusZone === "grid") {
@@ -629,7 +733,26 @@ export function ConsoleMode({
         return;
       }
       if (action === "RT" && activeTab !== "home") {
-        cycleSort();
+        scrollGridByPage(1);
+        return;
+      }
+      if (action === "LT" && activeTab !== "home") {
+        scrollGridByPage(-1);
+        return;
+      }
+
+      // Navegação nos atalhos rápidos do Início ("Acesso rápido")
+      if (activeTab === "home" && homeZone === "hub") {
+        if (action === "RIGHT") {
+          setHubIdx((i) => (i + 1) % homeHubItems.length);
+        } else if (action === "LEFT") {
+          setHubIdx((i) => (i - 1 + homeHubItems.length) % homeHubItems.length);
+        } else if (action === "UP") {
+          setHomeZone("strip");
+        } else if (action === "ACCEPT") {
+          const item = homeHubItems[hubIdx];
+          if (item) openHubTab(item.id);
+        }
         return;
       }
 
@@ -660,13 +783,9 @@ export function ConsoleMode({
         return;
       }
 
-      if (action === "LT" && activeTab === "library") {
-        setFocusZone((z) => (z === "rail" ? "grid" : "rail"));
-        return;
-      }
-
       if (list.length === 0) {
-        if (activeTab === "library" && action === "LEFT") setFocusZone("rail");
+        if (activeTab === "home" && action === "DOWN") setHomeZone("hub");
+        else if (activeTab === "library" && action === "LEFT") setFocusZone("rail");
         else if (activeTab === "search" && action === "UP") searchInputRef.current?.focus();
         return;
       }
@@ -684,9 +803,7 @@ export function ConsoleMode({
         setFocusIdx((i) => (i - 1 + list.length) % list.length);
       } else if (action === "DOWN") {
         if (activeTab === "home") {
-          setTabDir("right");
-          setTabIdx(1);
-          setFocusIdx(0);
+          setHomeZone("hub");
         } else {
           const cols = getGridCols();
           setFocusIdx((i) => Math.min(list.length - 1, i + cols));
@@ -718,6 +835,10 @@ export function ConsoleMode({
       guideFocusIdx,
       tabIdx,
       activeTab,
+      homeZone,
+      hubIdx,
+      homeHubItems,
+      openHubTab,
       focusZone,
       focusIdx,
       libraryBuckets,
@@ -725,7 +846,7 @@ export function ConsoleMode({
       list.length,
       focusedGame,
       getGridCols,
-      cycleSort,
+      scrollGridByPage,
       activateGuideItem,
       activateCardAction,
       launchOrInstall,
@@ -733,6 +854,24 @@ export function ConsoleMode({
       onExitConsole,
     ]
   );
+
+  const handlePadActionRef = useRef(handlePadAction);
+  handlePadActionRef.current = handlePadAction;
+
+  // Pausa automática da Xbox Game Bar no botão XB enquanto o Modo Console está ativo + listener XInput nativo
+  useEffect(() => {
+    void api.setConsoleModeActive(true).catch(() => {});
+    let unlisten: (() => void) | undefined;
+    void listen("console-guide-pressed", () => {
+      handlePadActionRef.current("GUIDE");
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      if (unlisten) unlisten();
+      void api.setConsoleModeActive(false).catch(() => {});
+    };
+  }, []);
 
   const padState = useGamepadNav(true, padPref, handlePadAction);
   const padKind = padState.effectiveKind;
@@ -786,11 +925,19 @@ export function ConsoleMode({
         handlePadAction("FAV");
       } else if (e.key === "m" || e.key === "M") {
         handlePadAction("GUIDE");
+      } else if (e.key === "PageDown") {
+        e.preventDefault();
+        handlePadAction("RT");
+      } else if (e.key === "PageUp") {
+        e.preventDefault();
+        handlePadAction("LT");
+      } else if ((e.key === "s" || e.key === "S") && activeTab !== "home") {
+        cycleSort();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [handlePadAction, searchQuery]);
+  }, [handlePadAction, searchQuery, activeTab, cycleSort]);
 
   const hasHeroWallpaper = Boolean(focusedGame?.hero_url);
   const wallpaperUrl = !wallBroken
@@ -950,55 +1097,98 @@ export function ConsoleMode({
             )}
 
             {list.length > 0 && (
-              <div
-                className="cm-strip"
-                ref={stripRef}
-                onWheel={(e) => {
-                  const el = stripRef.current;
-                  if (!el || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-                  e.preventDefault();
-                  el.scrollLeft += e.deltaY;
-                }}
-              >
-                {list.map((g, idx) => {
-                  const active = idx === focusIdx;
-                  const lead = idx === 0;
-                  const isFav = favIds.has(g.id);
-                  return (
-                    <button
-                      key={g.id}
-                      type="button"
-                      data-cm-idx={idx}
-                      className={`cm-tile ${lead ? "lead" : ""} ${active ? "focus" : ""}`}
-                      style={{ "--ci": Math.min(idx, 12) } as CSSProperties}
-                      onClick={() => {
-                        if (focusIdx === idx) void launchOrInstall(g);
-                        else setFocusIdx(idx);
-                      }}
-                    >
-                      <ConsoleArt
-                        squareUrl={g.square_url}
-                        coverUrl={g.cover_url}
-                        heroUrl={g.hero_url}
-                        alt={g.name}
-                        frame="square"
-                        fallbackSize={lead ? 34 : 28}
-                      />
-                      <div className="cm-tile-shade" />
-                      <span className="cm-tile-store" title={g.launcher}>
-                        <StoreGlyph launcher={g.launcher} size={12} />
-                      </span>
-                      {isFav && (
-                        <span className="cm-tile-fav" aria-label="Favorito">
-                          {ConsoleNavIcons.star(true)}
+              <div className="cm-home-section">
+                <div className="cm-home-head">
+                  <span className="cm-home-eyebrow">
+                    {recentOrder.length > 0 ? "Continuar jogando" : "Destaques da conta"}
+                  </span>
+                  <span className="cm-home-summary">
+                    {installedCount} instalados · {visibleBase.length} no catálogo
+                  </span>
+                </div>
+                <div
+                  className="cm-strip"
+                  ref={stripRef}
+                  onWheel={(e) => {
+                    const el = stripRef.current;
+                    if (!el || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+                    e.preventDefault();
+                    el.scrollLeft += e.deltaY;
+                  }}
+                >
+                  {list.map((g, idx) => {
+                    const active = homeZone === "strip" && idx === focusIdx;
+                    const lead = idx === 0;
+                    const isFav = favIds.has(g.id);
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        data-cm-idx={idx}
+                        className={`cm-tile ${lead ? "lead" : ""} ${active ? "focus" : ""}`}
+                        style={{ "--ci": Math.min(idx, 12) } as CSSProperties}
+                        onClick={() => {
+                          setHomeZone("strip");
+                          if (focusIdx === idx) void launchOrInstall(g);
+                          else setFocusIdx(idx);
+                        }}
+                      >
+                        <ConsoleArt
+                          squareUrl={g.square_url}
+                          coverUrl={g.cover_url}
+                          heroUrl={g.hero_url}
+                          alt={g.name}
+                          frame="square"
+                          fallbackSize={lead ? 34 : 28}
+                        />
+                        <div className="cm-tile-shade" />
+                        <span className="cm-tile-store" title={g.launcher}>
+                          <StoreGlyph launcher={g.launcher} size={12} />
                         </span>
-                      )}
-                      <span className="cm-tile-name">{g.name}</span>
-                    </button>
-                  );
-                })}
+                        {isFav && (
+                          <span className="cm-tile-fav" aria-label="Favorito">
+                            {ConsoleNavIcons.star(true)}
+                          </span>
+                        )}
+                        <span className="cm-tile-name">{g.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
+
+            <div className="cm-home-hub" aria-label="Acesso rápido">
+              {homeHubItems.map((item, idx) => {
+                const active = homeZone === "hub" && hubIdx === idx;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`cm-hub-card${active ? " focus" : ""}`}
+                    onMouseEnter={() => {
+                      setHomeZone("hub");
+                      setHubIdx(idx);
+                    }}
+                    onClick={() => openHubTab(item.id)}
+                  >
+                    <span className="cm-hub-ic">
+                      {item.icon === "grid"
+                        ? ConsoleNavIcons.grid
+                        : item.icon === "star"
+                          ? ConsoleNavIcons.star(true)
+                          : item.icon === "pad"
+                            ? ConsoleNavIcons.gamepad
+                            : ConsoleNavIcons.search}
+                    </span>
+                    <div className="cm-hub-meta">
+                      <b>{item.label}</b>
+                      <span>{item.sub}</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         ) : (
           <div className={`cm-lib-shell${activeTab === "library" ? " with-rail" : ""}`}>
@@ -1118,10 +1308,9 @@ export function ConsoleMode({
                     type="button"
                     className="cm-tool-pill"
                     onClick={cycleSort}
-                    title="Alternar ordenação (RT / R2)"
+                    title="Alternar ordenação (S)"
                   >
-                    <PadGlyph kind={padKind} role="rt" size={16} />
-                    <span>{SORT_LABELS[libSort]}</span>
+                    <span>Ordem: {SORT_LABELS[libSort]}</span>
                   </button>
 
                   <button
@@ -1293,13 +1482,22 @@ export function ConsoleMode({
               ? "Selecionar"
               : cardGame
                 ? cardActions[cardBtnIdx]?.label ?? "Confirmar"
-                : focusZone === "rail"
-                  ? "Abrir categoria"
-                  : focusedGame?.installed === false
-                    ? "Instalar"
-                    : "Jogar"}
+                : activeTab === "home" && homeZone === "hub"
+                  ? "Abrir seção"
+                  : focusZone === "rail"
+                    ? "Abrir categoria"
+                    : focusedGame?.installed === false
+                      ? "Instalar"
+                      : "Jogar"}
           </span>
-          {!guideOpen && !cardGame && (
+          {!guideOpen && !cardGame && activeTab !== "home" && (
+            <span>
+              <PadGlyph kind={padKind} role="lt" size={18} />
+              <PadGlyph kind={padKind} role="rt" size={18} />
+              Rolar página
+            </span>
+          )}
+          {!guideOpen && !cardGame && !(activeTab === "home" && homeZone === "hub") && (
             <>
               <span>
                 <PadGlyph kind={padKind} role="card" size={18} />
@@ -1315,11 +1513,13 @@ export function ConsoleMode({
             <PadGlyph kind={padKind} role="back" size={18} />
             {cardGame || guideOpen
               ? "Fechar"
-              : focusZone === "rail"
-                ? "Ir para grade"
-                : activeTab === "home"
-                  ? "Modo Desktop"
-                  : "Voltar"}
+              : activeTab === "home" && homeZone === "hub"
+                ? "Voltar aos jogos"
+                : focusZone === "rail"
+                  ? "Ir para grade"
+                  : activeTab === "home"
+                    ? "Modo Desktop"
+                    : "Voltar"}
           </span>
           <span>
             <PadGlyph kind={padKind} role="guide" size={18} />
