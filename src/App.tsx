@@ -859,6 +859,8 @@ export default function App() {
           favIds={favIds}
           hiddenIds={hiddenIds}
           userName={cfg.user_name}
+          animations={animations}
+          liveGameName={cap?.active ? cap.game_name : null}
           onToggleFav={toggleFav}
           notify={notify}
           onExitConsole={() => setConsoleMode(false)}
@@ -1142,16 +1144,19 @@ function Titlebar({
         </div>
       )}
 
+      <button
+        type="button"
+        className="tb-console-btn"
+        title="Abrir Modo Console em Tela Cheia (F11)"
+        onClick={onConsoleMode}
+      >
+        {ConsoleNavIcons.gamepad}
+        <span>Modo Console</span>
+      </button>
+
+      <span className="tb-sep" aria-hidden="true" />
+
       <div className="tb-controls">
-        <button
-          type="button"
-          className="tb-console-btn"
-          title="Abrir Modo Console em Tela Cheia (F11)"
-          onClick={onConsoleMode}
-        >
-          {ConsoleNavIcons.gamepad}
-          <span>Modo Console</span>
-        </button>
         <button className="tb-btn" title="Minimizar" onClick={() => win.minimize()}>
           <svg viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" strokeWidth="1.2" /></svg>
         </button>

@@ -172,13 +172,20 @@ export function useGamepadNav(
         else if (edge(5)) actionRef.current("RB");
         else if (edge(9) || edge(16)) actionRef.current("GUIDE");
 
-        // D-Pad + Left Stick directional input (with smooth auto-repeat)
+        // D-Pad + Left Stick directional input (dominant axis wins on diagonal tilt)
         const axX = gp.axes[0] ?? 0;
         const axY = gp.axes[1] ?? 0;
-        if (cur[14] || axX < -STICK_DEADZONE) frameDir = "LEFT";
-        else if (cur[15] || axX > STICK_DEADZONE) frameDir = "RIGHT";
-        else if (cur[12] || axY < -STICK_DEADZONE) frameDir = "UP";
-        else if (cur[13] || axY > STICK_DEADZONE) frameDir = "DOWN";
+        if (cur[14]) frameDir = "LEFT";
+        else if (cur[15]) frameDir = "RIGHT";
+        else if (cur[12]) frameDir = "UP";
+        else if (cur[13]) frameDir = "DOWN";
+        else if (Math.abs(axX) > STICK_DEADZONE || Math.abs(axY) > STICK_DEADZONE) {
+          if (Math.abs(axX) >= Math.abs(axY)) {
+            frameDir = axX < 0 ? "LEFT" : "RIGHT";
+          } else {
+            frameDir = axY < 0 ? "UP" : "DOWN";
+          }
+        }
 
         prevButtons.set(gp.index, cur);
       }
