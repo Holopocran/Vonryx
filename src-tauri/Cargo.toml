@@ -1,6 +1,6 @@
 [package]
 name = "vonryx"
-version = "0.3.2-41"
+version = "0.3.2-42"
 description = "VONRYX — PC Performance Diagnostics, Game Library & FPS Telemetry"
 authors = ["VONRYX Project"]
 edition = "2024"
@@ -28,8 +28,6 @@ winreg = "0.56.0"
 sysinfo = "0.40.4"
 is_elevated = "0.1.2"
 chrono = { version = "0.4.45", features = ["serde"] }
-
-[dev-dependencies]
 semver = "1"
 
 

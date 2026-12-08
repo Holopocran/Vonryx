@@ -32,6 +32,8 @@ const POST_GAME_CHECK_MIN_AGE_SECS: i64 = 10 * 60;
 const WATCHER_TICK_SECS: u64 = 60;
 /// Timeout HTTP das chamadas de checagem/download do atualizador.
 const UPDATER_HTTP_TIMEOUT_SECS: u64 = 60;
+/// Timeout curto para verificar se saiu uma release ainda mais recente logo antes de instalar.
+const PRE_INSTALL_CHECK_TIMEOUT_SECS: u64 = 6;
 
 const LAST_CHECK_FILE: &str = "last_update_check.txt";
 const REOPEN_MARKER_FILE: &str = "reopen_after_update";
@@ -149,10 +151,6 @@ impl UpdaterManager {
                     if g.busy || g.status.state == "installing" {
                         continue;
                     }
-                    // Se já temos uma atualização pronta aguardando aceitação, não desperdiça banda no polling automático
-                    if g.pending.is_some() && g.status.state == "ready" {
-                        continue;
-                    }
                 }
 
                 let now_epoch = chrono::Utc::now().timestamp();
@@ -181,9 +179,6 @@ impl UpdaterManager {
         let existing_ready_ver = {
             let mut g = self.inner.lock().unwrap();
             if g.status.state == "installing" || g.busy {
-                return g.status.clone();
-            }
-            if !force && g.pending.is_some() && g.status.state == "ready" {
                 return g.status.clone();
             }
             if !force && cap.lock().unwrap().status().active {
@@ -278,7 +273,7 @@ impl UpdaterManager {
                 g.status.state = "installing".to_string();
                 g.status.error = None;
                 (true, false)
-            } else if g.pending.is_none() && !g.busy && g.status.state != "installing" {
+            } else if !g.busy && g.status.state != "installing" {
                 let due = should_poll_now(
                     chrono::Utc::now().timestamp(),
                     load_last_checked_epoch(),
@@ -329,10 +324,24 @@ impl UpdaterManager {
                 mgr.emit_status(&app);
                 return;
             }
-            if let Err(e) = mgr.install_and_restart(&app, &cap, &ov) {
-                logger::warn("UPDATER", format!("falha na instalacao agendada: {e}"));
-            }
+            tauri::async_runtime::block_on(async move {
+                if let Err(e) = mgr.install_latest_and_restart(&app, &cap, &ov).await {
+                    logger::warn("UPDATER", format!("falha na instalacao agendada: {e}"));
+                }
+            });
         });
+    }
+
+    fn build_updater(app: &AppHandle, timeout_secs: u64) -> Result<tauri_plugin_updater::Updater, String> {
+        let builder = app
+            .updater_builder()
+            .timeout(Duration::from_secs(timeout_secs));
+        let builder = builder
+            .header("Cache-Control", "no-cache")
+            .unwrap_or_else(|_| app.updater_builder().timeout(Duration::from_secs(timeout_secs)));
+        builder
+            .build()
+            .map_err(|e| format!("Falha ao inicializar atualizador: {e}"))
     }
 
     async fn run_check_and_download(
@@ -341,15 +350,7 @@ impl UpdaterManager {
         force: bool,
         existing_ready_ver: Option<&str>,
     ) -> Result<(), String> {
-        let builder = app
-            .updater_builder()
-            .timeout(Duration::from_secs(UPDATER_HTTP_TIMEOUT_SECS));
-        let builder = builder
-            .header("Cache-Control", "no-cache")
-            .unwrap_or_else(|_| app.updater_builder().timeout(Duration::from_secs(UPDATER_HTTP_TIMEOUT_SECS)));
-        let updater = builder
-            .build()
-            .map_err(|e| format!("Falha ao inicializar atualizador: {e}"))?;
+        let updater = Self::build_updater(app, UPDATER_HTTP_TIMEOUT_SECS)?;
 
         let now_epoch = chrono::Utc::now().timestamp();
         let now_iso = chrono::Local::now().to_rfc3339();
@@ -387,8 +388,8 @@ impl UpdaterManager {
             return Ok(());
         };
 
-        // Se já baixamos exatamente esta versão antes, apenas atualiza timestamp e mantém "ready"
-        if existing_ready_ver == Some(update.version.as_str()) {
+        // Se já baixamos esta versão (ou uma ainda mais recente), apenas atualiza timestamp e mantém "ready"
+        if !should_replace_pending(existing_ready_ver, &update.version) {
             let mut g = self.inner.lock().unwrap();
             g.status.state = "ready".to_string();
             g.status.last_checked = Some(now_iso);
@@ -396,6 +397,15 @@ impl UpdaterManager {
             return Ok(());
         }
 
+        self.download_and_store_update(app, update, &now_iso).await
+    }
+
+    async fn download_and_store_update(
+        &self,
+        app: &AppHandle,
+        update: Update,
+        now_iso: &str,
+    ) -> Result<(), String> {
         let next_ver = update.version.clone();
         let next_notes = update.body.clone();
         logger::info("UPDATER", format!("nova versao detectada: {next_ver}; baixando em segundo plano"));
@@ -407,7 +417,7 @@ impl UpdaterManager {
             g.status.downloaded = 0;
             g.status.total = None;
             g.status.pct = 0;
-            g.status.last_checked = Some(now_iso.clone());
+            g.status.last_checked = Some(now_iso.to_string());
             g.status.error = None;
         }
         self.emit_status(app);
@@ -460,11 +470,118 @@ impl UpdaterManager {
             g.status.downloaded = sz;
             g.status.total = Some(sz);
             g.status.pct = 100;
-            g.status.last_checked = Some(now_iso);
+            g.status.last_checked = Some(now_iso.to_string());
             g.status.error = None;
             g.pending = Some((update, bytes));
         }
         Ok(())
+    }
+
+    /// Garante antes de reiniciar que não existe uma release ainda mais recente publicada
+    /// depois que a atualização atual entrou em cache (`g.pending`). Se estiver offline,
+    /// segue normalmente com a versão já baixada e verificada.
+    async fn ensure_latest_before_install(&self, app: &AppHandle) -> Result<(), String> {
+        let existing_ver = {
+            let mut g = self.inner.lock().unwrap();
+            if g.pending.is_none() && g.status.state == "installing" {
+                return Ok(());
+            }
+            if g.busy {
+                if g.status.state == "downloading" {
+                    return Err("Aguarde o download da atualização mais recente concluir".to_string());
+                }
+                return Ok(());
+            }
+            let Some(ver) = g.pending.as_ref().map(|(u, _)| u.version.clone()) else {
+                return Err("Nenhuma atualização baixada pronta para instalar".to_string());
+            };
+            g.busy = true;
+            ver
+        };
+
+        let check_updater = match Self::build_updater(app, PRE_INSTALL_CHECK_TIMEOUT_SECS) {
+            Ok(u) => u,
+            Err(e) => {
+                logger::warn("UPDATER", format!("checagem pre-instalacao indisponivel; seguindo com v{existing_ver}: {e}"));
+                self.inner.lock().unwrap().busy = false;
+                return Ok(());
+            }
+        };
+
+        let now_epoch = chrono::Utc::now().timestamp();
+        let now_iso = chrono::Local::now().to_rfc3339();
+        save_last_checked(now_epoch, &now_iso);
+
+        let newer_candidate = match check_updater.check().await {
+            Ok(Some(candidate)) if should_replace_pending(Some(&existing_ver), &candidate.version) => {
+                Some(candidate.version)
+            }
+            Ok(_) => None,
+            Err(e) => {
+                logger::warn(
+                    "UPDATER",
+                    format!("checagem pre-instalacao falhou (offline?); mantendo v{existing_ver}: {e}"),
+                );
+                None
+            }
+        };
+
+        if let Some(newer_ver) = newer_candidate {
+            logger::info(
+                "UPDATER",
+                format!("versao mais recente {newer_ver} publicada antes de instalar {existing_ver}; atualizando direto para {newer_ver}"),
+            );
+            let dl_res = async {
+                let full_updater = Self::build_updater(app, UPDATER_HTTP_TIMEOUT_SECS)?;
+                let fresh = full_updater
+                    .check()
+                    .await
+                    .map_err(|e| format!("Não foi possível buscar v{newer_ver}: {e}"))?;
+                match fresh {
+                    Some(u) if should_replace_pending(Some(&existing_ver), &u.version) => {
+                        self.download_and_store_update(app, u, &now_iso).await
+                    }
+                    _ => Ok(()),
+                }
+            }
+            .await;
+
+            if let Err(err_msg) = dl_res {
+                logger::warn("UPDATER", format!("falha ao baixar v{newer_ver} antes de instalar: {err_msg}"));
+                {
+                    let mut g = self.inner.lock().unwrap();
+                    g.busy = false;
+                    if g.pending.is_some() {
+                        g.status.state = "ready".to_string();
+                    }
+                    g.status.error = Some(err_msg.clone());
+                    g.status.install_on_game_exit = false;
+                }
+                self.emit_status(app);
+                return Err(err_msg);
+            }
+        }
+
+        self.inner.lock().unwrap().busy = false;
+        Ok(())
+    }
+
+    /// Verifica rapidamente se saiu uma versão ainda mais recente no `latest.json` (baixando direto
+    /// se houver) e então instala e reinicia o VONRYX.
+    pub async fn install_latest_and_restart(
+        &self,
+        app: &AppHandle,
+        cap: &capture::Shared,
+        ov: &overlay::OverlayManager,
+    ) -> Result<(), String> {
+        self.ensure_latest_before_install(app).await?;
+        let mgr = self.clone();
+        let app_c = app.clone();
+        let cap_c = cap.clone();
+        let ov_c = ov.clone();
+        tauri::async_runtime::spawn_blocking(move || mgr.install_and_restart(&app_c, &cap_c, &ov_c))
+            .await
+            .map_err(|e| e.to_string())?
     }
 
     /// Para qualquer monitoramento ativo com segurança (salvando a sessão), limpa RTSS/overlay,
@@ -547,6 +664,19 @@ impl UpdaterManager {
     }
 }
 
+fn should_replace_pending(existing_ver: Option<&str>, candidate_ver: &str) -> bool {
+    let Some(existing) = existing_ver else {
+        return true;
+    };
+    match (
+        semver::Version::parse(existing.trim().trim_start_matches('v')),
+        semver::Version::parse(candidate_ver.trim().trim_start_matches('v')),
+    ) {
+        (Ok(cur), Ok(next)) => next > cur,
+        _ => existing != candidate_ver,
+    }
+}
+
 fn should_poll_now(now_epoch: i64, last_epoch: Option<i64>, interval_secs: i64) -> bool {
     match last_epoch {
         Some(prev) => now_epoch.saturating_sub(prev) >= interval_secs,
@@ -626,5 +756,16 @@ mod tests {
         assert_eq!(st.state, "idle");
         assert!(!st.install_on_game_exit);
         assert_eq!(st.current_version, env!("CARGO_PKG_VERSION"));
+    }
+
+    #[test]
+    fn should_replace_pending_jumps_to_newest_and_blocks_downgrade() {
+        assert!(should_replace_pending(None, "0.3.2-38"));
+        assert!(!should_replace_pending(Some("0.3.2-38"), "0.3.2-38"));
+        assert!(should_replace_pending(Some("0.3.2-38"), "0.3.2-41"));
+        assert!(should_replace_pending(Some("0.3.2-9"), "0.3.2-10"));
+        assert!(!should_replace_pending(Some("0.3.2-41"), "0.3.2-39"));
+        assert!(should_replace_pending(Some("0.3.2-41"), "0.3.2"));
+        assert!(should_replace_pending(Some("0.3.2-41"), "0.4.0-1"));
     }
 }

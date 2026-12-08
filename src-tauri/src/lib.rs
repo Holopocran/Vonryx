@@ -916,10 +916,10 @@ async fn check_for_updates(
 
 #[tauri::command]
 async fn install_pending_update(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    let upd = state.updater.clone();
-    let cap = state.capture.clone();
-    let ov = state.overlay.clone();
-    blocking(move || upd.install_and_restart(&app, &cap, &ov)).await
+    state
+        .updater
+        .install_latest_and_restart(&app, &state.capture, &state.overlay)
+        .await
 }
 
 #[tauri::command]
@@ -1116,8 +1116,8 @@ pub fn run() {
                         let cap_c = cap_tray_upd.clone();
                         let ov_c = ov_tray_upd.clone();
                         let upd_c = upd_tray.clone();
-                        std::thread::spawn(move || {
-                            if let Err(err) = upd_c.install_and_restart(&app_c, &cap_c, &ov_c) {
+                        tauri::async_runtime::spawn(async move {
+                            if let Err(err) = upd_c.install_latest_and_restart(&app_c, &cap_c, &ov_c).await {
                                 logger::warn("UPDATER", format!("falha ao atualizar pela bandeja: {err}"));
                                 show_main(&app_c);
                             }
