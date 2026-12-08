@@ -112,10 +112,13 @@ const ConsoleArt = memo(function ConsoleArt({
   const src = candidates[candIdx] ?? null;
   const isNativeSquare = Boolean(src && squareUrl && src === squareUrl);
 
-  const [posClass, setPosClass] = useState<string>(() => {
-    if (isNativeSquare) return "pos-center";
+  const [fitMode, setFitMode] = useState<"cover-center" | "cover-top" | "contain-wide">(() => {
+    if (isNativeSquare) return "cover-center";
     const ratio = src ? artRatioCache.get(src) : undefined;
-    return ratio && ratio < 0.85 ? "pos-top" : "pos-center";
+    if (!ratio) return "cover-center";
+    if (ratio < 0.85) return "cover-top";
+    if (frame === "square" && ratio > 1.32) return "contain-wide";
+    return "cover-center";
   });
 
   useEffect(() => {
@@ -124,12 +127,20 @@ const ConsoleArt = memo(function ConsoleArt({
 
   useEffect(() => {
     if (!src || isNativeSquare) {
-      setPosClass("pos-center");
+      setFitMode("cover-center");
       return;
     }
     const ratio = artRatioCache.get(src);
-    setPosClass(ratio && ratio < 0.85 ? "pos-top" : "pos-center");
-  }, [src, isNativeSquare]);
+    if (!ratio) {
+      setFitMode("cover-center");
+    } else if (ratio < 0.85) {
+      setFitMode("cover-top");
+    } else if (frame === "square" && ratio > 1.32) {
+      setFitMode("contain-wide");
+    } else {
+      setFitMode("cover-center");
+    }
+  }, [src, isNativeSquare, frame]);
 
   if (!src) {
     return (
@@ -140,26 +151,33 @@ const ConsoleArt = memo(function ConsoleArt({
   }
 
   return (
-    <img
-      className={`cm-tile-img ${posClass}`}
-      src={src}
-      alt={alt}
-      loading="lazy"
-      decoding="async"
-      onLoad={(e) => {
-        const img = e.currentTarget;
-        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-          const ratio = img.naturalWidth / img.naturalHeight;
-          artRatioCache.set(src, ratio);
-          if (!isNativeSquare) {
-            setPosClass(ratio < 0.85 ? "pos-top" : "pos-center");
+    <>
+      {fitMode === "contain-wide" && (
+        <img className="cm-tile-bg" src={src} alt="" aria-hidden="true" loading="lazy" decoding="async" />
+      )}
+      <img
+        className={`cm-tile-img ${fitMode}`}
+        src={src}
+        alt={alt}
+        loading="lazy"
+        decoding="async"
+        onLoad={(e) => {
+          const img = e.currentTarget;
+          if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+            const ratio = img.naturalWidth / img.naturalHeight;
+            artRatioCache.set(src, ratio);
+            if (!isNativeSquare) {
+              if (ratio < 0.85) setFitMode("cover-top");
+              else if (frame === "square" && ratio > 1.32) setFitMode("contain-wide");
+              else setFitMode("cover-center");
+            }
           }
-        }
-      }}
-      onError={() => {
-        setCandIdx((i) => i + 1);
-      }}
-    />
+        }}
+        onError={() => {
+          setCandIdx((i) => i + 1);
+        }}
+      />
+    </>
   );
 });
 
@@ -452,7 +470,7 @@ export function ConsoleMode({
       if (count >= 1) return count;
     }
     const w = el.clientWidth;
-    return Math.max(2, Math.floor((w + 16) / (168 + 16)));
+    return Math.max(2, Math.floor((w + 18) / (196 + 18)));
   }, []);
 
   const cardActions = useMemo(() => {
@@ -1127,25 +1145,27 @@ export function ConsoleMode({
                           else setFocusIdx(idx);
                         }}
                       >
-                        <ConsoleArt
-                          squareUrl={g.square_url}
-                          coverUrl={g.cover_url}
-                          heroUrl={g.hero_url}
-                          alt={g.name}
-                          frame="square"
-                          fallbackSize={30}
-                        />
-                        <div className="cm-tile-shade" />
-                        <span className="cm-tile-store" title={g.launcher}>
-                          <StoreGlyph launcher={g.launcher} size={12} />
-                        </span>
-                        {isFav && (
-                          <span className="cm-tile-fav" aria-label="Favorito">
-                            {ConsoleNavIcons.star(true)}
+                        <div className="cm-sq-inner">
+                          <ConsoleArt
+                            squareUrl={g.square_url}
+                            coverUrl={g.cover_url}
+                            heroUrl={g.hero_url}
+                            alt={g.name}
+                            frame="square"
+                            fallbackSize={30}
+                          />
+                          <div className="cm-tile-shade" />
+                          <span className="cm-tile-store" title={g.launcher}>
+                            <StoreGlyph launcher={g.launcher} size={12} />
                           </span>
-                        )}
-                        {uninst && <span className="cm-sq-uninst">Na conta</span>}
-                        <span className="cm-tile-name">{g.name}</span>
+                          {isFav && (
+                            <span className="cm-tile-fav" aria-label="Favorito">
+                              {ConsoleNavIcons.star(true)}
+                            </span>
+                          )}
+                          {uninst && <span className="cm-sq-uninst">Na conta</span>}
+                          <span className="cm-tile-name">{g.name}</span>
+                        </div>
                       </button>
                     );
                   })}

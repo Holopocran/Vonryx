@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 
-const CACHE_SCHEMA: u8 = 3;
+const CACHE_SCHEMA: u8 = 4;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct GameMetadata {
@@ -152,8 +152,9 @@ pub fn enrich_with_options<F: Fn(&[Game])>(games: &mut [Game], force: bool, on_s
             on_step(games);
         } else {
             let mut m2 = existing.clone().unwrap_or_default();
-            if !m2.square_checked || (force && !m2.manual) {
+            if !m2.square_checked || (!m2.manual && m2.square_url.is_none() && m2.schema_v < CACHE_SCHEMA) || (force && !m2.manual) {
                 m2.square_checked = true;
+                m2.schema_v = CACHE_SCHEMA;
                 let (sq, hr) = fetch_console_art(&games[i], &cfg);
                 let mut changed = false;
                 if let Some(sq) = sq {
