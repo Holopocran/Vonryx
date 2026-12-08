@@ -228,6 +228,7 @@ export function ConsoleMode({
     new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
   );
 
+  const gridScrollRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
   const stripRef = useRef<HTMLDivElement | null>(null);
   const libRailRef = useRef<HTMLDivElement | null>(null);
@@ -361,7 +362,7 @@ export function ConsoleMode({
   useEffect(() => {
     setFocusZone(activeTab === "library" ? "rail" : "grid");
     setRenderLimit(80);
-    if (gridRef.current) gridRef.current.scrollTop = 0;
+    if (gridScrollRef.current) gridScrollRef.current.scrollTop = 0;
     if (activeTab === "search") {
       requestAnimationFrame(() => searchInputRef.current?.focus());
     }
@@ -370,7 +371,7 @@ export function ConsoleMode({
   // Ao trocar de plataforma no rail, apenas reinicia a lista sem roubar o foco para o jogo
   useEffect(() => {
     setRenderLimit(80);
-    if (gridRef.current) gridRef.current.scrollTop = 0;
+    if (gridScrollRef.current) gridScrollRef.current.scrollTop = 0;
   }, [libBucket]);
 
   useEffect(() => {
@@ -1137,9 +1138,8 @@ export function ConsoleMode({
 
               {list.length > 0 ? (
                 <div
-                  key={`${activeTab}:${libBucket}:${libSort}`}
-                  className={`cm-grid${animations ? " anim-wave" : ""}`}
-                  ref={gridRef}
+                  className="cm-grid-scroll"
+                  ref={gridScrollRef}
                   onScroll={(e) => {
                     const el = e.currentTarget;
                     if (
@@ -1150,47 +1150,62 @@ export function ConsoleMode({
                     }
                   }}
                 >
-                  {displayedGrid.map((g, idx) => {
-                    const active = (activeTab !== "library" || focusZone === "grid") && idx === focusIdx;
-                    const isFav = favIds.has(g.id);
-                    const uninst = g.installed === false;
-                    return (
-                      <button
-                        key={g.id}
-                        type="button"
-                        data-cm-idx={idx}
-                        style={{ "--ci": Math.min(idx, 18) } as CSSProperties}
-                        className={`cm-sq-card ${active ? "focus" : ""} ${uninst ? "uninst" : ""}`}
-                        onClick={() => {
-                          setFocusZone("grid");
-                          if (focusIdx === idx) void launchOrInstall(g);
-                          else setFocusIdx(idx);
-                        }}
-                      >
-                        <div className="cm-sq-inner">
-                          <ConsoleArt
-                            squareUrl={g.square_url}
-                            coverUrl={g.cover_url}
-                            heroUrl={g.hero_url}
-                            alt={g.name}
-                            frame="square"
-                            fallbackSize={30}
-                          />
-                          <div className="cm-tile-shade" />
-                          <span className="cm-tile-store" title={g.launcher}>
-                            <StoreGlyph launcher={g.launcher} size={12} />
-                          </span>
-                          {isFav && (
-                            <span className="cm-tile-fav" aria-label="Favorito">
-                              {ConsoleNavIcons.star(true)}
+                  <div
+                    key={`${activeTab}:${libBucket}:${libSort}`}
+                    className={`cm-grid${animations ? " anim-wave" : ""}`}
+                    ref={gridRef}
+                  >
+                    {displayedGrid.map((g, idx) => {
+                      const active = (activeTab !== "library" || focusZone === "grid") && idx === focusIdx;
+                      const isFav = favIds.has(g.id);
+                      const uninst = g.installed === false;
+                      return (
+                        <div
+                          key={g.id}
+                          role="button"
+                          tabIndex={0}
+                          data-cm-idx={idx}
+                          style={{ "--ci": Math.min(idx, 18) } as CSSProperties}
+                          className={`cm-sq-card ${active ? "focus" : ""} ${uninst ? "uninst" : ""}`}
+                          onClick={() => {
+                            setFocusZone("grid");
+                            if (focusIdx === idx) void launchOrInstall(g);
+                            else setFocusIdx(idx);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              setFocusZone("grid");
+                              if (focusIdx === idx) void launchOrInstall(g);
+                              else setFocusIdx(idx);
+                            }
+                          }}
+                        >
+                          <div className="cm-sq-inner">
+                            <ConsoleArt
+                              squareUrl={g.square_url}
+                              coverUrl={g.cover_url}
+                              heroUrl={g.hero_url}
+                              alt={g.name}
+                              frame="square"
+                              fallbackSize={30}
+                            />
+                            <div className="cm-tile-shade" />
+                            <span className="cm-tile-store" title={g.launcher}>
+                              <StoreGlyph launcher={g.launcher} size={12} />
                             </span>
-                          )}
-                          {uninst && <span className="cm-sq-uninst">Na conta</span>}
-                          <span className="cm-tile-name">{g.name}</span>
+                            {isFav && (
+                              <span className="cm-tile-fav" aria-label="Favorito">
+                                {ConsoleNavIcons.star(true)}
+                              </span>
+                            )}
+                            {uninst && <span className="cm-sq-uninst">Na conta</span>}
+                            <span className="cm-tile-name">{g.name}</span>
+                          </div>
                         </div>
-                      </button>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
               ) : (
                 <div className="cm-empty">

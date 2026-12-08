@@ -4403,19 +4403,24 @@ input:focus {
   color: var(--txt);
 }
 
-.cm-grid {
+.cm-grid-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.cm-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 20px;
   padding: 16px 14px 28px;
-  align-content: start;
+  align-items: start;
 }
 
 .cm-sq-card {
-  display: block;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   padding: 0;
   border-radius: 14px;
@@ -4431,7 +4436,7 @@ input:focus {
 .cm-sq-inner {
   position: relative;
   width: 100%;
-  padding-top: 100%;
+  aspect-ratio: 1 / 1;
   overflow: hidden;
   background: var(--bg-panel);
 }
