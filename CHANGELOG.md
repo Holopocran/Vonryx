@@ -2,6 +2,11 @@
 
 Todas as mudanças relevantes de cada versão do **VONRYX**.
 
+## [0.3.3] - 2026-12-11
+
+### Correções
+- **Fim definitivo do erro `0xc0000142` (STATUS_DLL_INIT_FAILED) no PresentMon:** flag `--stop_existing_session` agora é garantida na inicialização do daemon ETW, eliminando conflitos de sessão já existente. O instalador NSIS limpa sessões com `--terminate_existing_session --session_name VONRYX` no pré-desinstalação.
+
 ## [0.3.2] - 2026-12-08
 
 ### Novidades
